@@ -751,7 +751,12 @@ internal fun NativeCreateOrderScreen(
                     FilterChip(selected=shippingPaymentMethod=="transfer",onClick={shippingPaymentMethod="transfer"},label={Text("Chuyển khoản")})
                 }
             }
-            val remaining=(total+(if(shippingPaidBy=="customer") ship else 0.0)-dep).coerceAtLeast(0.0)
+            val alreadyCollected = editingSnapshot?.optJSONArray("paymentTransactions")?.let { rows ->
+                (0 until rows.length()).sumOf { index ->
+                    rows.optJSONObject(index)?.optDouble("amount", 0.0)?.coerceAtLeast(0.0) ?: 0.0
+                }
+            } ?: 0.0
+            val remaining=(total+(if(shippingPaidBy=="customer") ship else 0.0)-dep-alreadyCollected).coerceAtLeast(0.0)
             Text("Thanh toán còn lại: ${moneyText(remaining)}",color=GlassCyan,fontWeight=FontWeight.Bold,fontSize=14.sp)
             if (remaining > 0) {
                 Text("Hình thức thu khoản còn lại",color=TextMuted,fontSize=11.sp)
@@ -789,6 +794,10 @@ internal fun NativeCreateOrderScreen(
                 if(parsedDeliveryDate==null) { error="Ngày giao không hợp lệ. Dùng định dạng YYYY-MM-DD."; return@Button }
                 if(parsedDeliveryDate.isBefore(java.time.LocalDate.now()) && editingId.isEmpty()) { error="Ngày giao đã qua. Hãy chọn ngày hôm nay hoặc ngày tương lai."; return@Button }
                 val expectedTotal=total+(if(shippingPaidBy=="customer") ship else 0.0)
+                if (alreadyCollected > expectedTotal - dep + 0.0001) {
+                    error="Tổng thanh toán mới không được thấp hơn số tiền đã thu trước đó."
+                    return@Button
+                }
                 if(dep>expectedTotal) { error="Tiền cọc không được lớn hơn tổng thanh toán."; return@Button }
                 val existingStockOrder = orders.firstOrNull { it.string("id") == editingId }
                 val returnedStock = if (existingStockOrder != null && inventoryId.isNotEmpty()) {
@@ -965,7 +974,7 @@ internal fun NativeCreateOrderScreen(
                             val orderId=order.string("id")
                             executor.execute {
                                 try {
-                                    repo.deleteOrder(uid,orderId)
+                                    repo.deleteOrder(uid,orderId,order.optLong("version",1L))
                                     main.post {
                                         dispatchNativeWebEvent(
                                             activity,
@@ -1164,6 +1173,15 @@ internal fun NativeCustomersScreen(
     var address by remember{mutableStateOf("")}
     var selectedCustomerId by remember{mutableStateOf("")}
     var pendingDeleteCustomerId by remember{mutableStateOf("")}
+    var paymentOrderId by remember{mutableStateOf("")}
+    var paymentAmount by remember{mutableStateOf("")}
+    var paymentMethod by remember{mutableStateOf("cash")}
+    var paymentBankName by remember{mutableStateOf("")}
+    var paymentBankCode by remember{mutableStateOf("")}
+    var paymentAccountNumber by remember{mutableStateOf("")}
+    var paymentAccountOwner by remember{mutableStateOf("")}
+    var paymentError by remember{mutableStateOf("")}
+    var paymentBusy by remember{mutableStateOf(false)}
     var mapCustomer by remember{mutableStateOf<JSONObject?>(null)}
     var shopAddress by remember{mutableStateOf("")}
     var shopLatitude by remember{mutableStateOf<Double?>(null)}
@@ -1361,6 +1379,11 @@ internal fun NativeCustomersScreen(
     }.orEmpty()
     val selectedDebt=if(selectedOrders.isEmpty()) selectedCustomer?.number("totalDebt")?.coerceAtLeast(0.0) ?: 0.0
         else selectedOrders.sumOf { it.number("remainingAmount").coerceAtLeast(0.0) }
+    LaunchedEffect(paymentOrderId, orders) {
+        if (paymentOrderId.isNotBlank() && orders.none { it.string("id") == paymentOrderId }) {
+            paymentOrderId = ""
+        }
+    }
     val selectedSpent=if(selectedOrders.isEmpty()) selectedCustomer?.number("totalSpent") ?: 0.0
         else selectedOrders.sumOf { it.number("totalPrice").coerceAtLeast(0.0) }
 
@@ -1481,16 +1504,34 @@ internal fun NativeCustomersScreen(
                             Text("Tổng: ${moneyText(order.number("totalPrice"))} · Đã cọc: ${moneyText(order.number("depositAmount"))}",color=TextPrimary,fontSize=11.sp)
                             val debt=order.number("remainingAmount").coerceAtLeast(0.0)
                             Text("Còn nợ: ${moneyText(debt)}",color=if(debt>0) Color(0xFFB3261E) else TextMuted,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                            if (debt > 0.0) {
+                                OutlinedButton(onClick={
+                                    paymentOrderId=order.string("id")
+                                    paymentAmount=debt.toLong().toString()
+                                    paymentMethod="cash"
+                                    paymentBankName="";paymentBankCode="";paymentAccountNumber="";paymentAccountOwner=""
+                                    paymentError=""
+                                },modifier=Modifier.fillMaxWidth()) { Text("Thu nợ · ${moneyText(debt)}") }
+                            }
                             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                 OutlinedButton(onClick={
                                     val snapshot=JSONObject(order.toString())
                                     selectedCustomerId=""
                                     onEditOrder(snapshot)
-                                }) { Text(if(debt>0) "Thu nợ / sửa" else "Sửa đơn") }
+                                }) { Text("Sửa đơn") }
                                 TextButton(onClick={
                                     selectedCustomerId=""
                                     onSellMore(NativeCustomerPrefill(selectedCustomer.string("name"),selectedCustomer.string("phone"),selectedCustomer.string("address")))
                                 }) { Text("Bán thêm") }
+                            }
+                            val receipts=order.optJSONArray("paymentTransactions")
+                            if (receipts != null && receipts.length() > 0) {
+                                Text("LỊCH SỬ THU NỢ",color=GlassCyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                                for (receiptIndex in 0 until receipts.length()) {
+                                    val receipt=receipts.optJSONObject(receiptIndex) ?: continue
+                                    val methodLabel=if(receipt.optString("method")=="transfer") "Chuyển khoản" else "Tiền mặt"
+                                    Text("${receipt.optString("paidAt")} · ${methodLabel} · ${moneyText(receipt.optDouble("amount",0.0))}",color=TextMuted,fontSize=10.sp)
+                                }
                             }
                             val deliveryDate = nativeCustomerCalendarDate(order.string("deliveryDate").ifBlank { order.string("createdAt") })
                             if(deliveryDate!=null) {
@@ -1572,6 +1613,80 @@ internal fun NativeCustomersScreen(
         )
     }
 
+    if(paymentOrderId.isNotBlank()) {
+        val paymentOrder=orders.firstOrNull { it.string("id")==paymentOrderId }
+        if(paymentOrder!=null) AlertDialog(
+            onDismissRequest={if(!paymentBusy) paymentOrderId=""},
+            title={Text("Ghi nhận thu tiền · ${paymentOrder.string("orderCode")}")},
+            text={
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement=Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Còn phải thu: ${moneyText(paymentOrder.number("remainingAmount"))}",color=Color(0xFFB3261E),fontWeight=FontWeight.Bold)
+                    OutlinedTextField(
+                        value=paymentAmount,
+                        onValueChange={paymentAmount=it.filter { ch -> ch.isDigit() || ch=='.' || ch==',' }},
+                        label={Text("Số tiền thực thu (VNĐ)")},
+                        singleLine=true,
+                        modifier=Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected=paymentMethod=="cash",onClick={paymentMethod="cash"},label={Text("Tiền mặt")})
+                        FilterChip(selected=paymentMethod=="transfer",onClick={paymentMethod="transfer"},label={Text("Chuyển khoản")})
+                    }
+                    if(paymentMethod=="transfer") {
+                        OutlinedTextField(paymentBankName,{paymentBankName=it},label={Text("Ngân hàng")},singleLine=true)
+                        OutlinedTextField(paymentBankCode,{paymentBankCode=it.uppercase(Locale.ROOT)},label={Text("Mã ngân hàng")},singleLine=true)
+                        OutlinedTextField(paymentAccountNumber,{paymentAccountNumber=it.filter(Char::isDigit)},label={Text("Số tài khoản")},singleLine=true)
+                        OutlinedTextField(paymentAccountOwner,{paymentAccountOwner=it},label={Text("Chủ tài khoản")},singleLine=true)
+                    }
+                    if(paymentError.isNotBlank()) Text(paymentError,color=Color(0xFFB3261E),fontSize=11.sp)
+                }
+            },
+            confirmButton={
+                TextButton(enabled=!paymentBusy,onClick={
+                    val amount=moneyValue(paymentAmount)
+                    val outstanding=paymentOrder.number("remainingAmount").coerceAtLeast(0.0)
+                    if(!amount.isFinite() || amount<=0.0) {
+                        paymentError="Số tiền thu phải lớn hơn 0."
+                    } else if(amount>outstanding+0.0001) {
+                        paymentError="Số tiền thu vượt quá công nợ còn lại."
+                    } else {
+                        paymentBusy=true
+                        paymentError=""
+                        val receipt=JSONObject()
+                            .put("amount",amount)
+                            .put("method",paymentMethod)
+                            .put("paidAt",java.time.Instant.now().toString())
+                        if(paymentMethod=="transfer") {
+                            if(paymentBankName.isNotBlank()) receipt.put("bankName",paymentBankName.trim())
+                            if(paymentBankCode.isNotBlank()) receipt.put("bankCode",paymentBankCode.trim().uppercase(Locale.ROOT))
+                            if(paymentAccountNumber.isNotBlank()) receipt.put("accountNumber",paymentAccountNumber.filter(Char::isDigit))
+                            if(paymentAccountOwner.isNotBlank()) receipt.put("accountName",paymentAccountOwner.trim())
+                        }
+                        executor.execute {
+                            try {
+                                repo.recordPayment(uid,paymentOrderId,receipt)
+                                main.post {
+                                    paymentBusy=false
+                                    paymentOrderId=""
+                                    load()
+                                }
+                            } catch(failure:Exception) {
+                                main.post {
+                                    paymentBusy=false
+                                    paymentError=failure.message ?: "Không ghi nhận được khoản thu."
+                                }
+                            }
+                        }
+                    }
+                }) { Text(if(paymentBusy) "Đang lưu..." else "Xác nhận thu tiền") }
+            },
+            dismissButton={TextButton(enabled=!paymentBusy,onClick={paymentOrderId=""}){Text("Hủy")}}
+        )
+    }
+
     if(pendingDeleteCustomerId.isNotBlank()) {
         val target=customers.firstOrNull { it.string("id")==pendingDeleteCustomerId }
         if(target!=null) AlertDialog(
@@ -1581,7 +1696,7 @@ internal fun NativeCustomersScreen(
             confirmButton={TextButton(onClick={
                 val id=pendingDeleteCustomerId
                 executor.execute {
-                    try { repo.deleteCustomer(uid,id);main.post{pendingDeleteCustomerId="";load()} }
+                    try { repo.deleteCustomer(uid,id,target.optLong("version",1L));main.post{pendingDeleteCustomerId="";load()} }
                     catch(e:Exception){main.post{pendingDeleteCustomerId="";error=e.message ?: "Không thể xóa hồ sơ khách hàng."}}
                 }
             }){Text("Xác nhận xóa",color=Color(0xFFB3261E))}},
@@ -1917,7 +2032,7 @@ internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInven
                             ))
                         },modifier=Modifier.weight(1f)){Text("Tạo đơn")}
                         OutlinedButton(onClick={beginEditInventory(item)}){Text("Sửa")}
-                        TextButton(onClick={executor.execute{try{repo.deleteInventory(uid,item.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được máy."}}}}){Text("Xóa",color=Color(0xFFB3261E))}
+                        TextButton(onClick={executor.execute{try{repo.deleteInventory(uid,item.string("id"),item.optLong("version",1L));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được máy."}}}}){Text("Xóa",color=Color(0xFFB3261E))}
                     }
                 }
             }
@@ -1998,7 +2113,7 @@ internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInven
                         selectedInventoryDetailId = ""
                         executor.execute {
                             try {
-                                repo.deleteInventory(uid, itemId)
+                                repo.deleteInventory(uid, itemId, selectedInventoryDetail.optLong("version",1L))
                                 load()
                             } catch (exception: Exception) {
                                 main.post { error = exception.message ?: "Không xóa được máy." }

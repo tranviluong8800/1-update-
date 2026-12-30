@@ -70,6 +70,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
     public static final String ACTION_HIDE_BUBBLE = "com.viluong.ai.business.ACTION_HIDE_BUBBLE";
     public static final String ACTION_KEEP_NOTIF_ALIVE = "com.viluong.ai.business.ACTION_KEEP_NOTIF_ALIVE";
     public static final String ACTION_START_MIC_FROM_VOICE_INTERACTION = "com.viluong.ai.business.ACTION_START_MIC_FROM_VOICE_INTERACTION";
+    private static final String EXTRA_VOICE_WAKE_START_BUBBLE = "vl_voice_wake_start_bubble";
+    private static final String EXTRA_VOICE_WAKE_LOCKED = "vl_voice_wake_locked";
+    private static final String EXTRA_VOICE_WAKE_REMAINDER = "vl_voice_wake_remainder";
+    private static final String EXTRA_VOICE_WAKE_TRIGGER = "vl_voice_wake_trigger";
     public static final String ACTION_MEDIA_PREV = "com.viluong.ai.business.ACTION_MEDIA_PREV";
     public static final String ACTION_MEDIA_PLAY_PAUSE = "com.viluong.ai.business.ACTION_MEDIA_PLAY_PAUSE";
     public static final String ACTION_MEDIA_NEXT = "com.viluong.ai.business.ACTION_MEDIA_NEXT";
@@ -209,6 +213,17 @@ public class AiForegroundService extends Service implements SensorEventListener 
      * while-in-use microphone path when it is started by the current assistant.
      */
     public static boolean startMicForegroundFromVoiceInteraction(Context context) {
+        return startMicForegroundFromVoiceInteraction(context, "", false, "system_assist", false);
+    }
+
+    /**
+     * Queue the lock-screen bubble on the already-promoted microphone foreground service.
+     * Starting FloatingBubbleService directly from VoiceInteractionSession can race Android's
+     * background-service restrictions before the microphone FGS has entered foreground state.
+     */
+    public static boolean startMicForegroundFromVoiceInteraction(
+        Context context, String remainder, boolean locked, String trigger, boolean startBubble
+    ) {
         if (context == null) return false;
         Context app = context.getApplicationContext();
         loadConfig(app);
@@ -220,6 +235,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
         try {
             Intent intent = new Intent(app, AiForegroundService.class);
             intent.setAction(ACTION_START_MIC_FROM_VOICE_INTERACTION);
+            intent.putExtra(EXTRA_VOICE_WAKE_START_BUBBLE, startBubble);
+            intent.putExtra(EXTRA_VOICE_WAKE_LOCKED, locked);
+            intent.putExtra(EXTRA_VOICE_WAKE_REMAINDER, remainder == null ? "" : remainder.trim());
+            intent.putExtra(EXTRA_VOICE_WAKE_TRIGGER,
+                trigger == null || trigger.trim().isEmpty() ? "system_assist" : trigger.trim());
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(intent);
             else app.startService(intent);
             return true;
@@ -239,6 +259,48 @@ public class AiForegroundService extends Service implements SensorEventListener 
             return sm != null && sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) != null;
         } catch (Exception ignored) {
             return false;
+        }
+    }
+
+    /**
+     * Package replacement terminates the old process without running the normal AudioRecord
+     * worker cleanup. Clear only that stale in-use marker so an app update is not mistaken
+     * for a native crash. Preserve the user's assistant switches, permissions and real hardware
+     * failure latch; only undo the synthetic unclean-shutdown error created from this marker.
+     */
+    public static void prepareForPackageReplacement(Context context) {
+        if (context == null) return;
+        try {
+            Context app = context.getApplicationContext();
+            SharedPreferences prefs = app.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String savedError = prefs.getString(KEY_AUDIO_RECORD_ERROR, "");
+            boolean hadActiveMarker = prefs.getBoolean(KEY_AUDIO_ENGINE_ACTIVE, false);
+            boolean hadFailureLatch = prefs.getBoolean(KEY_AUDIO_RECORD_DISABLED, false);
+            // An in-place APK replacement kills the old process and invalidates the
+            // AudioRecord/KWS worker. Give the updated native engine exactly one fresh
+            // startup attempt, regardless of whether the previous latch came from an
+            // unclean process exit or a recoverable recorder/driver error. If the
+            // hardware still fails, disableAudioRecordEngine() will latch it again;
+            // this does not create an automatic retry loop.
+            SharedPreferences.Editor editor = prefs.edit()
+                .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
+                .putString(KEY_AUDIO_RECORD_ERROR, "");
+            editor.commit();
+            audioRecordDisabled = false;
+            audioRecordHealthy = false;
+            lastAudioRecordError = "";
+            OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+            if (existingKws != null) existingKws.resetFailedInitialization();
+            // A concurrent component may already have called loadConfig before this receiver.
+            // Force the next read to use the repaired persisted state.
+            audioStartupGuardChecked = false;
+            Log.i(TAG, "Package replacement recovery: staleAudioMarker=" + hadActiveMarker
+                + " previousFailureLatch=" + hadFailureLatch
+                + " previousError=" + (savedError == null ? "" : savedError)
+                + "; one guarded AudioRecord restart is now allowed; user assistant preferences preserved.");
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not prepare assistant state after package replacement", error);
         }
     }
 
@@ -463,8 +525,15 @@ public class AiForegroundService extends Service implements SensorEventListener 
             coord.setWakeListenerPaused(shouldPause);
             if (shouldPause) {
                 svc.wakeCheckInProgress = false;
-                if (micManuallyPaused || !assistantMasterEnabled || !wakeWordMasterEnabled) {
-                    coord.stopCommandRecognition();
+                if (micManuallyPaused || !assistantMasterEnabled || !wakeWordMasterEnabled
+                        || FloatingBubbleService.isSessionActive()) {
+                    // A command bubble takes over the one microphone from the wake-word
+                    // AudioRecord loop. Pausing the wake listener alone leaves that recorder
+                    // open, so SpeechRecognizer waits until it times out and the bubble appears
+                    // to listen without actually receiving speech.
+                    if (micManuallyPaused || !assistantMasterEnabled || !wakeWordMasterEnabled) {
+                        coord.stopCommandRecognition();
+                    }
                     svc.stopWakeAudioLoopAndReleaseMic();
                 }
                 if (!assistantMasterEnabled || !wakeWordMasterEnabled) {
@@ -845,6 +914,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
             AudioCoordinator.getInstance(svc).setWakeListenerPaused(effectivePaused);
             if (effectivePaused) {
                 svc.wakeCheckInProgress = false;
+                // Every command-recognition entry point (in-app mic, floating bubble,
+                // or system VoiceInteraction) must take exclusive ownership of the
+                // physical microphone. Do not gate release on bubble visibility:
+                // in-app speech requests do not create a FloatingBubbleService session.
+                // The AudioRecord worker remains the sole owner of release in its finally
+                // block; this method only stops capture so SpeechRecognizer can acquire it.
+                svc.stopWakeAudioLoopAndReleaseMic();
             }
         }
     }
@@ -1096,10 +1172,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             || noAccent.startsWith("hay vi luong ")
             || noAccent.equals("ay vi luong")
             || noAccent.startsWith("ay vi luong ")
-            || noAccent.equals("chao vi luong")
-            || noAccent.startsWith("chao vi luong ")
-            || noAccent.equals("vi luong oi")
-            || noAccent.startsWith("vi luong oi ");
+            ;
     }
 
     public static String extractAfterWakeWord(String transcript) {
@@ -1133,7 +1206,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             }
         }
         return trimmed
-            .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong)|chào\\s+vĩ\\s+lương|chao\\s+vi\\s+luong|vĩ\\s+lương\\s+ơi|vi\\s+luong\\s+oi)(?:[,\\.\\s!?;:]+|$)", "")
+            .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong))(?:[,\\.\\s!?;:]+|$)", "")
             .trim();
     }
 
@@ -1411,6 +1484,20 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private synchronized void ensureForegroundStartedSafely(boolean fromBoot, String action) {
+        ensureForegroundStartedSafely(fromBoot, action, false);
+    }
+
+    /**
+     * Android may recreate a START_STICKY foreground service with a null Intent.
+     * That is a system-initiated restart, which is a permitted microphone-FGS
+     * start path. Treating it like an ordinary app background start silently
+     * downgraded the service to mediaPlayback and left wake-word capture stopped.
+     */
+    private synchronized void ensureForegroundStartedSafely(
+        boolean fromBoot,
+        String action,
+        boolean systemStickyRestart
+    ) {
         boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         boolean inForeground = ViLuongBridgePlugin.isAppInForeground();
         long nowMs = System.currentTimeMillis();
@@ -1429,6 +1516,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean wantMicFgs = wakeEligible && !inMicCooldown && (
             micFgsActive
                 || startedByVoiceInteraction
+                || systemStickyRestart
                 || (!fromBoot
                     && (inForeground
                         || (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -1488,7 +1576,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
             boolean fromBoot = intent != null && intent.getBooleanExtra(EXTRA_FROM_BOOT, false);
             String action = intent != null ? intent.getAction() : null;
 
-            ensureForegroundStartedSafely(fromBoot, action);
+            boolean systemStickyRestart = intent == null;
+            if (systemStickyRestart) {
+                Log.i(TAG, "SYSTEM_STICKY_RESTART: restoring the previously enabled microphone foreground-service type.");
+            }
+            ensureForegroundStartedSafely(fromBoot, action, systemStickyRestart);
             if (!foregroundStarted) {
                 Log.e(TAG, "Foreground promotion failed; stopping this startId to prevent Android's foreground-service timeout crash.");
                 try { stopForeground(true); } catch (Throwable ignored) { }
@@ -1496,6 +1588,44 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 return START_NOT_STICKY;
             }
             ensureKeepAliveWakeLockHeld();
+            if (ACTION_START_MIC_FROM_VOICE_INTERACTION.equals(action)
+                    && intent != null
+                    && intent.getBooleanExtra(EXTRA_VOICE_WAKE_START_BUBBLE, false)) {
+                // This call now runs only after ensureForegroundStartedSafely promoted this
+                // service, so Android no longer sees it as an unqualified background service start.
+                setWakeListenerPaused(true);
+                boolean lockedForWake = intent.getBooleanExtra(EXTRA_VOICE_WAKE_LOCKED, false);
+                String remainderForWake = intent.getStringExtra(EXTRA_VOICE_WAKE_REMAINDER);
+                String triggerForWake = intent.getStringExtra(EXTRA_VOICE_WAKE_TRIGGER);
+                String safeRemainder = remainderForWake == null ? "" : remainderForWake;
+                if (micFgsActive) {
+                    // Match the native wake-word greeting, then hand the single microphone
+                    // owner to the floating bubble only after TTS completes.
+                    AudioCoordinator.getInstance(this).enqueueAssistantSpeech(
+                        "Trợ lý AI Vĩ Lương Business xin nghe",
+                        true,
+                        () -> {
+                            long bubbleSessionId = FloatingBubbleService.startWakeSession(
+                                AiForegroundService.this,
+                                safeRemainder,
+                                lockedForWake,
+                                triggerForWake == null ? "system_assist" : triggerForWake
+                            );
+                            Log.i(TAG, "VOICE_INTERACTION_BUBBLE_QUEUED_AFTER_GREETING session="
+                                + bubbleSessionId + " locked=" + lockedForWake);
+                        }
+                    );
+                } else {
+                    // Do not let a bubble create a second mic owner when Android only
+                    // granted the mediaPlayback fallback. Keep a visible, honest tap path.
+                    FloatingBubbleService.postWakeTapNotification(
+                        this,
+                        safeRemainder,
+                        "Chưa bật được micro nền. Chạm để mở Trợ lý Vĩ Lương."
+                    );
+                    Log.e(TAG, "VOICE_INTERACTION_BUBBLE_DEFERRED: microphone foreground type is unavailable.");
+                }
+            }
             if (isBackgroundAssistantToggleActive()
                     && isWakeWordListeningActive()
                     && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -1959,9 +2089,41 @@ public class AiForegroundService extends Service implements SensorEventListener 
         wakeListenerPaused = true;
         AudioCoordinator.getInstance(this).enqueueAssistantSpeech("Trợ lý AI Vĩ Lương Business xin nghe", true, () -> {
             if (!locked && ViLuongBridgePlugin.isAppInForeground() && ViLuongBridgePlugin.isWebViewBridgeAlive()) {
+                if (!cleanRem.isEmpty() && isEndConversationCommand(cleanRem)) {
+                    syncWakePauseFromSavedState();
+                    return;
+                }
+
+                // When the app is already open, the old fast path sent the transcript
+                // directly to React with sessionId=0. The assistant could answer, but
+                // there was no native bubble session to show LISTENING/THINKING/SPEAKING.
+                // Create the native overlay session first so the same single recognizer
+                // and command event update the visible bubble as they do on the lock screen.
+                boolean canShowBubble = FloatingBubbleService.canDrawOverlaySafely(
+                    AiForegroundService.this
+                );
+                if (canShowBubble) {
+                    long bubbleSessionId = FloatingBubbleService.startWakeSession(
+                        AiForegroundService.this,
+                        cleanRem,
+                        false,
+                        "wake_word"
+                    );
+                    Log.i(TAG, "FOREGROUND_WAKE_BUBBLE_QUEUED session=" + bubbleSessionId
+                        + " hasCommand=" + !cleanRem.isEmpty());
+                    if (cleanRem.isEmpty()) {
+                        // FloatingBubbleService owns the command microphone for this wake.
+                        // React only selects the Assistant tab; it must not start another mic.
+                        setWakeListenerPaused(true);
+                        ViLuongBridgePlugin.emitLockScreenWakeEvent(false, true, "", "wake_word");
+                    }
+                    return;
+                }
+
+                // Without overlay permission, preserve the existing in-app fallback.
+                // Do not attach a fake bubble session ID: React owns the fallback mic.
                 if (!cleanRem.isEmpty()) {
                     syncWakePauseFromSavedState();
-                    if (isEndConversationCommand(cleanRem)) return;
                     ViLuongBridgePlugin.emitNativeVoiceCommand(0L, cleanRem, false, "wake_word");
                     return;
                 }
@@ -1994,8 +2156,18 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
             boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(AiForegroundService.this);
             long sessionId = FloatingBubbleService.startWakeSession(AiForegroundService.this, cleanRem, locked, "wake_word");
-            if (locked || !hasOverlay) {
-                launchAssistantActivityForWake(locked, cleanRem, sessionId, hasOverlay);
+            if (locked) {
+                // A background Service cannot reliably launch an Activity over
+                // keyguard on modern Android. Hand the launch to the selected
+                // VoiceInteractionService, which uses startVoiceActivity() under
+                // Android's system-owned voice-session privileges.
+                boolean handedToSystemSession =
+                    ViLuongVoiceInteractionService.showLockScreenWakeSession(cleanRem, sessionId);
+                if (!handedToSystemSession) {
+                    launchAssistantActivityForWake(true, cleanRem, sessionId, hasOverlay);
+                }
+            } else if (!hasOverlay) {
+                launchAssistantActivityForWake(false, cleanRem, sessionId, false);
             }
         });
     }

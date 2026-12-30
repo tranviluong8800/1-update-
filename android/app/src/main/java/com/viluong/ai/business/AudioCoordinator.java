@@ -49,6 +49,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     // Never start SpeechRecognizer while the wake recorder still owns the microphone.
     private static final int MAX_WAKE_MIC_RELEASE_RETRIES = 30;
     private static final long WAKE_MIC_RELEASE_RETRY_MS = 60L;
+    // Never open SpeechRecognizer while notification audio or its acoustic tail can reach the mic.
+    private static final int MAX_NOTIFICATION_TTS_WAIT_RETRIES = 300;
+    private static final long NOTIFICATION_TTS_MIC_RETRY_MS = 100L;
     private static final long DUPLICATE_SPEECH_WINDOW_MS = 1800L;
 
     public enum MicMode {
@@ -351,6 +354,14 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         }
     }
 
+    /** True while either notification TTS engine is speaking, queued, or inside its echo tail. */
+    private boolean isNotificationAudioBlockingMicrophone() {
+        return (nativeTtsSpeaking && activeTtsChannel == TtsChannel.NOTIFICATION)
+            || !notificationQueue.isEmpty()
+            || NotificationTtsQueue.getQueueSize() > 0
+            || NotificationTtsQueue.isSpeakingOrEchoCooldown();
+    }
+
     public boolean shouldSuppressWakeAudio() {
         if (wakeListenerPaused
             || !AiForegroundService.isWakeWordListeningActive()
@@ -360,7 +371,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             || wakeReleasePendingForSpeech) {
             return true;
         }
-        if (isAnyTtsSpeaking()) {
+        // Suppress wake AudioRecord before a queued notification starts playback,
+        // not only while it is already speaking or inside the echo cooldown.
+        if (isAnyTtsSpeaking() || isNotificationAudioBlockingMicrophone()) {
             return true;
         }
         long now = System.currentTimeMillis();
@@ -1730,6 +1743,16 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         int waitRetries,
         long diagnosticSessionId
     ) {
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, diagnosticSessionId, 0);
+    }
+
+    private void startCommandRecognitionInternal(
+        CommandSpeechCallback callback,
+        boolean ownedByBackgroundBubble,
+        int waitRetries,
+        long diagnosticSessionId,
+        int notificationTtsWaitRetries
+    ) {
         mainHandler.post(() -> {
             final long requestedLogSessionId = diagnosticSessionId > 0L
                 ? diagnosticSessionId
@@ -1740,6 +1763,28 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             logMicStep(requestedLogSessionId, 2, "permission_check", "RECORD_AUDIO=" + hasPerm);
             if (!hasPerm) {
                 if (callback != null) callback.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
+                return;
+            }
+
+            // Notification Reader has a dedicated TTS engine which is not represented by
+            // nativeTtsSpeaking. Wait for both notification engines and the 1.4s echo tail
+            // before opening SpeechRecognizer, rather than recording the app's own voice.
+            if (isNotificationAudioBlockingMicrophone()) {
+                if (notificationTtsWaitRetries >= MAX_NOTIFICATION_TTS_WAIT_RETRIES) {
+                    logMicStep(requestedLogSessionId, 12, "notification_tts_wait_timeout",
+                        "microphone kept closed; notification speech did not become idle");
+                    if (callback != null) callback.onError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+                    return;
+                }
+                if (notificationTtsWaitRetries == 0) {
+                    logMicStep(requestedLogSessionId, 3, "notification_tts_mic_gate",
+                        "waiting for notification TTS and acoustic echo cooldown");
+                }
+                mainHandler.postDelayed(
+                    () -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble,
+                        waitRetries, diagnosticSessionId, notificationTtsWaitRetries + 1),
+                    NOTIFICATION_TTS_MIC_RETRY_MS
+                );
                 return;
             }
 
@@ -1759,19 +1804,26 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 return;
             }
 
-            if (wakeAudioRecordActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES) {
+            // Read both ownership signals. The service owns the physical AudioRecord;
+            // this coordinator flag can briefly lag while the worker is stopping/releasing.
+            // Also wait for the capture worker to exit so no in-flight read can overlap
+            // the platform SpeechRecognizer microphone session.
+            boolean wakeCaptureStillActive = wakeAudioRecordActive
+                || AiForegroundService.isWakeAudioRecordActive()
+                || AiForegroundService.isAudioMonitorThreadAlive();
+            if (wakeCaptureStillActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES) {
                 wakeReleasePendingForSpeech = true;
                 AiForegroundService.setWakeListenerPaused(true);
                 mainHandler.postDelayed(() -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries + 1, diagnosticSessionId), WAKE_MIC_RELEASE_RETRY_MS);
                 return;
             }
-            if (wakeAudioRecordActive) {
+            if (wakeCaptureStillActive) {
                 // Fail closed: a second recognizer must not contend with a recorder
-                // that has not confirmed release. The normal callback path reports
-                // the failure and restores the appropriate wake/listening state.
+                // or capture worker that has not confirmed complete shutdown.
                 wakeReleasePendingForSpeech = false;
                 logMicStep(requestedLogSessionId, 12, "wake_mic_release_timeout",
-                    "AudioRecord still active after " + MAX_WAKE_MIC_RELEASE_RETRIES + " retries; SpeechRecognizer not started");
+                    "Wake AudioRecord/worker still active after " + MAX_WAKE_MIC_RELEASE_RETRIES
+                        + " retries; SpeechRecognizer not started");
                 if (callback != null) {
                     callback.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
                 }
@@ -2211,7 +2263,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 micMode = MicMode.IDLE;
             }
 
-            startSystemRecognitionBridgeWhenMicIdle(recognizerIntent, delegateListener, requestId, 0, 0);
+            startSystemRecognitionBridgeWhenMicIdle(recognizerIntent, delegateListener, requestId, 0, 0, 0);
         });
     }
 
@@ -2225,7 +2277,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         RecognitionListener delegateListener,
         long requestId,
         int releaseRetries,
-        int stableIdleChecks
+        int stableIdleChecks,
+        int notificationTtsWaitRetries
     ) {
         if (!systemRecognitionBridgePendingOrActive || requestId != systemRecognitionBridgeRequestId) return;
 
@@ -2246,6 +2299,25 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             return;
         }
 
+        // Keep the VoiceInteractionService request reserved, but never let it capture
+        // notification TTS. Retry on the coordinator thread until playback + echo tail end.
+        if (isNotificationAudioBlockingMicrophone()) {
+            if (notificationTtsWaitRetries >= MAX_NOTIFICATION_TTS_WAIT_RETRIES) {
+                Log.w(TAG, "System recognition not started: notification TTS did not become idle.");
+                if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+                finishSystemRecognitionBridgeOnMain(requestId);
+                return;
+            }
+            mainHandler.postDelayed(
+                () -> startSystemRecognitionBridgeWhenMicIdle(
+                    recognizerIntent, delegateListener, requestId, releaseRetries,
+                    stableIdleChecks, notificationTtsWaitRetries + 1
+                ),
+                NOTIFICATION_TTS_MIC_RETRY_MS
+            );
+            return;
+        }
+
         if (wakeAudioRecordActive || AiForegroundService.isWakeAudioRecordActive()) {
             if (releaseRetries >= MAX_WAKE_MIC_RELEASE_RETRIES) {
                 Log.w(TAG, "System RecognitionService refused to start because wake AudioRecord did not release after "
@@ -2260,7 +2332,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     delegateListener,
                     requestId,
                     releaseRetries + 1,
-                    0
+                    0,
+                    notificationTtsWaitRetries
                 ),
                 WAKE_MIC_RELEASE_RETRY_MS
             );
@@ -2276,7 +2349,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     delegateListener,
                     requestId,
                     releaseRetries,
-                    stableIdleChecks + 1
+                    stableIdleChecks + 1,
+                    notificationTtsWaitRetries
                 ),
                 WAKE_MIC_RELEASE_RETRY_MS
             );

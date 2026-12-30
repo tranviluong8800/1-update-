@@ -1006,6 +1006,11 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       forceLiveTest: true,
       resetCooldown: true,
     });
+    showCapsuleNotice({
+      severity: res.ok ? 'success' : res.errorCategory === 'offline' ? 'warning' : 'error',
+      title: res.ok ? 'AI Online đã kết nối' : 'Kiểm tra API Key thất bại',
+      message: res.message || (res.ok ? 'AI Online hoạt động bình thường.' : 'Không kết nối được AI Online. Kiểm tra API Key và kết nối mạng.'),
+    });
     if (speakResult) {
       onSpeakText(
         res.ok
@@ -1332,26 +1337,39 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   };
 
   const handleExportJsonBackup = () => {
-    const payload = {
-      app: 'VĨ LƯƠNG BUSINESS',
-      version: '1.0.0',
-      exportedAt: new Date().toISOString(),
-      orders,
-      customers,
-      inventory,
-      settings,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `vi-luong-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    dispatchActionTtsEvent('save', {
-      entity: 'file sao lưu',
-      message: 'Đã xuất file sao lưu toàn bộ dữ liệu',
-    });
+    try {
+      const payload = {
+        app: 'VĨ LƯƠNG BUSINESS',
+        version: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        orders,
+        customers,
+        inventory,
+        settings,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vi-luong-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showCapsuleNotice({
+        severity: 'success',
+        title: 'Xuất JSON thành công',
+        message: 'Đã tạo file sao lưu JSON. Kiểm tra thư mục Tải xuống của thiết bị.',
+      });
+      dispatchActionTtsEvent('save', {
+        entity: 'file sao lưu',
+        message: 'Đã xuất file sao lưu toàn bộ dữ liệu',
+      });
+    } catch (error) {
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Xuất JSON thất bại',
+        message: error instanceof Error ? error.message : 'Không thể tạo file sao lưu JSON.',
+      });
+    }
   };
 
   const handleImportJsonBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1939,8 +1957,8 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <Icon3D name="google" size={48} className="shrink-0" />
               <div className="min-w-0 flex-1">
-                <h2 className="text-base font-extrabold">Kết nối Google / Firebase & trạng thái AI</h2>
-                <p className="text-xs app-text-muted">Gmail đồng bộ, Firebase và trạng thái kết nối AI · Thông tin cửa hàng quản lý ở mục Địa chỉ cửa hàng</p>
+                <h2 className="text-base font-extrabold">Trạng thái kết nối AI Online</h2>
+                <p className="text-xs app-text-muted">Kiểm tra kết nối AI và dịch vụ trực tuyến · Tài khoản Google quản lý tại Trung tâm tài khoản & đồng bộ</p>
               </div>
             </div>
             <button
@@ -1952,18 +1970,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               <Icon3D name="key" size={28} className={aiHealth.checking ? 'animate-pulse' : ''} />
               <span>{aiHealth.checking ? 'Đang thử...' : 'Thử kết nối lại Online'}</span>
             </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-bold">Gmail đồng bộ</label>
-              <input
-                type="email"
-                value={settings.googleEmail}
-                onChange={(e) => onUpdateSettings({ googleEmail: e.target.value })}
-                className="w-full min-h-[44px] px-3.5 text-sm app-input"
-              />
-            </div>
           </div>
 
           <div
@@ -2045,25 +2051,12 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
           <div className="flex items-center gap-3">
             <Icon3D name="sync" size={48} />
             <div>
-              <h2 className="text-base font-extrabold">Sao lưu JSON thủ công & Tối ưu pin ROM TQ</h2>
-              <p className="text-xs app-text-muted">Xuất/nhập JSON ngoại tuyến · Thiết lập chạy nền cho HONOR</p>
+              <h2 className="text-base font-extrabold">Tài khoản Google & Đồng bộ dữ liệu</h2>
+              <p className="text-xs app-text-muted">Quản lý một tài khoản Google cho Gmail, Drive, Calendar và sao lưu · Thiết lập chạy nền cho HONOR</p>
             </div>
           </div>
 
-          <div className="app-card-muted p-4 space-y-2 border border-sky-300/50">
-            <div className="flex items-center gap-3">
-              <Icon3D name="calendar" size={32} />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-extrabold">Đồng bộ lịch giao máy & bảo hành lên Google Calendar</p>
-                <p className="text-[11px] app-text-muted">Tự tạo/cập nhật sự kiện ngày giao máy và ngày hết hạn bảo hành theo từng đơn hàng.</p>
-              </div>
-              <LiquidToggle
-                checked={settings.calendarWarrantySync}
-                onChange={() => onUpdateSettings({ calendarWarrantySync: !settings.calendarWarrantySync })}
-                ariaLabel="Bật hoặc tắt đồng bộ lịch giao máy và bảo hành lên Google Calendar"
-              />
-            </div>
-          </div>
+
 
       {/* Real Google Drive Sync Service Panel */}
       <GoogleDriveSyncPanel

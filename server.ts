@@ -7,6 +7,7 @@ import path from 'path';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import { searchInternetArchiveMedia as searchArchiveMediaItems } from './src/services/internetArchiveMedia';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1606,6 +1607,13 @@ NGUYÊN TẮC BẮT BUỘC:
     const apiKey = String(process.env.YOUTUBE_API_KEY || '').trim();
     if (!q) {
       return res.status(400).json({ ok: false, error: 'Thiếu từ khóa tìm kiếm media.' });
+    }
+
+    // Direct archive streams are reserved for Android, where the app routes them to Native Media3.
+    const platform = String(req.query.platform || 'web').toLowerCase();
+    if (platform === 'android') {
+      const archiveItems = await searchArchiveMediaItems(q, kind, limit);
+      if (archiveItems.length > 0) return res.json({ ok: true, source: 'internet_archive', items: archiveItems });
     }
 
     const searchQuery =

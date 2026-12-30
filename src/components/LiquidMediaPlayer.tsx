@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ExternalLink,
   Film,
+  Headphones,
   Loader2,
   Music2,
   Pause,
@@ -172,6 +172,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   onNavigateToTab,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() => getMediaPlayerState());
+  const [musicOverlayPosition, setMusicOverlayPosition] = useState({ x: 18, y: 116 });
+  const musicOverlayDragRef = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
+
   const [savedVolume, setSavedVolume] = useState<number>(() => audioTaskManager.getSavedMediaVolume());
   const [isDucked, setIsDucked] = useState<boolean>(() => audioTaskManager.isDucked());
   const [musicQuality, setMusicQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('music'));
@@ -379,16 +382,17 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     );
     stopMusicEngines(false, reuseExistingNativeTrack);
 
-    // Android direct audio streams are played by a dedicated native Foreground Service.
-    // YouTube iframe tracks remain on the existing embedded path (subject to YouTube background policy).
+    // Android background music is exclusively an authorized direct stream handled
+    // by the existing NativeMusicPlaybackService / Media3 MediaSession.
     if (isNativeAndroid() && track.fullTrackAudioUrl) {
       const nativeQueue = playerState.music.queue
-        .filter((item) => Boolean(item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl) && Number(item.durationSec) >= 60))
+        .filter((item) => Boolean(item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl)))
         .map((item) => ({
           id: item.id,
           title: item.title,
           artist: item.artist,
           fullTrackAudioUrl: item.fullTrackAudioUrl as string,
+          mediaMimeType: item.mediaMimeType,
           durationSec: Number(item.durationSec),
         }));
       const nativeIndex = Math.max(0, nativeQueue.findIndex((item) => item.id === track.id));
@@ -512,10 +516,20 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           });
         }
       });
+    } else if (track.youtubeVideoId && isNativeAndroid()) {
+      // Safety guard for legacy/restored Android state: a YouTube video ID is not
+      // an authorized direct audio URL. Never mount an IFrame mini-player for
+      // music on Android; only Media3 fullTrackAudioUrl may own background audio.
+      _updateChannelTelemetry('music', {
+        isPlaying: false,
+        isLoading: false,
+        errorMessage: 'Nguồn YouTube không phải luồng âm thanh trực tiếp. Hãy chọn nguồn có URL âm thanh hợp lệ để phát nền bằng Media3.',
+      });
+      audioTaskManager.notifyMediaPlaybackState(false, false);
+      return () => { cancelled = true; };
     } else if (track.youtubeVideoId) {
-      // YouTube-only music uses the official, visible IFrame surface below on
-      // Android and Web. It is never extracted into a native Media3 stream.
-      // Background playback remains subject to YouTube's own playback policy.
+      // YouTube IFrame music remains available on non-Android web builds only.
+      // Background playback remains subject to YouTube's platform restrictions; do not promise unrestricted IFrame background playback.
       const videoId = track.youtubeVideoId;
       let startedPlayback = false;
       ytStartupTimer = window.setTimeout(() => {
@@ -768,215 +782,90 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
   const music = playerState.music;
   const video = playerState.video;
-  const musicTrack = music.currentTrack;
   const hasMultipleMusic = music.queue.length > 1;
+  const showMusicOverlay = Boolean(
+    playerState.activeChannel === 'music'
+      && playerState.musicViewMode === 'full'
+      && music.currentTrack
+  );
+  const handleMusicOverlayPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) return;
+    musicOverlayDragRef.current = {
+      pointerId: event.pointerId,
+      offsetX: event.clientX - musicOverlayPosition.x,
+      offsetY: event.clientY - musicOverlayPosition.y,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const handleMusicOverlayPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = musicOverlayDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const width = 320;
+    const height = 112;
+    setMusicOverlayPosition({
+      x: Math.max(0, Math.min(window.innerWidth - width, event.clientX - drag.offsetX)),
+      y: Math.max(24, Math.min(window.innerHeight - height, event.clientY - drag.offsetY)),
+    });
+  };
+  const handleMusicOverlayPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (musicOverlayDragRef.current?.pointerId === event.pointerId) musicOverlayDragRef.current = null;
+  };
 
   return (
     <>
-      {/* Headless real <audio> element for Music AAC previews */}
-      <audio
-        className="hidden"
-        ref={audioRef}
-        preload="metadata"
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          _updateChannelTelemetry('music', {
-            durationSec: Number.isFinite(d) && d > 0 ? d : null,
-          });
-        }}
-        onTimeUpdate={(e) => {
-          _updateChannelTelemetry('music', { currentTimeSec: e.currentTarget.currentTime || 0 });
-        }}
-        onPlay={() => {
-          pauseVideo(false);
-          _updateChannelTelemetry('music', { isPlaying: true, isLoading: false, errorMessage: null });
-          audioTaskManager.notifyMediaPlaybackState(true, false);
-        }}
-        onPause={() => {
-          _updateChannelTelemetry('music', { isPlaying: false, isLoading: false });
-          audioTaskManager.notifyMediaPlaybackState(false, false);
-        }}
-        onWaiting={() => _updateChannelTelemetry('music', { isLoading: true })}
-        onEnded={() => {
-          audioTaskManager.notifyMediaPlaybackState(false, false);
-          const curM = getMediaPlayerState().music;
-          if (curM.queue.length > 1 && curM.currentIndex < curM.queue.length - 1) {
-            nextMusicTrack();
-          } else {
-            markChannelPlaybackEnded('music');
-          }
-        }}
-        onError={() => {
-          _updateChannelTelemetry('music', {
-            isPlaying: false,
-            isLoading: false,
-            errorMessage: 'Không thể tải luồng âm thanh. Vui lòng thử mở trên YouTube.',
-          });
-          audioTaskManager.notifyMediaPlaybackState(false, false);
-        }}
-      />
+      {/* Browser audio preview source must remain attached to a real media element. */}
+      <audio ref={audioRef} preload="none" className="hidden" />
 
-      {/* System MediaSession is the only playback popup; no in-app media capsule. */}
-      {/* Optional Full Music Modal if triggered when navigating isn't wired */}
-      {musicTrack && playerState.musicViewMode === 'full' && typeof document !== 'undefined' && createPortal(
-        <div
-          data-no-tab-swipe="true"
-          className="fixed inset-0 z-[2147483000] flex h-auto min-h-0 max-h-none w-auto flex-col overflow-hidden bg-slate-950/95 p-0 backdrop-blur-xl"
-          onClick={() => setMediaViewMode('mini')}
+      {/* Movable music mini-window. X stops/closes; headphones hide the window
+          while leaving the Media3/MediaSession playback running in the background. */}
+      {showMusicOverlay && music.currentTrack && (
+        <section
+          className="fixed z-[120] w-[min(320px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-white/30 bg-slate-950/95 text-white shadow-2xl backdrop-blur-xl"
+          style={{ left: musicOverlayPosition.x, top: musicOverlayPosition.y, touchAction: 'none' }}
+          aria-label="Trình phát nhạc nổi"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex min-h-0 flex-1 w-full max-w-none flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-none border-0 bg-gradient-to-b from-slate-900/98 via-slate-900/96 to-slate-950 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-white shadow-2xl"
+            className="flex cursor-move items-center gap-2 border-b border-white/15 px-3 py-2"
+            onPointerDown={handleMusicOverlayPointerDown}
+            onPointerMove={handleMusicOverlayPointerMove}
+            onPointerUp={handleMusicOverlayPointerUp}
+            onPointerCancel={handleMusicOverlayPointerUp}
           >
-            <div className="flex items-center justify-between gap-2 pb-3">
-              <button
-                type="button"
-                onClick={() => setMediaViewMode('mini')}
-                className="rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/20"
-              >
-                Thu nhỏ
-              </button>
-              <span className="truncate text-[11px] font-bold uppercase tracking-wider text-sky-300">
-                Trình phát Nhạc · {musicTrack.sourceLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() => stopMusic()}
-                aria-label="Dừng nhạc"
-                className="rounded-xl bg-white/10 p-1.5 text-slate-200 hover:bg-rose-500/35"
-              >
-                <X className="h-4 w-4" />
-              </button>
+            <Music2 className="h-4 w-4 shrink-0 text-violet-300" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold">{music.currentTrack.title}</div>
+              <div className="truncate text-xs text-white/65">{music.currentTrack.artist || 'Vĩ Lương BUSINESS'}</div>
             </div>
-
-            <div className="mx-auto my-2 aspect-video w-full max-w-[420px] overflow-hidden rounded-2xl border border-white/25 bg-black shadow-2xl">
-              {musicTrack.youtubeVideoId ? (
-                <div
-                  ref={ytHostRef}
-                  className="h-full w-full"
-                  aria-label="Trình phát YouTube chính thức"
-                />
-              ) : musicTrack.thumbnailUrl ? (
-                <img src={musicTrack.thumbnailUrl} alt={musicTrack.title} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center">
-                  <Music2 className="h-14 w-14 text-sky-200/80" />
-                </div>
-              )}
-            </div>
-
-            <div className="mt-3 text-center">
-              <h3 className="line-clamp-2 text-base font-bold text-white">{musicTrack.title}</h3>
-              <p className="mt-0.5 truncate text-xs text-slate-300">{musicTrack.artist}</p>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              <label htmlFor="vl-music-quality" className="text-xs font-bold text-slate-300">Chất lượng</label>
-              <select id="vl-music-quality" value={musicQuality} onChange={(e) => handleMusicQualityChange(e.target.value as MediaQualityMode)} className="min-h-[36px] rounded-xl border border-white/20 bg-slate-800 px-3 text-xs font-bold text-white">
-                {AUDIO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </div>
-            {musicQualityNote && <p className="mt-1 text-center text-[10px] text-slate-400">{musicQualityNote}</p>}
-
-            <div className="mt-4">
-              <input
-                type="range"
-                min={0}
-                max={music.durationSec ?? 0}
-                step={0.5}
-                value={music.durationSec ? Math.min(music.currentTimeSec, music.durationSec) : 0}
-                disabled={!music.durationSec}
-                onChange={(e) => seekMusicTo(Number(e.target.value))}
-                aria-label="Tiến độ nhạc"
-                className="h-1.5 w-full cursor-pointer accent-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
-              />
-              <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-slate-400">
-                <span>{formatMediaClock(music.currentTimeSec)}</span>
-                <span>{formatMediaClock(music.durationSec)}</span>
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-center justify-center gap-5">
-              <button
-                type="button"
-                disabled={!hasMultipleMusic}
-                onClick={() => prevMusicTrack()}
-                aria-label="Lùi bài"
-                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-white hover:bg-white/20 disabled:opacity-40"
-              >
-                <SkipBack className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleMusicPlayPause(true)}
-                aria-label={music.isPlaying ? 'Tạm dừng' : 'Phát'}
-                className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-xl"
-              >
-                {music.isLoading ? (
-                  <Loader2 className="h-6 w-6 animate-spin" />
-                ) : music.isPlaying ? (
-                  <Pause className="h-6 w-6" />
-                ) : (
-                  <Play className="h-6 w-6 ml-0.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                disabled={!hasMultipleMusic}
-                onClick={() => nextMusicTrack()}
-                aria-label="Qua bài"
-                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-white hover:bg-white/20 disabled:opacity-40"
-              >
-                <SkipForward className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
-              <button
-                type="button"
-                onClick={() => audioTaskManager.setUserMediaVolume(savedVolume > 0 ? 0 : 75)}
-                aria-label="Bật hoặc tắt tiếng nhạc"
-                className="text-sky-300 hover:text-white"
-              >
-                {savedVolume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={savedVolume}
-                onChange={(e) => audioTaskManager.setUserMediaVolume(Number(e.target.value))}
-                aria-label="Âm lượng nhạc"
-                className="h-1.5 flex-1 cursor-pointer accent-sky-400"
-              />
-              <span className="w-10 text-right text-xs font-bold tabular-nums text-white">
-                {savedVolume}%
-              </span>
-            </div>
-
-            {musicTrack.externalOptions.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {musicTrack.externalOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      audioTaskManager.markExternalAppOpened();
-                      void openMediaExternalOption(opt);
-                    }}
-                    className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white"
-                  >
-                    <ExternalLink className="h-3 w-3 text-sky-300" />
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
+            <button
+              type="button"
+              aria-label="Ẩn trình phát, tiếp tục phát nền"
+              title="Phát nền · Ẩn khung"
+              className="rounded-full p-2 hover:bg-white/15"
+              onClick={() => setMediaViewMode('hidden')}
+            >
+              <Headphones className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Đóng và dừng nhạc"
+              title="Đóng và dừng nhạc"
+              className="rounded-full p-2 hover:bg-red-500/30"
+              onClick={() => stopMusic(true, true)}
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-        </div>,
-        document.body
+          <div className="flex items-center justify-between px-3 py-2 text-xs text-white/75">
+            <span>{music.isLoading ? 'Đang tải nguồn nhạc…' : music.isPlaying ? 'Đang phát' : 'Đã tạm dừng'}</span>
+            <span>{isNativeAndroid() && music.currentTrack.fullTrackAudioUrl ? 'Media3 · HONOR MediaSession' : 'Nguồn trong ứng dụng'}</span>
+          </div>
+        </section>
       )}
+
+      {/* YouTube music is not mounted as an in-app floating IFrame on Android.
+          Android music must use an authorized direct stream through Media3.
+          Keep the hidden host for the existing non-Android web player only. */}
+      <div ref={ytHostRef} className="hidden" aria-hidden="true" />
     </>
   );
 };

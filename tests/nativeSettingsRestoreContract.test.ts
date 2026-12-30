@@ -4,6 +4,10 @@ import { resolve } from 'node:path';
 
 const app = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
 const drive = readFileSync(resolve(process.cwd(), 'src/services/googleDriveSync.ts'), 'utf8');
+const loginRestoreModal = readFileSync(resolve(
+  process.cwd(),
+  'src/components/GoogleLoginRestoreModal.tsx',
+), 'utf8');
 
 let assertions = 0;
 function check(condition: boolean, label: string): void {
@@ -61,6 +65,21 @@ check(restore.includes('keepNotDeleted<Customer>(baseCustomers, deleted.customer
 check(restore.includes('keepNotDeleted<InventoryItem>(baseInventory, deleted.inventory)'),
   'Partial restore must retain current inventory while respecting deletion markers');
 
+const loginRestoreApply = between(
+  loginRestoreModal,
+  'const applySnapshotWithProgress = async',
+  'const handleResolveNativeConflict = async',
+);
+check(loginRestoreModal.includes('onApplySnapshot: (snapshot: LocalDatabaseSnapshot) => void | Promise<void>'),
+  'Login restore callback must support asynchronous Native persistence.');
+check(loginRestoreApply.includes('await onApplySnapshot(snapshot)'),
+  'Login restore must wait for the shared Room-backed restore transaction before showing success.');
+check(!loginRestoreApply.includes('overwriteLocalDatabase('),
+  'Login restore modal must not write localStorage ahead of Native Room.');
+check(loginRestoreApply.indexOf('await onApplySnapshot(snapshot)') < loginRestoreApply.indexOf('setStep(\'restored_summary\')'),
+  'Restore success summary must only appear after the shared restore callback resolves.');
+check(app.includes('onApplySnapshot={handleRestoreBackupFromSettings}'),
+  'Login onboarding restore must use the same verified Room-first handler as Settings restore.');
 const overwrite = between(
   drive,
   'export function overwriteLocalDatabase(',

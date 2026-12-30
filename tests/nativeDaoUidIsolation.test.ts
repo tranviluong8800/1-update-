@@ -75,4 +75,8 @@ check(currentUidMethod.includes('return "";'),
   'Missing native Firebase session must fail closed.');
 
 
+
+check(dao.includes('@Insert(onConflict = OnConflictStrategy.ABORT) void insertStaging'),
+  'Duplicate legacy chunks must abort instead of silently replacing an earlier staged chunk.');
+
 console.log(`Native Room DAO UID isolation: ${assertions} assertions passed.`)

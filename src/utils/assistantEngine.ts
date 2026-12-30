@@ -50,6 +50,10 @@ export type AssistantIntentResult =
     }
   | {
       kind: 'read_today_notifications';
+      app?: 'zalo' | 'bank' | 'messenger' | 'facebook' | 'sms';
+      sender?: string;
+      limit?: number;
+      todayOnly?: boolean;
     }
   | {
       kind: 'navigate_tab';
@@ -792,9 +796,26 @@ export function detectLocalIntent(
     lower.includes('doc thong bao') ||
     lower.includes('thong bao hom nay') ||
     lower.includes('hom nay co thong bao') ||
-    lower.includes('doc lai thong bao')
+    lower.includes('doc lai thong bao') ||
+    lower.includes('thong bao trong lich su') ||
+    lower.includes('lich su thong bao')
   ) {
-    return { kind: 'read_today_notifications' };
+    const app = lower.includes('zalo') ? 'zalo'
+      : lower.includes('messenger') ? 'messenger'
+      : lower.includes('facebook') ? 'facebook'
+      : lower.includes('sms') ? 'sms'
+      : /\b(ngan hang|bank|acb|mbbank|vietcombank|techcombank)\b/.test(lower) ? 'bank'
+      : undefined;
+    const senderMatch = text.match(/(?:tu|nguoi gui|cua)\s+(.+?)(?=\s+(?:qua|tren|bang)\s+(?:zalo|messenger|facebook|sms|acb|ngan hang)|\s+\d{1,2}\s+(?:tin|thong bao)|$)/i);
+    const limitMatch = lower.match(/\b(\d{1,2})\s+(?:tin|thong bao)\b/);
+    const todayOnly = /hom nay|trong ngay hom nay/.test(lower) || !/lich su|doc lai|da luu|gan nhat/.test(lower);
+    return {
+      kind: 'read_today_notifications',
+      app,
+      sender: senderMatch?.[1]?.trim(),
+      limit: Math.max(1, Math.min(50, Number(limitMatch?.[1] || 10))),
+      todayOnly,
+    };
   }
 
   if (
@@ -836,11 +857,11 @@ export function detectLocalIntent(
   }
 
   const msgMatch = text.match(
-    /(?:nhắn\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến)\s+|soạn\s*(?:tin nhắn|sms)\s*(?:cho|tới|đến)\s+)([^:,\n]+?)(?:\s+(?:là|rằng|nội dung|:)\s+(.+))?$/i
+    /(?:(?:gửi|gui)\s*(?:tin nhắn|tin nhan|tin)\s*(?:zalo|messenger|sms)?\s*(?:cho|tới|đến|toi|den)\s+|(?:nhắn|nhan)\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến|toi|den)\s+|(?:soạn|soan)\s*(?:tin nhắn|tin nhan|sms)\s*(?:cho|tới|đến|toi|den)\s+)([^:,\n]+?)\s+(?:là|la|rằng|rang|nội dung|noi dung|:)\s+(.+)$/i
   );
-  if (msgMatch || lower.startsWith('nhan tin') || lower.startsWith('nhan zalo') || lower.startsWith('soan tin nhan')) {
-    const rawTarget = msgMatch?.[1]?.trim() || 'Anh Sơn';
-    const content = msgMatch?.[2]?.trim() || 'Chào bạn, nhắn từ Vĩ Lương Business';
+  if (msgMatch?.[1]?.trim() && msgMatch?.[2]?.trim()) {
+    const rawTarget = msgMatch[1].trim();
+    const content = msgMatch[2].trim();
     const channel: 'zalo' | 'messenger' | 'sms' = lower.includes('messenger')
       ? 'messenger'
       : (lower.includes('sms') || lower.includes('soan tin nhan') || lower.includes('soan sms'))

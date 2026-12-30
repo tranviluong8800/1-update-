@@ -46,6 +46,17 @@ assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px
   'The floating popup must remain draggable while preserving its centered anchor.');
 
 
+assert.ok(tabWeb.includes('if (videoFullscreen && videoFullscreenControlsVisible)'),
+  'Native fullscreen video bounds must account for visible React controls.');
+assert.ok(tabWeb.includes("data-vl-video-controls-top") && tabWeb.includes("querySelector<HTMLElement>"),
+  'Native video bounds must read the top controls row from the live fullscreen layout.');
+assert.ok(tabWeb.includes("data-vl-video-controls-bottom") && tabWeb.includes("querySelector<HTMLElement>"),
+  'Native video bounds must read the bottom seek/control row from the live fullscreen layout.');
+assert.ok(tabWeb.includes('y = videoTop;') && tabWeb.includes('height = Math.max(1, videoBottom - videoTop);'),
+  'Native video surface must stop before the visible controls so React controls are not covered.');
+assert.ok(tabWeb.includes('When controls auto-hide, restore the') && tabWeb.includes('full host bounds'),
+  'Native video surface must return to full size after controls auto-hide to avoid a permanent blank band.');
+
 assert.ok(tabWeb.includes('data-video-display={videoDisplayMode}'),
   'Fullscreen video stage must expose the selected display mode to its real rendering surface.');
 for (const [mode, label] of [
@@ -65,3 +76,27 @@ assert.ok(tabWeb.includes('gesture.duration <= 0 && videoYtPlayerRef.current && 
   'Horizontal seek must recover the live duration if the first gesture sample arrived before duration telemetry.');
 
 console.log('Video fullscreen viewport edge-sizing regression: 12 assertions passed.');
+
+
+const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
+const nativeBridge = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
+assert.ok(nativeBridge.includes('nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController'),
+  'Media3 PlayerView must remain hidden until its MediaController is attached.');
+assert.ok(nativeBridge.includes('nativeMedia3BoundsVisible) {\n                        applyNativeVideoSurfaceBounds(currentActivity);'),
+  'The latest accepted native bounds must be applied after the MediaController becomes ready.');
+
+const surfaceSource = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
+assert.ok(surfaceSource.includes('isNativeAndroid()')
+  && /isNativeAndroid\(\)\s*\?\s*\{\s*left:\s*0,\s*top:\s*0,\s*right:\s*0,\s*bottom:\s*0\s*\}/.test(surfaceSource),
+  'Native Android immersive fullscreen must use the full layout viewport, not stale VisualViewport safe-area insets.');
+assert.doesNotMatch(css, /@media \(orientation: portrait\)\s*\{\s*\.vl-video-fullscreen-shell \.vl-video-fullscreen-host > iframe\s*\{/,
+  'Portrait CSS must not override the selected fullscreen aspect/display mode.');
+
+assert.ok(mainActivity.includes('runAfterVideoWindowLayoutSettles')
+  && mainActivity.includes('stableFrames[0] >= 2'),
+  'Android fullscreen transition must wait for stable native decor layout.');
+assert.ok(nativeBridge.includes('setImmersiveVideoMode(enabled, () ->')
+  && nativeBridge.includes('setVideoOrientationMode(mode, () ->'),
+  'Capacitor fullscreen calls must resolve after native layout settles.');
+assert.ok(surfaceSource.includes('vl-native-video-window-settled'),
+  'Native fullscreen completion must trigger a fresh viewport measurement.');

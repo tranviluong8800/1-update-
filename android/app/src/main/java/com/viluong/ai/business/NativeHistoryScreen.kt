@@ -73,6 +73,7 @@ internal fun NativeHistoryScreen(
     var suggestions by remember { mutableStateOf(emptyList<NativeHistoryRow>()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    var historyWriteError by remember { mutableStateOf("") }
     var missingSnapshot by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var showAllSuggestions by remember { mutableStateOf(false) }
@@ -106,9 +107,45 @@ internal fun NativeHistoryScreen(
         dispatchNativeWebEvent(activity, "vl-native-shell-action", detail)
     }
 
+    fun persistHistoryRows(recordKey: String, rows: List<NativeHistoryRow>) {
+        if (uid.isBlank()) {
+            historyWriteError = "Không xác định được tài khoản để lưu lịch sử."
+            return
+        }
+        val snapshot = JSONArray()
+        rows.forEach { snapshot.put(JSONObject(it.raw.toString())) }
+        executor.execute {
+            try {
+                val database = NativeBusinessDatabase.getInstance(context)
+                val encrypted = NativePayloadCipher.encryptForStore(
+                    snapshot.toString(),
+                    !database.hasEncryptedPayloadRows()
+                )
+                val record = NativeRecordEntity().apply {
+                    this.uid = uid
+                    this.recordKey = recordKey
+                    this.payloadJson = ""
+                    this.payloadIv = encrypted[0]
+                    this.payloadCiphertext = encrypted[1]
+                    this.updatedAt = System.currentTimeMillis()
+                }
+                val dao = database.migrationDao()
+                database.runInTransaction { dao.insertRecords(listOf(record)) }
+                // Enqueue only after the encrypted Room transaction commits, so Drive never
+                // captures a pre-commit snapshot or backs up a rolled-back History change.
+                NativeDriveSyncScheduler.requestSync(context.applicationContext)
+                main.post { historyWriteError = "" }
+            } catch (failure: Exception) {
+                main.post {
+                    historyWriteError = failure.message ?: "Không thể lưu thay đổi lịch sử vào Room Native."
+                }
+            }
+        }
+    }
+
     fun updateSuggestionStatus(suggestionId: String, status: String, deferReason: String? = null) {
         if (suggestionId.isBlank()) return
-        suggestions = suggestions.map { row ->
+        val updatedSuggestions = suggestions.map { row ->
             if (row.id != suggestionId) row
             else {
                 val updatedRaw = JSONObject(row.raw.toString()).put("status", status)
@@ -116,6 +153,8 @@ internal fun NativeHistoryScreen(
                 row.copy(subheading = status, raw = updatedRaw)
             }
         }
+        suggestions = updatedSuggestions
+        persistHistoryRows("vl_proactive_notifs_v1", updatedSuggestions)
     }
 
     fun openNativeOrderFromSuggestion(row: NativeHistoryRow) {
@@ -182,6 +221,7 @@ internal fun NativeHistoryScreen(
                     logs = parsedLogs.sortedByDescending { it.timestamp }
                     suggestions = parsedSuggestions.sortedByDescending { it.timestamp }
                     missingSnapshot = snapshotMissing
+                    historyWriteError = ""
                     loading = false
                 }
             } catch (failure: Exception) {
@@ -237,6 +277,15 @@ internal fun NativeHistoryScreen(
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (historyWriteError.isNotBlank()) {
+                item(key = "history-write-error") {
+                    GlassPanel {
+                        Text("Chưa lưu được thay đổi lịch sử vào Room Native", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold)
+                        Text(historyWriteError, color = TextMuted, fontSize = 11.sp)
+                        TextButton(onClick = { loadHistory() }) { Text("Tải lại dữ liệu đã lưu") }
+                    }
+                }
+            }
             item(key = "history-proactive-settings") {
                 GlassPanel {
                     Text("TRỢ LÝ CHỦ ĐỘNG", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -441,6 +490,7 @@ internal fun NativeHistoryScreen(
                     confirmClearLogs = false
                     sendHistoryAction("history:clearAll", JSONObject())
                     logs = emptyList()
+                    persistHistoryRows("vl_notification_logs", emptyList())
                 }) { Text("Xóa lịch sử", color = Color(0xFFB3261E)) }
             },
             dismissButton = { TextButton(onClick = { confirmClearLogs = false }) { Text("Hủy") } }
@@ -519,6 +569,7 @@ internal fun NativeHistoryScreen(
                     confirmClearSuggestions = false
                     sendHistoryAction("history:clearSuggestions", JSONObject())
                     suggestions = emptyList()
+                    persistHistoryRows("vl_proactive_notifs_v1", emptyList())
                 }) { Text("Dọn gợi ý", color = Color(0xFFB3261E)) }
             },
             dismissButton = { TextButton(onClick = { confirmClearSuggestions = false }) { Text("Hủy") } }

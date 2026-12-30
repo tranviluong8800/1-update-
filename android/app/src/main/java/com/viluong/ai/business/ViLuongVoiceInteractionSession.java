@@ -22,10 +22,53 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
         super.onShow(args, showFlags);
 
         Context ctx = getContext();
+        // VoiceInteractionSession can be recreated in a cold app process.
+        // Load persisted switches before evaluating either lock-screen gate.
+        AiForegroundService.loadConfig(ctx);
+        if (!AiForegroundService.assistantMasterEnabled) {
+            finish();
+            return;
+        }
+
         KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
         boolean locked = km != null && km.isKeyguardLocked();
 
         if (locked && !AiForegroundService.lockScreenAssistantEnabled) {
+            finish();
+            return;
+        }
+
+        // A native KWS wake has already stopped the wake-word recorder, spoken
+        // the greeting and started the single floating-bubble command session.
+        // Re-enter through this system-owned session so Android permits the
+        // lock-screen Activity launch; do not start another microphone/TTS session.
+        if (args != null && args.getBoolean("vl_native_wake_session_handoff", false)) {
+            long sessionId = args.getLong(MainActivity.EXTRA_WAKE_SESSION_ID, 0L);
+            String remainder = args.getString(MainActivity.EXTRA_WAKE_REMAINDER, "");
+            Intent wakeIntent = new Intent(ctx, MainActivity.class);
+            wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
+            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_WORD_DETECTED, false);
+            wakeIntent.putExtra(MainActivity.EXTRA_SKIP_AUTO_LISTEN, true);
+            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_SESSION_ID, sessionId);
+            wakeIntent.putExtra(MainActivity.EXTRA_ASSISTANT_TRIGGER, "wake_word");
+            if (remainder != null && !remainder.trim().isEmpty()) {
+                wakeIntent.putExtra(MainActivity.EXTRA_WAKE_REMAINDER, remainder.trim());
+            }
+            wakeIntent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+            );
+            MainActivity.authorizeInternalWakeIntent(wakeIntent);
+            try {
+                startVoiceActivity(wakeIntent);
+                ViLuongBridgePlugin.emitLockScreenWakeEvent(true, false, remainder, "wake_word");
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongVoiceSession", "System lock-screen Activity handoff failed", error);
+                FloatingBubbleService.postWakeTapNotification(
+                    ctx, remainder, "Chạm để mở giao diện Trợ lý Vĩ Lương"
+                );
+            }
             finish();
             return;
         }
@@ -44,13 +87,15 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
             }
         }
 
-        AiForegroundService.loadConfig(ctx);
-        AiForegroundService.startMicForegroundFromVoiceInteraction(ctx);
-        AiForegroundService.setWakeListenerPaused(true);
         boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(ctx);
-        long sessionId = hasOverlay
-            ? FloatingBubbleService.startWakeSession(ctx, prefilledQuery, locked, "system_assist")
-            : 0L;
+        AiForegroundService.setWakeListenerPaused(true);
+        boolean micServiceQueued = AiForegroundService.startMicForegroundFromVoiceInteraction(
+            ctx, prefilledQuery, locked, "system_assist", hasOverlay
+        );
+        // If Android refuses the mic foreground service, let MainActivity own the
+        // fallback listen path instead of waiting for a bubble that cannot start.
+        if (!micServiceQueued) hasOverlay = false;
+        long sessionId = 0L;
 
         // When unlocked and overlay permission exists, keep the user's current app visible.
         // startWakeSession starts the overlay service asynchronously, so checking isServiceActive()
@@ -72,6 +117,10 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
             );
+            // MainActivity accepts lock-screen wake intents only when signed by
+            // the native assistant entry point. Sign this VoiceInteractionSession
+            // route too, otherwise the Activity opens but silently ignores the wake.
+            MainActivity.authorizeInternalWakeIntent(wakeIntent);
 
             boolean launched = false;
             try {

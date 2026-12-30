@@ -65,15 +65,19 @@ assert.match(tabWeb, /const endVideoControlsInteraction = \(revealControls = tru
   'Ending a touch gesture must not unconditionally reveal controls after the user hides them.');
 assert.match(tabWeb, /aria-label="Tốc độ phát video"/,
   'Fullscreen must retain the playback speed selector.');
-assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(48vw,220px\)\]/,
-  'Minimized video must remain visible as a compact floating video surface, not collapse to a hidden 2px node.');
+assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(94vw,560px\)\]/,
+  'Minimized video must remain visible as a compact bottom mini-player, not collapse to a hidden node.');
+assert.match(tabWeb, /videoPopupCollapsed && \(\s*<div data-no-tab-swipe="true" className="flex min-w-0 flex-1 items-center gap-2"/,
+  'The collapsed player must show the thumbnail, title, channel, play/pause and close controls in one compact row.');
+assert.match(tabWeb, /aria-label="Vuốt xuống để thu gọn video"/,
+  'The expanded player must expose a dedicated downward-swipe handle without covering YouTube iframe controls.');
 assert.match(tabWeb, /videoPopupCollapsed\s*\?\s*'hidden'\s*:\s*''/,
   'The minimized floating surface must hide only its expanded header controls.');
 assert.match(tabWeb, /onClick=\{\(\) => prevVideoTrack\(\)\}/,
   'The previous-video button must route to the previous track action.');
 assert.match(tabWeb, /onClick=\{\(\) => nextVideoTrack\(\)\}/,
   'The next-video button must route to the next track action.');
-assert.match(tabWeb, /onClick=\{\(\) => toggleVideoPlayPause\(true\)\}/,
+assert.match(tabWeb, /onClick=\{\(event\) => \{ event\.preventDefault\(\); event\.stopPropagation\(\); toggleVideoPlayPause\(true\); \}\}/,
   'The video play/pause button must route to the shared playback controller.');
 
 

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { computeVideoViewportInsets } from '../utils/videoFullscreenViewport';
 import {
+  isNativeAndroid,
   nativeSetImmersiveVideoMode,
   nativeSetVideoOrientation,
   nativeSetVideoScreenBrightness,
@@ -30,6 +31,35 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
     const placeholderRef = useRef<HTMLDivElement | null>(null);
     const sectionRef = useRef<HTMLElement | null>(null);
     const previousFullscreenRef = useRef(false);
+    const fullscreenActiveRef = useRef(fullscreen);
+    const nativeFullscreenOpsRef = useRef<Promise<void>>(Promise.resolve());
+    fullscreenActiveRef.current = fullscreen;
+
+    // Serialize native window/orientation changes. Capacitor calls can finish
+    // asynchronously; without a queue, a delayed "enter" may overtake "exit"
+    // on Android devices during rapid fullscreen toggles.
+    const enqueueNativeFullscreenTransition = (active: boolean) => {
+      const applyTransition = async () => {
+        if (active) {
+          await nativeSetImmersiveVideoMode(true);
+          await nativeSetVideoOrientation('landscape');
+        } else {
+          await nativeSetImmersiveVideoMode(false);
+          await nativeSetVideoOrientation('auto');
+          await nativeSetVideoScreenBrightness(-1);
+        }
+      };
+      nativeFullscreenOpsRef.current = nativeFullscreenOpsRef.current.then(
+        applyTransition,
+        applyTransition,
+      ).then(() => {
+        // Android bridge resolves after its decor dimensions settle; remeasure the
+        // WebView viewport only after that native transition has completed.
+        if (!active && fullscreenActiveRef.current) return;
+        window.dispatchEvent(new Event('vl-native-video-window-settled'));
+        window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      });
+    };
 
     const setRef = (node: HTMLElement | null) => {
       sectionRef.current = node;
@@ -112,13 +142,21 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         const root = document.documentElement;
         const layoutWidth = window.innerWidth || root.clientWidth;
         const layoutHeight = window.innerHeight || root.clientHeight;
-        const insets = computeVideoViewportInsets(
-          layoutWidth,
-          layoutHeight,
-          visualViewport
-            ? { width: visualViewport.width, height: visualViewport.height, offsetLeft: visualViewport.offsetLeft, offsetTop: visualViewport.offsetTop }
-            : null,
-        );
+        // Android fullscreen is already made immersive by the native window.
+        // WebView's VisualViewport can continue reporting the pre-immersive
+        // safe rectangle (or stale offsets) after rotation; applying those
+        // insets here shrinks the portal and the separately-positioned native
+        // YouTube WebView, producing a large black band. Use the full layout
+        // viewport on Android and retain VisualViewport handling in browsers.
+        const insets = isNativeAndroid()
+          ? { left: 0, top: 0, right: 0, bottom: 0 }
+          : computeVideoViewportInsets(
+              layoutWidth,
+              layoutHeight,
+              visualViewport
+                ? { width: visualViewport.width, height: visualViewport.height, offsetLeft: visualViewport.offsetLeft, offsetTop: visualViewport.offsetTop }
+                : null,
+            );
         portalHost.style.left = `${insets.left}px`;
         portalHost.style.top = `${insets.top}px`;
         portalHost.style.right = `${insets.right}px`;
@@ -174,13 +212,10 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         }
         syncFullscreenViewport();
         scheduleViewportSync();
-        void nativeSetImmersiveVideoMode(true).then(scheduleViewportSync);
-        void nativeSetVideoOrientation('landscape').then(scheduleViewportSync);
+        enqueueNativeFullscreenTransition(true);
       } else {
         if (previousFullscreenRef.current) {
-          void nativeSetImmersiveVideoMode(false);
-          void nativeSetVideoOrientation('auto');
-          void nativeSetVideoScreenBrightness(-1);
+          enqueueNativeFullscreenTransition(false);
         }
         portalHost.style.right = 'auto';
         portalHost.style.bottom = 'auto';
@@ -191,14 +226,18 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         removeViewportSync();
         document.documentElement.classList.remove('vl-video-fullscreen-active');
         document.body.classList.remove('vl-video-fullscreen-active');
-        if (fullscreen) {
-          void nativeSetImmersiveVideoMode(false);
-          void nativeSetVideoOrientation('auto');
-          void nativeSetVideoScreenBrightness(-1);
-          previousFullscreenRef.current = false;
-        }
       };
     }, [fullscreen, portalHost]);
+
+    // If the player is removed while fullscreen, restore native window state.
+    // This is separate from the dependency cleanup above, which also runs on
+    // ordinary fullscreen transitions.
+    useEffect(() => () => {
+      if (fullscreenActiveRef.current) {
+        enqueueNativeFullscreenTransition(false);
+        fullscreenActiveRef.current = false;
+      }
+    }, []);
 
     if (!portalHost) return <section ref={setRef} {...sectionProps} style={style}>{children}</section>;
 

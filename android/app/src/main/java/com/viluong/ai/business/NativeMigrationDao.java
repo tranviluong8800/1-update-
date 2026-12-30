@@ -8,7 +8,7 @@ import java.util.List;
 
 @Dao
 public interface NativeMigrationDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE) void insertStaging(List<NativeStagingRecordEntity> rows);
+    @Insert(onConflict = OnConflictStrategy.ABORT) void insertStaging(List<NativeStagingRecordEntity> rows);
     @Query("DELETE FROM native_staging_records WHERE uid = :uid") void clearStaging(String uid);
     @Query("SELECT * FROM native_staging_records WHERE uid = :uid ORDER BY recordKey ASC, chunkIndex ASC") List<NativeStagingRecordEntity> getStaging(String uid);
     @Insert(onConflict = OnConflictStrategy.REPLACE) void insertRecords(List<NativeRecordEntity> rows);
@@ -41,6 +41,7 @@ public interface NativeMigrationDao {
     @Query("SELECT * FROM native_migration_state WHERE uid = :uid LIMIT 1") NativeMigrationStateEntity getMigrationState(String uid);
     @Query("SELECT COUNT(*) FROM native_staging_records WHERE uid = :uid") int countStaging(String uid);
     @Query("SELECT COUNT(*) FROM native_records WHERE uid = :uid") int countRecords(String uid);
+    @Query("SELECT COUNT(*) FROM native_records WHERE uid = :uid AND recordKey NOT IN ('vl_notifications', 'vl_notification_logs', 'vl_proactive_notifs_v1', 'vl_proactive_suggestions', 'vl_recent_notifications')") int countMigrationRecords(String uid);
     @Query("SELECT COUNT(*) FROM native_orders WHERE uid = :uid") int countOrders(String uid);
     @Query("SELECT COUNT(*) FROM native_customers WHERE uid = :uid") int countCustomers(String uid);
     @Query("SELECT COUNT(*) FROM native_inventory WHERE uid = :uid") int countInventory(String uid);

@@ -184,6 +184,20 @@ export interface NativeGoogleDrivePlugin {
   request(options: { url: string; method?: string; contentType?: string; body?: string }): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string }>;
 }
 
+let nativeVideoSurfaceGeneration = Date.now();
+
+export function nextNativeVideoSurfaceGeneration(): number {
+  nativeVideoSurfaceGeneration = Math.max(Date.now(), nativeVideoSurfaceGeneration + 1);
+  return nativeVideoSurfaceGeneration;
+}
+
+let nativeVideoSurfaceLayoutGeneration = Date.now();
+
+export function nextNativeVideoSurfaceLayoutGeneration(): number {
+  nativeVideoSurfaceLayoutGeneration = Math.max(Date.now(), nativeVideoSurfaceLayoutGeneration + 1);
+  return nativeVideoSurfaceLayoutGeneration;
+}
+
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
   showAppLiveUpdateNotice?: (options: { title?: string; message: string; severity?: string; durationMs?: number }) => Promise<{ posted: boolean; supported?: boolean }>;
@@ -289,8 +303,15 @@ export interface ViLuongBridgePlugin {
     volume: number;
   }) => Promise<{ ok: boolean; service?: string; error?: string }>;
   openNativeVideoPlayer?: (options: {
-    url: string; title: string; artist?: string; mimeType?: string;
+    url: string; title: string; artist?: string; mimeType?: string; generation?: number;
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
+  startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number; generation?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
+  controlNativeYouTubePlayer?: (options: { action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality'; value?: number; quality?: string }) => Promise<{ ok: boolean; error?: string }>;
+  updateNativeYouTubeSurfaceBounds?: (options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
+  stopNativeYouTubePlayer?: (options?: { generation?: number }) => Promise<{ ok: boolean; stale?: boolean }>;
+  updateNativeVideoSurfaceBounds?: (options: {
+    x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number;
+  }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
   controlNativeMusicPlayback?: (options: {
     action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck';
     positionMs?: number;
@@ -304,10 +325,16 @@ export interface ViLuongBridgePlugin {
     artist?: string;
     audioPreviewUrl?: string;
     playing?: boolean;
+    wantsPlay?: boolean;
+    loading?: boolean;
     positionMs?: number;
+    durationMs?: number;
     index?: number;
     queueJson?: string;
     error?: string;
+    channel?: 'music' | 'video';
+    playbackState?: number;
+    playbackStateName?: string;
   }>;
   updateMediaSession: (options: {
     title: string;
@@ -360,7 +387,7 @@ export interface ViLuongBridgePlugin {
   openSystemSettings: (options: { screen: string }) => Promise<{ opened: boolean; error?: string }>;
   getSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call' }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
   setSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call'; value: number }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
-  enterVideoPictureInPicture?: () => Promise<{ entered: boolean; error?: string }>;
+  enterVideoPictureInPicture?: (options?: { nativeMedia3?: boolean }) => Promise<{ entered: boolean; error?: string }>;
   setVideoPictureInPictureEligible?: (options: { eligible: boolean }) => Promise<{ ok: boolean }>;
   setImmersiveVideoMode: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
   setVideoOrientation: (options: { mode: 'landscape' | 'auto' }) => Promise<{ ok: boolean; mode?: string; error?: string }> ;
@@ -456,7 +483,7 @@ export interface ViLuongBridgePlugin {
     error?: string;
   }>;
   scanBluetoothPrinters: () => Promise<{ devices: Array<{ name: string; address: string }> }>;
-  printEscPos: (options: { address: string; text: string }) => Promise<{ printed: boolean }>;
+  printEscPos: (options: { address: string; text: string; escPosBase64?: string }) => Promise<{ printed: boolean }>;
   scanWifiPrinters: () => Promise<{
     supported: boolean;
     printers: Array<{ name: string; ip: string; port: number; serviceType?: string }>;
@@ -485,8 +512,10 @@ export interface ViLuongBridgePlugin {
     fileName: string;
     base64: string;
     mimeType?: string;
+    collection?: 'downloads' | 'images';
   }) => Promise<{ saved: boolean; path?: string; error?: string }>;
   downloadDirectMediaUrl: (options: { url: string; fileName: string; mediaType?: 'image' | 'media'; referer?: string }) => Promise<{ started: boolean; downloadId?: number; fileName?: string; error?: string }>;
+  sendMediaUrlToExternalDownloader?: (options: { url: string; mediaType: 'audio' | 'video' }) => Promise<{ opened: boolean; target?: string; error?: string }>; 
   openWebDownloads?: () => Promise<{ opened: boolean; error?: string }>;
   openAppNotificationDetails: () => Promise<{ opened: boolean }>;
   isGpsEnabled: () => Promise<{ enabled: boolean }>;
@@ -634,6 +663,9 @@ export interface ViLuongBridgePlugin {
     }>;
     error?: string;
   }>;
+  getBrowserState?: (options: { stateKey: string }) => Promise<{ found: boolean; payloadJson?: string; updatedAt?: number; error?: string }>;
+  saveBrowserState?: (options: { stateKey: string; payloadJson: string }) => Promise<{ ok: boolean; updatedAt?: number; error?: string }>;
+  deleteBrowserState?: (options: { stateKey: string }) => Promise<{ ok: boolean; deleted?: boolean; error?: string }>;
   fetchPublicWebUrl?: (options: { url: string; timeoutMs?: number }) => Promise<{
     ok: boolean;
     status: number;
@@ -671,14 +703,25 @@ export interface ViLuongBridgePlugin {
     height: number;
     visible: boolean;
   }) => Promise<{ ok: boolean }>;
+  setEmbeddedBrowserFullscreen?: (options: { enabled: boolean }) => Promise<{ ok: boolean }>;
   goBackEmbeddedBrowser?: () => Promise<{ navigated: boolean }>;
   goForwardEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
   reloadEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
+  stopEmbeddedBrowserLoading?: () => Promise<{ ok: boolean }>;
   setEmbeddedBrowserDesktopMode?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   setEmbeddedBrowserAdBlockEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   getCurrentEmbeddedVideoUrl?: () => Promise<{ url?: string }>;
   evaluateEmbeddedBrowserJavaScript?: (options: { script: string }) => Promise<{ value?: string; ok?: boolean }>;
   translateWebTexts?: (options: { texts: string[] }) => Promise<{ ok?: boolean; translated?: string[]; translatedCount?: number; error?: string }>;
+  translateEmbeddedBrowserPage?: (options: { url: string }) => Promise<{ ok: boolean; message?: string }>;
+  restoreEmbeddedBrowserTranslation?: (options: { url?: string }) => Promise<{ ok: boolean; message?: string }>;
+  cancelEmbeddedBrowserTranslation?: () => Promise<{ ok: boolean }>;
+  filterBrowserResults?: (options: { resultsJson: string; filtersJson: string }) => Promise<{ ok: boolean; resultsJson?: string; count?: number; error?: string }>;
+  getBrowserDownloadHistory?: () => Promise<{ ok: boolean; itemsJson?: string; error?: string }>;
+  syncBrowserTabs?: (options: { activeTabId: string; tabsJson: string }) => Promise<{ ok: boolean; activeTabId?: string; tabCount?: number; error?: string }>;
+  syncBrowserBookmarks?: (options: { bookmarksJson: string }) => Promise<{ ok: boolean; count?: number; error?: string }>;
+  syncBrowserCustomSources?: (options: { sourcesJson: string }) => Promise<{ ok: boolean; count?: number; error?: string }>;
+  resolveAssistantBrowserCommand?: (options: { rawText: string; browserOpen: boolean; currentQuery: string; currentSource: string; customSourcesJson: string }) => Promise<{ handled: boolean; actionJson?: string; error?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
   openOfficialAppOrWeb?: (options: {
@@ -699,6 +742,7 @@ export interface ViLuongBridgePlugin {
       | 'permissionsMayHaveChanged'
       | 'embeddedBrowserEvent'
       | 'videoPipModeChanged'
+      | 'nativeVideoActivityActive'
       | 'lockScreenWake'
       | 'deviceLockState'
       | 'ambientNoiseDb'
@@ -707,6 +751,7 @@ export interface ViLuongBridgePlugin {
       | 'systemMediaVolumeChanged'
       | 'nativeMusicState'
       | 'nativeMediaState'
+      | 'nativeYouTubeState'
       | 'nativeSpeechResult'
       | 'nativeSpeechError'
       | 'nativeSpeechEnd'
@@ -787,6 +832,34 @@ export interface NativeDataMigrationPlugin {
     businessSnapshotReady: boolean;
     businessDeletedIds: { orders: string[]; customers: string[]; inventory: string[] };
   }>;
+  getNativeBusinessSnapshot: (options: { uid: string }) => Promise<{
+    uid: string;
+    orders: Array<Record<string, unknown>>;
+    customers: Array<Record<string, unknown>>;
+    inventory: Array<Record<string, unknown>>;
+  }>;
+  applyNativeBusinessDelta: (options: { uid: string; delta: {
+    orders: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+    customers: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+    inventory: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+  } }) => Promise<{
+    uid: string;
+    applied?: boolean;
+    conflict?: boolean;
+    message?: string;
+    conflicts?: Array<Record<string, unknown>>;
+    conflictCount?: number;
+    orders?: Array<Record<string, unknown>>;
+    customers?: Array<Record<string, unknown>>;
+    inventory?: Array<Record<string, unknown>>;
+  }>;
+  saveNativeOrder: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
+  recordNativeOrderPayment: (options: { uid: string; orderId: string; receipt: Record<string, unknown> }) => Promise<{ saved: boolean; record: Record<string, unknown> }>;
+  deleteNativeOrder: (options: { uid: string; id: string; expectedVersion?: number }) => Promise<{ deleted: boolean; id: string }>;
+  saveNativeCustomer: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
+  deleteNativeCustomer: (options: { uid: string; id: string; expectedVersion?: number }) => Promise<{ deleted: boolean; id: string }>;
+  saveNativeInventoryItem: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
+  deleteNativeInventoryItem: (options: { uid: string; id: string; expectedVersion?: number }) => Promise<{ deleted: boolean; id: string }>;
 }
 
 export async function nativeConsumePendingNativeShellTab(): Promise<string> {
@@ -833,6 +906,77 @@ export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
     replaceExisting,
   });
   return Boolean(result?.synced);
+}
+
+/** Native-authoritative sales CRUD. These methods preserve the React UI and execute business rules in Room. */
+export async function nativeGetBusinessSnapshotFromRoom(uid: string) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.getNativeBusinessSnapshot({ uid: normalizedUid });
+}
+
+export async function nativeApplyBusinessDelta(uid: string, delta: {
+  orders: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+  customers: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+  inventory: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+}) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.applyNativeBusinessDelta({ uid: normalizedUid, delta });
+}
+
+export async function nativeSaveOrderToRoom(uid: string, record: Record<string, unknown>) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.saveNativeOrder({ uid: normalizedUid, record });
+}
+
+export async function nativeRecordOrderPaymentInRoom(uid: string, orderId: string, receipt: Record<string, unknown>) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.recordNativeOrderPayment({ uid: normalizedUid, orderId, receipt });
+}
+
+export async function nativeDeleteOrderFromRoom(uid: string, id: string, expectedVersion?: number) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.deleteNativeOrder({
+    uid: normalizedUid,
+    id,
+    ...(Number.isFinite(expectedVersion) ? { expectedVersion } : {}),
+  });
+}
+
+export async function nativeSaveCustomerToRoom(uid: string, record: Record<string, unknown>) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.saveNativeCustomer({ uid: normalizedUid, record });
+}
+
+export async function nativeDeleteCustomerFromRoom(uid: string, id: string, expectedVersion?: number) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.deleteNativeCustomer({
+    uid: normalizedUid,
+    id,
+    ...(Number.isFinite(expectedVersion) ? { expectedVersion } : {}),
+  });
+}
+
+export async function nativeSaveInventoryItemToRoom(uid: string, record: Record<string, unknown>) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.saveNativeInventoryItem({ uid: normalizedUid, record });
+}
+
+export async function nativeDeleteInventoryItemFromRoom(uid: string, id: string, expectedVersion?: number) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.deleteNativeInventoryItem({
+    uid: normalizedUid,
+    id,
+    ...(Number.isFinite(expectedVersion) ? { expectedVersion } : {}),
+  });
 }
 
 /** Tell native startup that React has rendered its first frame and completed app readiness. */
@@ -1167,6 +1311,17 @@ export async function nativeLookupContactPhone(
   }
 }
 
+export async function nativeGetRecentNotifications() {
+  if (!isNativeAndroid() || !ViLuongBridge?.getRecentNativeNotifications) return [];
+  try {
+    const result = await ViLuongBridge.getRecentNativeNotifications();
+    return Array.isArray(result?.items) ? result.items : [];
+  } catch (error) {
+    console.warn('[VL-NOTIFICATION-HISTORY] Could not read native notification history', error);
+    return [];
+  }
+}
+
 export async function nativeRequestWriteContactsPermission(): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.requestWriteContactsPermission) return false;
   try {
@@ -1223,27 +1378,20 @@ export async function nativeOpenZalo(phone: string): Promise<boolean> {
   const clean = normalizeVNPhone(phone).replace(/[^\d]/g, '');
   if (!clean || clean.length < 10) return false;
 
-  // Native Android thử mở thẳng package Zalo trước; không điều hướng WebView.
-  if (isNativeAndroid() && ViLuongBridge?.openZaloChat) {
+  // Trên APK native: chỉ mở Zalo trực tiếp. Không fallback sang trình duyệt,
+  // vì trang trung gian zalo.me có thể bị ROM chuyển nhầm sang App Market.
+  if (isNativeAndroid()) {
+    if (!ViLuongBridge?.openZaloChat) return false;
     try {
       const res = await ViLuongBridge.openZaloChat({ phone: clean });
-      if (res?.opened) return true;
+      return Boolean(res?.opened);
     } catch {
-      // Tiếp tục fallback sang trình duyệt hệ thống.
+      return false;
     }
   }
 
-  // Copy số để người dùng có thể dán nhanh nếu Zalo chưa cài/không nhận deep link.
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(clean);
-    }
-  } catch {
-    // Clipboard có thể bị hệ điều hành từ chối; vẫn mở link ngoài.
-  }
-
-  const url = `https://zalo.me/${clean}`;
-  return await nativeOpenExternalUrl(url);
+  // Bản web/preview vẫn dùng link hồ sơ chuẩn theo số điện thoại.
+  return await nativeOpenExternalUrl(`https://zalo.me/${clean}`);
 }
 
 export async function nativeSetFlashlight(enabled: boolean): Promise<{ ok: boolean; enabled?: boolean; permissionRequired?: boolean; error?: string }> {
@@ -2158,7 +2306,10 @@ export interface EmbeddedBrowserEventPayload {
     | 'fullscreen_exit'
     | 'scroll'
     | 'tab_swipe'
+    | 'browser_edge_back'
+    | 'browser_vertical_swipe'
     | 'image_long_press'
+    | 'text_long_press'
     | 'download_started'
     | 'download_error';
   url?: string;
@@ -2171,7 +2322,8 @@ export interface EmbeddedBrowserEventPayload {
   errorCode?: number;
   description?: string;
   packageHint?: string;
-  direction?: 'next' | 'previous';
+  direction?: 'next' | 'previous' | 'up' | 'down';
+  selectedText?: string;
 }
 
 export function supportsNativeEmbeddedBrowser(): boolean {
@@ -2184,6 +2336,7 @@ export async function nativeOpenEmbeddedBrowser(options: {
   y: number;
   width: number;
   height: number;
+  pixelRatio?: number;
 }): Promise<boolean> {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.openEmbeddedBrowser) return false;
   try {
@@ -2200,9 +2353,15 @@ export function nativeSetEmbeddedBrowserBounds(options: {
   width: number;
   height: number;
   visible: boolean;
+  pixelRatio?: number;
 }): void {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.setEmbeddedBrowserBounds) return;
   void ViLuongBridge.setEmbeddedBrowserBounds(options).catch(() => {});
+}
+
+export function nativeSetEmbeddedBrowserFullscreen(enabled: boolean): void {
+  if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.setEmbeddedBrowserFullscreen) return;
+  void ViLuongBridge.setEmbeddedBrowserFullscreen({ enabled }).catch(() => {});
 }
 
 export async function nativeGoBackEmbeddedBrowser(): Promise<boolean> {
@@ -2245,6 +2404,112 @@ export async function nativeTranslateWebTexts(texts: string[]): Promise<{
   }
 }
 
+export async function nativeResolveAssistantBrowserCommand(
+  rawText: string,
+  context: { browserOpen: boolean; currentQuery: string; currentSource: string; customSources?: unknown[] }
+): Promise<Record<string, unknown> | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.resolveAssistantBrowserCommand) return null;
+  try {
+    const result = await ViLuongBridge.resolveAssistantBrowserCommand({
+      rawText,
+      browserOpen: context.browserOpen,
+      currentQuery: context.currentQuery,
+      currentSource: context.currentSource,
+      customSourcesJson: JSON.stringify(context.customSources || []),
+    });
+    if (!result?.handled || typeof result.actionJson !== 'string' || !result.actionJson) return null;
+    const action = JSON.parse(result.actionJson);
+    return action && typeof action === 'object' && !Array.isArray(action) ? action as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function nativeSyncBrowserBookmarks(bookmarks: unknown[]): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.syncBrowserBookmarks || !Array.isArray(bookmarks)) return false;
+  try {
+    const bookmarksJson = JSON.stringify(bookmarks);
+    if (!bookmarksJson || bookmarksJson.length > 512 * 1024) return false;
+    return Boolean((await ViLuongBridge.syncBrowserBookmarks({ bookmarksJson }))?.ok);
+  } catch { return false; }
+}
+
+export async function nativeSyncBrowserCustomSources(sources: unknown[]): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.syncBrowserCustomSources || !Array.isArray(sources)) return false;
+  try {
+    const sourcesJson = JSON.stringify(sources);
+    if (!sourcesJson || sourcesJson.length > 512 * 1024) return false;
+    return Boolean((await ViLuongBridge.syncBrowserCustomSources({ sourcesJson }))?.ok);
+  } catch { return false; }
+}
+
+export async function nativeSyncBrowserTabs(activeTabId: string, tabs: unknown[]): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.syncBrowserTabs || !Array.isArray(tabs)) return false;
+  try {
+    const tabsJson = JSON.stringify(tabs);
+    if (!tabsJson || tabsJson.length > 1024 * 1024) return false;
+    const result = await ViLuongBridge.syncBrowserTabs({ activeTabId, tabsJson });
+    return Boolean(result?.ok);
+  } catch { return false; }
+}
+
+export async function nativeGetBrowserDownloadHistory(): Promise<Array<Record<string, unknown>>> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getBrowserDownloadHistory) return [];
+  try {
+    const result = await ViLuongBridge.getBrowserDownloadHistory();
+    if (!result?.ok || typeof result.itemsJson !== 'string') return [];
+    const items = JSON.parse(result.itemsJson);
+    return Array.isArray(items) ? items : [];
+  } catch { return []; }
+}
+
+export async function nativeFilterBrowserResults<T>(
+  results: T[],
+  filters: { sort?: string; minPrice?: number; maxPrice?: number; mallOnly?: boolean }
+): Promise<T[]> {
+  if (!isNativeAndroid() || !ViLuongBridge?.filterBrowserResults || !Array.isArray(results) || !results.length) return results;
+  try {
+    const result = await ViLuongBridge.filterBrowserResults({
+      resultsJson: JSON.stringify(results),
+      filtersJson: JSON.stringify(filters || {}),
+    });
+    if (!result?.ok || typeof result.resultsJson !== 'string') return results;
+    const filtered = JSON.parse(result.resultsJson);
+    return Array.isArray(filtered) ? filtered as T[] : results;
+  } catch {
+    return results;
+  }
+}
+
+export async function nativeTranslateEmbeddedBrowserPage(url: string): Promise<{ ok: boolean; message: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.translateEmbeddedBrowserPage || !/^https?:\/\//i.test(url)) {
+    return { ok: false, message: 'Dịch trang native chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    const result = await ViLuongBridge.translateEmbeddedBrowserPage({ url });
+    return { ok: Boolean(result?.ok), message: String(result?.message || '') };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Không gọi được dịch vụ dịch trang native.' };
+  }
+}
+
+export async function nativeRestoreEmbeddedBrowserTranslation(url?: string): Promise<{ ok: boolean; message: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.restoreEmbeddedBrowserTranslation) {
+    return { ok: false, message: 'Khôi phục bản dịch native không khả dụng.' };
+  }
+  try {
+    const result = await ViLuongBridge.restoreEmbeddedBrowserTranslation(url ? { url } : {});
+    return { ok: Boolean(result?.ok), message: String(result?.message || '') };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Không khôi phục được nội dung gốc.' };
+  }
+}
+
+export function nativeCancelEmbeddedBrowserTranslation(): void {
+  if (!isNativeAndroid() || !ViLuongBridge?.cancelEmbeddedBrowserTranslation) return;
+  void ViLuongBridge.cancelEmbeddedBrowserTranslation().catch(() => {});
+}
+
 export async function nativeEvaluateEmbeddedBrowserJavaScript(script: string): Promise<string> {
   if (!isNativeAndroid() || !ViLuongBridge?.evaluateEmbeddedBrowserJavaScript || !script) return '';
   try {
@@ -2282,6 +2547,11 @@ export async function nativeSetEmbeddedBrowserDesktopMode(enabled: boolean): Pro
   } catch {
     return false;
   }
+}
+
+export function nativeStopEmbeddedBrowserLoading(): void {
+  if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.stopEmbeddedBrowserLoading) return;
+  void ViLuongBridge.stopEmbeddedBrowserLoading().catch(() => {});
 }
 
 export function nativeReloadEmbeddedBrowser(): void {
@@ -2344,6 +2614,32 @@ export async function nativeResolveYouTubeTrack(
   } catch {
     return { ok: false, items: [] };
   }
+}
+
+export async function nativeGetBrowserState(stateKey: string): Promise<{ found: boolean; payloadJson: string; updatedAt: number; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getBrowserState) return { found: false, payloadJson: '', updatedAt: 0 };
+  try {
+    const result = await ViLuongBridge.getBrowserState({ stateKey });
+    return { found: Boolean(result?.found), payloadJson: String(result?.payloadJson || ''), updatedAt: Number(result?.updatedAt || 0), error: result?.error };
+  } catch (error) {
+    return { found: false, payloadJson: '', updatedAt: 0, error: error instanceof Error ? error.message : 'Không đọc được dữ liệu trình duyệt từ Room.' };
+  }
+}
+
+export async function nativeSaveBrowserState(stateKey: string, payload: unknown): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.saveBrowserState) return false;
+  try {
+    const payloadJson = typeof payload === 'string' ? payload : JSON.stringify(payload);
+    if (!payloadJson || payloadJson.length > 2 * 1024 * 1024) return false;
+    const result = await ViLuongBridge.saveBrowserState({ stateKey, payloadJson });
+    return Boolean(result?.ok);
+  } catch { return false; }
+}
+
+export async function nativeDeleteBrowserState(stateKey: string): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.deleteBrowserState) return false;
+  try { return Boolean((await ViLuongBridge.deleteBrowserState({ stateKey }))?.ok); }
+  catch { return false; }
 }
 
 export async function nativeFetchPublicWebUrl(
@@ -2553,6 +2849,8 @@ export interface NativeMusicPlaybackSnapshot {
   stoppedTrackId?: string;
   error?: string;
   channel?: 'music' | 'video';
+  playbackState?: number;
+  playbackStateName?: string;
 }
 
 // Serialize Native Music start/stop/transport commands. A delayed previous
@@ -2565,7 +2863,7 @@ function runNativeMusicOperation<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 export async function nativeStartMusicPlayback(options: {
-  tracks: Array<{ id: string; title: string; artist: string; fullTrackAudioUrl: string; durationSec: number }>;
+  tracks: Array<{ id: string; title: string; artist: string; fullTrackAudioUrl: string; mediaMimeType?: string; durationSec: number }>;
   startIndex: number;
   volume: number;
 }): Promise<{ ok: boolean; error?: string }> {
@@ -2583,7 +2881,9 @@ export async function nativeStartMusicPlayback(options: {
         startIndex: options.startIndex,
         volume: options.volume,
       });
-      return { ok: Boolean(res?.ok), error: res?.error };
+      if (!res?.ok) return { ok: false, error: res?.error || 'Android không nhận lệnh phát nhạc.' };
+      const started = await waitForNativeMediaReady('music', options.tracks[options.startIndex]?.id);
+      return started.ok ? { ok: true } : { ok: false, error: started.error };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được Native Music Player.' };
     }
@@ -2612,10 +2912,51 @@ export async function nativeOpenVideoPlayer(options: {
     return { ok: false, error: 'Trình phát Media3 native chỉ khả dụng trong APK Android.' };
   }
   try {
-    const result = await ViLuongBridge.openNativeVideoPlayer(options);
-    return { ok: Boolean(result?.ok), error: result?.error };
+    const result = await ViLuongBridge.openNativeVideoPlayer({ ...options, generation: nextNativeVideoSurfaceGeneration() });
+    if (!result?.ok) return { ok: false, error: result?.error || 'Android không nhận lệnh mở video.' };
+    const started = await waitForNativeMediaReady('video', undefined, options.url);
+    return started.ok ? { ok: true } : { ok: false, error: started.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+  }
+}
+
+export async function nativeStartYouTubePlayer(options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number }): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.startNativeYouTubePlayer) return { ok: false, error: 'Native YouTube chỉ khả dụng trong APK Android.' };
+  try {
+    const result = await ViLuongBridge.startNativeYouTubePlayer({ ...options, generation: nextNativeVideoSurfaceGeneration() });
+    return { ok: Boolean(result?.ok), error: result?.error };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được YouTube Native WebView.' };
+  }
+}
+
+export async function nativeControlYouTubePlayer(action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality', options: { value?: number; quality?: string } = {}): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.controlNativeYouTubePlayer) return false;
+  try { return Boolean((await ViLuongBridge.controlNativeYouTubePlayer({ action, ...options }))?.ok); }
+  catch { return false; }
+}
+
+export async function nativeSetYouTubeSurfaceBounds(options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number }): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.updateNativeYouTubeSurfaceBounds) return false;
+  try { return Boolean((await ViLuongBridge.updateNativeYouTubeSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceLayoutGeneration() }))?.ok); }
+  catch { return false; }
+}
+
+export async function nativeStopYouTubePlayer(): Promise<void> {
+  if (!isNativeAndroid() || !ViLuongBridge?.stopNativeYouTubePlayer) return;
+  try { await ViLuongBridge.stopNativeYouTubePlayer({ generation: nextNativeVideoSurfaceGeneration() }); } catch { /* Native teardown is best effort. */ }
+}
+
+export async function nativeSetVideoSurfaceBounds(options: {
+  x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number;
+}): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.updateNativeVideoSurfaceBounds) return false;
+  try {
+    const result = await ViLuongBridge.updateNativeVideoSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceLayoutGeneration() });
+    return Boolean(result?.ok);
+  } catch {
+    return false;
   }
 }
 
@@ -2626,6 +2967,36 @@ export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlayback
   } catch {
     return null;
   }
+}
+
+async function waitForNativeMediaReady(
+  channel: 'music' | 'video',
+  expectedTrackId?: string,
+  expectedSourceUrl?: string,
+  timeoutMs = 12000,
+): Promise<{ ok: boolean; error?: string }> {
+  const startedAt = Date.now();
+  let latest: NativeMusicPlaybackSnapshot | null = null;
+  while (Date.now() - startedAt < timeoutMs) {
+    latest = await nativeGetMusicPlaybackState();
+    const matching = Boolean(latest?.active && latest.channel === channel
+      && (!expectedTrackId || latest.trackId === expectedTrackId)
+      && (!expectedSourceUrl || latest.audioPreviewUrl === expectedSourceUrl));
+    if (matching && latest?.error) return { ok: false, error: latest.error };
+    if (matching && latest?.playbackStateName === 'READY' && latest.wantsPlay) {
+      return { ok: true };
+    }
+    if (matching && latest?.playbackStateName === 'ENDED') {
+      return { ok: false, error: 'Media3 đã kết thúc nguồn trước khi xác nhận phát.' };
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
+  }
+  const state = latest?.playbackStateName || 'không xác định';
+  const details = latest?.error ? ' · ' + latest.error : '';
+  return {
+    ok: false,
+    error: 'Media3 chưa xác nhận phát ' + channel + ' sau 12 giây (trạng thái ' + state + '). Kiểm tra URL, MIME, mạng hoặc bộ giải mã.' + details,
+  };
 }
 
 export function nativeUpdateMediaSession(options: {
@@ -2734,6 +3105,7 @@ export async function nativeSaveBinaryFileToDevice(options: {
   fileName: string;
   base64: string;
   mimeType?: string;
+  collection?: 'downloads' | 'images';
 }) {
   if (!isNativeAndroid() || !ViLuongBridge?.saveBinaryFileToDevice) {
     return { saved: false, error: 'Chưa kết nối cầu nối lưu file Android.' };
@@ -2753,12 +3125,12 @@ export function nativeSetVideoPictureInPictureEligible(eligible: boolean): void 
   void ViLuongBridge.setVideoPictureInPictureEligible({ eligible }).catch(() => {});
 }
 
-export async function nativeEnterVideoPictureInPicture(): Promise<{ entered: boolean; error?: string }> {
+export async function nativeEnterVideoPictureInPicture(nativeMedia3 = false): Promise<{ entered: boolean; error?: string }> {
   if (!isNativeAndroid() || !ViLuongBridge?.enterVideoPictureInPicture) {
     return { entered: false, error: 'PiP video chỉ khả dụng trong APK Android.' };
   }
   try {
-    return await ViLuongBridge.enterVideoPictureInPicture();
+    return await ViLuongBridge.enterVideoPictureInPicture({ nativeMedia3 });
   } catch (error) {
     return { entered: false, error: error instanceof Error ? error.message : 'Không mở được cửa sổ video nổi.' };
   }
@@ -2808,6 +3180,17 @@ export async function nativeDownloadDirectMediaUrl(options: { url: string; fileN
     return await ViLuongBridge.downloadDirectMediaUrl(options);
   } catch (error) {
     return { started: false, error: error instanceof Error ? error.message : 'Không thể bắt đầu tải media.' };
+  }
+}
+
+export async function nativeSendMediaUrlToExternalDownloader(options: { url: string; mediaType: 'audio' | 'video' }): Promise<{ opened: boolean; target?: string; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.sendMediaUrlToExternalDownloader) {
+    return { opened: false, error: 'Chuyển liên kết sang ứng dụng tải ngoài chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    return await ViLuongBridge.sendMediaUrlToExternalDownloader(options);
+  } catch (error) {
+    return { opened: false, error: error instanceof Error ? error.message : 'Không mở được ứng dụng tải ngoài.' };
   }
 }
 

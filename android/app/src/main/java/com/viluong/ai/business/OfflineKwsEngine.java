@@ -237,15 +237,20 @@ public final class OfflineKwsEngine {
 
     private String buildGrammarJson(String customWakeKey) {
         Set<String> phrases = new LinkedHashSet<>();
-        phrases.add("ok trợ lý");
-        phrases.add("ô kê trợ lý");
-        phrases.add("okê trợ lý");
-        phrases.add("hey vĩ lương");
-        phrases.add("hây vĩ lương");
-        phrases.add("vĩ lương ơi");
-        phrases.add("chào vĩ lương");
+        // Vietnamese acoustic output is not consistent about accents or borrowed
+        // English spellings ("OK", "okay", "oke"). Keep equivalent spellings in
+        // the constrained Vosk grammar so the recognizer can decode what the
+        // authoritative wake-word matcher already accepts.
+        addGrammarPhraseVariants(phrases, "ok trợ lý");
+        addGrammarPhraseVariants(phrases, "ô kê trợ lý");
+        addGrammarPhraseVariants(phrases, "okê trợ lý");
+        addGrammarPhraseVariants(phrases, "okay trợ lý");
+        addGrammarPhraseVariants(phrases, "okie trợ lý");
+        addGrammarPhraseVariants(phrases, "o ky trợ lý");
+        addGrammarPhraseVariants(phrases, "hey vĩ lương");
+        addGrammarPhraseVariants(phrases, "hây vĩ lương");
         if (customWakeKey != null && customWakeKey.length() >= 2) {
-            phrases.add(customWakeKey);
+            addGrammarPhraseVariants(phrases, customWakeKey);
         }
         phrases.add("[unk]");
         JSONArray arr = new JSONArray();
@@ -253,6 +258,15 @@ public final class OfflineKwsEngine {
             arr.put(p);
         }
         return arr.toString();
+    }
+
+    private static void addGrammarPhraseVariants(Set<String> phrases, String phrase) {
+        if (phrase == null) return;
+        String normalized = phrase.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        if (normalized.isEmpty()) return;
+        phrases.add(normalized);
+        String withoutAccents = stripAccentsLower(normalized);
+        if (!withoutAccents.isEmpty()) phrases.add(withoutAccents);
     }
 
     public synchronized KwsMatchResult feedAudio(short[] pcm, int length, String customWakeWord) {

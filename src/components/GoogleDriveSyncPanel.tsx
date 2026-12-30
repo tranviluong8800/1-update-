@@ -187,6 +187,11 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
     };
   }, [customers, settings?.autoSyncCustomersToContacts]);
   const [confirmModal, setConfirmModal] = useState<ConfirmAction | null>(null);
+  const onSignedInProfileRef = useRef(onSignedInProfile);
+
+  useEffect(() => {
+    onSignedInProfileRef.current = onSignedInProfile;
+  }, [onSignedInProfile]);
 
   useEffect(() => {
     const unsub = initGoogleAuth(
@@ -194,6 +199,10 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
         setGoogleUser(profile);
         setSavedProfile(profile);
         setNeedsAuth(!token);
+        // Firebase's restored Google identity is also the account used by Drive.
+        // Propagate it to the existing app profile so the Gmail field and all
+        // account-scoped services show the same signed-in account.
+        onSignedInProfileRef.current?.(profile);
       },
       () => {
         setNeedsAuth(!getGoogleAccessToken());
@@ -202,23 +211,25 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
     return () => unsub();
   }, []);
 
-  const refreshFiles = async (targetFolder = folderName) => {
+  const refreshFiles = async (targetFolder = folderName): Promise<DriveBackupFile[]> => {
     if (!getGoogleAccessToken()) {
       setNeedsAuth(true);
-      return;
+      return [];
     }
     setLoadingList(true);
     setStatusMessage(null);
     try {
       const res = await listDriveBackups(targetFolder);
       setFiles(res.files);
+      return res.files;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Lỗi tải danh sách file Google Drive';
       if (msg === 'AUTH_REQUIRED') {
         setNeedsAuth(true);
       } else {
-        setStatusMessage({ kind: 'err', text: msg });
+        setStatusMessage({ kind: 'err', text: formatGoogleDriveStatusText(msg) });
       }
+      return [];
     } finally {
       setLoadingList(false);
     }
@@ -236,7 +247,25 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
       onSignedInProfile?.(res.profile);
       if (hasDriveToken) {
         onSpeakText('Đăng nhập thành công rồi anh Lương ơi');
-        await refreshFiles(folderName);
+        const backups = await refreshFiles(folderName);
+        // Ask once per Google account when its first full backup is found.
+        // CSV exports are reports and cannot restore the complete database.
+        const restorePromptKey = `vl_restore_prompt_shown_${res.profile.uid}`;
+        let restorePromptShown = false;
+        try {
+          restorePromptShown = localStorage.getItem(restorePromptKey) === '1';
+        } catch {
+          // If storage is unavailable, retain the safe ask-before-restore flow.
+        }
+        const latestJsonBackup = backups.find((file) => /\.json$/i.test(file.name));
+        if (latestJsonBackup && !restorePromptShown) {
+          try {
+            localStorage.setItem(restorePromptKey, '1');
+          } catch {
+            // The prompt still appears for this sign-in even if it cannot be remembered.
+          }
+          await handlePrepareRestore(latestJsonBackup);
+        }
       } else {
         setStatusMessage({
           kind: 'err',
@@ -362,68 +391,67 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
           <Icon3D name="drive" size={48} />
           <div>
             <h2 className="text-base font-extrabold">
-              Đồng bộ Google Drive (JSON / CSV & Khôi phục)
+              1. TÀI KHOẢN GOOGLE · GMAIL · DRIVE · CALENDAR
             </h2>
             <p className="text-xs app-text-muted mt-0.5">
-              Xuất dữ liệu cửa hàng ra JSON hoặc CSV, tải lên thư mục riêng trên Google Drive và khôi phục về máy khi cần.
+              Một tài khoản Google dùng chung; mỗi dịch vụ giữ quyền truy cập và trạng thái đồng bộ riêng.
             </p>
           </div>
         </div>
-
-        {(!needsAuth || savedProfile) && (googleUser || savedProfile) && (
-          <div className="flex items-center gap-2 shrink-0">
-            {(googleUser?.photoURL || savedProfile?.photoURL) && (
-              <img
-                src={googleUser?.photoURL || savedProfile?.photoURL}
-                alt="Avatar Google"
-                className="w-8 h-8 rounded-full border border-white/80 object-cover"
-                referrerPolicy="no-referrer"
-              />
-            )}
-            <span className="text-xs font-bold truncate max-w-[180px] px-3 py-1.5 rounded-xl bg-white/40 border border-white/70">
-              {googleUser?.email || savedProfile?.email || googleUser?.displayName || savedProfile?.displayName}
-            </span>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="btn-glass-secondary min-h-[38px] px-3 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              Thoát
-            </button>
-          </div>
-        )}
       </div>
 
-      {/* Part 4: Auto-Backup 23:00 Status Bar (Exact format + zero trash files) */}
-      <div className="app-card-muted p-4 space-y-3 border border-white/75">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-1 min-w-0">
-            <p className="text-xs sm:text-sm font-extrabold">
-              Sao lưu tự động: {settings?.autoBackupEnabled !== false ? 'BẬT' : 'TẮT'} - 23:00 mỗi ngày - File mới nhất:{' '}
-              <span className="text-violet-700 dark:text-violet-300">
-                {settings?.lastBackupFileName || localFiles[0]?.fileName || 'Chưa sao lưu hôm nay'}
-              </span>{' '}
-              - {settings?.lastBackupTime || (localFiles[0] ? new Date(localFiles[0].updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '--:--')}
-            </p>
-            <p className="text-[11px] app-text-muted">
-              Điện thoại: <span className="font-mono">{PHONE_BACKUP_DIR}</span> · Drive:{' '}
-              <span className="font-mono">{DEFAULT_DRIVE_FOLDER_NAME}/</span> · Tự ghi đè trong ngày, giữ 7 ngày + ngày 01 đầu tháng.
-            </p>
-          </div>
-          {onUpdateSettings && (
-            <LiquidToggle
-              checked={settings?.autoBackupEnabled !== false}
-              onChange={() =>
-                onUpdateSettings({
-                  autoBackupEnabled: settings?.autoBackupEnabled === false,
-                })
-              }
-              ariaLabel="Bật tắt sao lưu tự động 23:00 mỗi ngày"
-            />
+      <div className="app-card-muted rounded-2xl border border-sky-300/40 p-3 space-y-1">
+        <label className="text-xs font-bold">Gmail / Tài khoản Google dùng chung</label>
+        <div className="flex items-center gap-2">
+          <Icon3D name="google" size={28} />
+          <p className="text-sm font-semibold break-all">
+            {settings?.googleEmail || googleUser?.email || savedProfile?.email || 'Chưa kết nối tài khoản Google'}
+          </p>
+        </div>
+        <p className="text-[11px] app-text-muted">Địa chỉ này được lấy từ phiên đăng nhập Google, không cần nhập Gmail ở một mục riêng.</p>
+      </div>
+      <div className="app-card-muted rounded-2xl border border-white/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-extrabold">{needsAuth ? 'Tài khoản Google chưa cấp quyền Drive' : 'Tài khoản Google đã kết nối'}</p>
+          <p className="text-[11px] app-text-muted">{needsAuth ? 'Đăng nhập để dùng chung Gmail, Drive và Calendar.' : 'Các dịch vụ dùng chung tài khoản; quyền đồng bộ từng dịch vụ được quản lý riêng.'}</p>
+        </div>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          {needsAuth && (
+            <button type="button" onClick={handleSignIn} disabled={signingIn}
+              className="min-h-[40px] px-4 rounded-xl bg-white/90 text-[#1f1f1f] border border-white font-bold text-xs flex items-center justify-center gap-2 shadow-md disabled:opacity-60">
+              <Icon3D name="google" size={28} />
+              {signingIn ? 'Đang đăng nhập...' : (googleUser || savedProfile) ? 'Đăng nhập lại Google' : 'Đăng nhập Google'}
+            </button>
+          )}
+          {(googleUser || savedProfile) && (
+            <button type="button" onClick={() => void handleSignOut()} disabled={signingIn}
+              className="btn-glass-secondary min-h-[40px] px-4 text-xs font-bold disabled:opacity-60">
+              Đăng xuất Google
+            </button>
           )}
         </div>
+      </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/25 p-3">
+      {/* 2. ĐỒNG BỘ LỊCH */}
+      <div className="app-card-muted p-4 space-y-2 border border-sky-300/50">
+        <div className="flex items-center gap-3">
+          <Icon3D name="calendar" size={32} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold">Đồng bộ lịch giao máy & bảo hành lên Google Calendar</p>
+            <p className="text-[11px] app-text-muted">Tự tạo/cập nhật sự kiện ngày giao máy và ngày hết hạn bảo hành theo từng đơn hàng.</p>
+          </div>
+          {settings && onUpdateSettings && <LiquidToggle
+            checked={settings.calendarWarrantySync === true}
+            onChange={() => onUpdateSettings({ calendarWarrantySync: !settings.calendarWarrantySync })}
+            ariaLabel="Bật hoặc tắt đồng bộ lịch giao máy và bảo hành lên Google Calendar"
+          />}
+        </div>
+      </div>
+
+
+        <div className="space-y-2">
+          <p className="text-xs font-extrabold">3. ĐỒNG BỘ DANH BẠ</p>
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/25 p-3">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-extrabold">Tự động đồng bộ khách hàng vào danh bạ</p>
             <p className="mt-1 text-[11px] app-text-muted">
@@ -448,6 +476,37 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                 setStatusMessage({ kind: 'ok', text: nextEnabled ? 'Đã bật tự động đồng bộ khách hàng vào danh bạ.' : 'Đã tắt tự động đồng bộ danh bạ.' });
               }}
               ariaLabel="Tự động đồng bộ khách hàng vào danh bạ điện thoại"
+            />
+          )}
+          </div>
+        </div>
+
+
+      {/* 4. SAO LƯU VÀ ĐỒNG BỘ DỮ LIỆU */}
+      <div className="app-card-muted p-4 space-y-3 border border-white/75">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs sm:text-sm font-extrabold">
+              Sao lưu tự động: {settings?.autoBackupEnabled !== false ? 'BẬT' : 'TẮT'} - 23:00 mỗi ngày - File mới nhất:{' '}
+              <span className="text-violet-700 dark:text-violet-300">
+                {settings?.lastBackupFileName || localFiles[0]?.fileName || 'Chưa sao lưu hôm nay'}
+              </span>{' '}
+              - {settings?.lastBackupTime || (localFiles[0] ? new Date(localFiles[0].updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '--:--')}
+            </p>
+            <p className="text-[11px] app-text-muted">
+              Điện thoại: <span className="font-mono">{PHONE_BACKUP_DIR}</span> · Drive:{' '}
+              <span className="font-mono">{DEFAULT_DRIVE_FOLDER_NAME}/</span> · Tự ghi đè trong ngày, giữ 7 ngày + ngày 01 đầu tháng.
+            </p>
+          </div>
+          {onUpdateSettings && (
+            <LiquidToggle
+              checked={settings?.autoBackupEnabled !== false}
+              onChange={() =>
+                onUpdateSettings({
+                  autoBackupEnabled: settings?.autoBackupEnabled === false,
+                })
+              }
+              ariaLabel="Bật tắt sao lưu tự động 23:00 mỗi ngày"
             />
           )}
         </div>
@@ -533,35 +592,8 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
         </button>
       </div>
 
-      {/* Google Sign-In or Connected Drive Folder Controls */}
-      {needsAuth ? (
-        <div className="app-card-muted p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Icon3D name="google" size={36} />
-            <div className="space-y-0.5">
-              <p className="text-sm font-extrabold">Kết nối tài khoản Google Drive</p>
-              <p className="text-xs app-text-muted">
-                Đăng nhập Google để tải file JSON/CSV lên thư mục sao lưu và khôi phục dữ liệu từ Drive.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSignIn}
-            disabled={signingIn}
-            className="min-h-[44px] px-4 py-2 rounded-2xl bg-white/90 text-[#1f1f1f] border border-white hover:bg-white font-bold text-sm flex items-center justify-center gap-2.5 shadow-[0_8px_20px_rgba(0,0,0,0.12)] shrink-0 cursor-pointer transition-transform duration-300 active:scale-95 disabled:opacity-60"
-          >
-            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-            </svg>
-            <span>{signingIn ? 'Đang đăng nhập...' : 'Sign in with Google'}</span>
-          </button>
-        </div>
-      ) : (
+      {/* Drive file controls are shown only after the account is connected. */}
+      {!needsAuth && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div className="space-y-1 sm:col-span-1">
@@ -696,7 +728,6 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
           </div>
         </div>
       )}
-
       {statusMessage && (
         <div
           role={statusMessage.kind === 'err' ? 'alert' : 'status'}
@@ -723,7 +754,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
               <Icon3D name={confirmModal.type === 'delete' ? 'trash' : 'shield'} size={36} />
               <h3 className="text-base font-extrabold">
                 {confirmModal.type === 'restore'
-                  ? 'Xác nhận Khôi phục & Ghi đè dữ liệu máy?'
+                  ? 'Bạn có muốn khôi phục dữ liệu lần trước?'
                   : confirmModal.type === 'overwrite'
                     ? 'Xác nhận cập nhật file trên Google Drive?'
                     : 'Xác nhận xóa file trên Google Drive?'}
@@ -733,8 +764,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
             {confirmModal.type === 'restore' && (
               <div className="text-xs space-y-2 leading-relaxed">
                 <p>
-                  Thao tác này sẽ lấy dữ liệu từ file <strong>{confirmModal.file.name}</strong> và{' '}
-                  <strong>ghi đè toàn bộ cơ sở dữ liệu hiện tại</strong> trên thiết bị:
+                  Khôi phục từ file <strong>{confirmModal.file.name}</strong>. Dữ liệu hiện tại trên thiết bị sẽ được thay thế. Hãy kiểm tra bản xem trước trước khi tiếp tục:
                 </p>
                 <div className="app-card-muted p-3 font-mono space-y-1">
                   <p>Đơn hàng: {confirmModal.preview.orders.length} đơn</p>
@@ -764,7 +794,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                 onClick={() => setConfirmModal(null)}
                 className="btn-glass-secondary min-h-[42px] px-4 text-xs font-bold cursor-pointer"
               >
-                Hủy
+                {confirmModal.type === 'restore' ? 'Để sau' : 'Hủy'}
               </button>
               <button
                 type="button"
@@ -772,7 +802,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                 className="btn-glass-3d min-h-[42px] px-4 text-xs font-bold cursor-pointer"
               >
                 {confirmModal.type === 'restore'
-                  ? 'Xác nhận ghi đè & Khôi phục'
+                  ? 'Khôi phục ngay'
                   : confirmModal.type === 'overwrite'
                     ? 'Xác nhận ghi đè Drive'
                     : 'Xóa file'}

@@ -7,12 +7,13 @@ import {
 } from '../utils/capacitorBridge';
 import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
 import { loadServiceApiKeys } from './serviceKeys';
+import { searchInternetArchiveMedia } from './internetArchiveMedia';
 
 export type MediaItemKind = 'music' | 'movie';
-export type MediaSourceId = 'youtube' | 'youtube_music' | 'itunes_preview' | 'external_search';
+export type MediaSourceId = 'youtube' | 'youtube_music' | 'itunes_preview' | 'external_search' | 'direct_stream' | 'internet_archive';
 
 export interface MediaExternalOption {
-  id: 'youtube' | 'youtube_music' | 'zing_mp3' | 'nhaccuatui' | 'browser';
+  id: 'youtube' | 'youtube_music' | 'zing_mp3' | 'nhaccuatui' | 'browser' | 'internet_archive';
   label: string;
   url: string;
   androidAppQuery?: string;
@@ -40,6 +41,8 @@ export interface MediaTrackItem {
   directPlaybackUrl?: string;
   /** Optional source MIME type used by Media3 for direct streams. */
   mediaMimeType?: string;
+  /** Verified rights metadata for public archive streams. */
+  licenseUrl?: string;
   /** Real reported duration in seconds (undefined if unknown — never hardcode fake 4:00). */
   durationSec?: number;
   externalUrl: string;
@@ -239,7 +242,7 @@ async function searchBackendMediaEndpoint(
 ): Promise<MediaTrackItem[]> {
   if (isNativeAndroid() && !getApiBaseUrl()) return [];
   const url = resolveApiUrl(
-    `/api/media/search?q=${encodeURIComponent(query)}&kind=${encodeURIComponent(kind)}&limit=${limit}`
+    `/api/media/search?q=${encodeURIComponent(query)}&kind=${encodeURIComponent(kind)}&limit=${limit}&platform=${isNativeAndroid() ? 'android' : 'web'}`
   );
   const data = await fetchJsonWithTimeout<{
     ok?: boolean;
@@ -280,7 +283,9 @@ async function searchBackendMediaEndpoint(
       artist: decodeHtmlEntities(item.artist),
       playableInApp: true,
       isSearchOnly: false,
-      externalOptions: buildOfficialExternalOptions(item.title, item.kind, item.youtubeVideoId),
+      externalOptions: item.sourceId === 'internet_archive'
+        ? [{ id: 'internet_archive', label: 'Internet Archive · Giấy phép', url: item.externalUrl }, ...buildOfficialExternalOptions(item.title, item.kind, item.youtubeVideoId)]
+        : buildOfficialExternalOptions(item.title, item.kind, item.youtubeVideoId),
     }));
 }
 
@@ -337,6 +342,57 @@ async function searchItunesMusicPreviews(query: string, limit = 6): Promise<Medi
  * in-app native music service. YouTube video IDs are not audio stream URLs.
  * Apple's iTunes fallback is clearly labeled as a 30-second preview.
  */
+/**
+ * Build a Media3 track only from an explicit direct media URL supplied by the user
+ * or a trusted source. YouTube watch/embed URLs are intentionally excluded: they
+ * must stay on YouTube's official IFrame player and are not ExoPlayer stream URLs.
+ */
+export function createDirectVideoTrack(rawUrl: string): MediaTrackItem | null {
+  const candidate = String(rawUrl || "").trim();
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:")
+        || !parsed.hostname || parsed.username || parsed.password) return null;
+    const extension = parsed.pathname.toLowerCase().match(/\.(mp4|m4v|mov|webm|m3u8|mpd)$/)?.[1];
+    if (!extension) return null;
+    const mimeByExtension: Record<string, string> = {
+      mp4: "video/mp4",
+      m4v: "video/x-m4v",
+      mov: "video/quicktime",
+      webm: "video/webm",
+      m3u8: "application/x-mpegURL",
+      mpd: "application/dash+xml",
+    };
+    const directUrl = parsed.toString();
+    const lastSegment = parsed.pathname.split("/").filter(Boolean).pop() || "Video trực tiếp";
+    let title = lastSegment;
+    try { title = decodeURIComponent(lastSegment); } catch { /* Keep the encoded filename. */ }
+    title = decodeHtmlEntities(title.replace(/\.[^.]+$/, "")) || "Video trực tiếp";
+    const externalOptions: MediaExternalOption[] = [{
+      id: "browser",
+      label: "Mở nguồn gốc",
+      url: directUrl,
+    }];
+    return {
+      id: `direct-video-${encodeURIComponent(parsed.hostname + parsed.pathname).slice(0, 120)}`,
+      kind: "movie",
+      title,
+      artist: parsed.hostname,
+      sourceId: "direct_stream",
+      sourceLabel: "Video trực tiếp · Native Media3",
+      playableInApp: true,
+      isSearchOnly: false,
+      directPlaybackUrl: directUrl,
+      mediaMimeType: mimeByExtension[extension],
+      externalUrl: directUrl,
+      externalOptions,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function searchLegalMedia(
   rawQuery: string,
   kind: MediaItemKind = 'music',
@@ -363,68 +419,64 @@ export async function searchLegalMedia(
     };
   }
 
+  if (kind === 'movie') {
+    const directVideo = createDirectVideoTrack(query);
+    if (directVideo) {
+      return {
+        ok: true,
+        query,
+        kind,
+        items: [directVideo],
+        playableItems: [directVideo],
+        fallbackSearchUrl: directVideo.externalUrl,
+        externalOptions: directVideo.externalOptions,
+        note: 'Đã nhận diện URL video trực tiếp. Video sẽ mở bằng Native Media3; hỗ trợ MP4, HLS và DASH nếu nguồn không khóa DRM.',
+      };
+    }
+  }
+
   let items: MediaTrackItem[] = [];
 
-  if (isNativeAndroid() && kind === 'music') {
+  // Android must not depend on VITE_API_BASE_URL or a separately deployed server.
+  // Query Internet Archive's public JSON APIs directly, then give verified files to Media3.
+  if (isNativeAndroid()) {
+    const archiveTracks = await searchInternetArchiveMedia(query, kind, limit);
+    if (archiveTracks.length > 0) {
+      items = archiveTracks.map((track) => ({
+        ...track,
+        externalOptions: [
+          { id: 'internet_archive' as const, label: 'Internet Archive · Giấy phép', url: track.externalUrl },
+          ...buildOfficialExternalOptions(track.title, kind),
+        ],
+      }));
+    }
+  }
+
+  if (items.length === 0 && isNativeAndroid() && kind === 'music') {
     // 1) Prefer a separately identified, authorized full-length audio stream.
     // Only these tracks are routed to NativeMusicPlaybackService / Media3.
     const backendItems = await searchBackendMediaEndpoint(query, kind, limit);
     const nativeFullTracks = backendItems.filter((item) => Boolean(
       item.fullTrackAudioUrl &&
-      /^https?:\/\//i.test(item.fullTrackAudioUrl) &&
-      Number.isFinite(item.durationSec) &&
-      Number(item.durationSec) >= 60
+      /^https?:\/\//i.test(item.fullTrackAudioUrl)
     ));
 
     if (nativeFullTracks.length > 0) {
       items = nativeFullTracks;
-    } else {
-      // 2) A YouTube watch ID is not an audio URL, but the official IFrame API
-      // can play the complete embeddable track inside the existing app player.
-      // Never send this ID to Media3 and never open an external YouTube app.
-      const backendYouTube = backendItems.filter((item) =>
-        Boolean(item.youtubeVideoId && VALID_YT_ID.test(item.youtubeVideoId))
-      );
-
-      if (backendYouTube.length > 0) {
-        items = backendYouTube;
-      } else {
-        const nativeYt = await nativeResolveYouTubeTrack(query, limit);
-        if (nativeYt.ok && nativeYt.items.length > 0) {
-          items = nativeYt.items
-            .filter((it) => Boolean(it.videoId && VALID_YT_ID.test(it.videoId)))
-            .map((it) => {
-              const vid = String(it.videoId).trim();
-              const title = decodeHtmlEntities(it.title || query);
-              const artist = decodeHtmlEntities(it.artist || 'YouTube');
-              return {
-                id: `yt-native-${vid}`,
-                kind,
-                title,
-                artist,
-                sourceId: 'youtube' as const,
-                sourceLabel: 'YouTube · Phát nhúng trong ứng dụng',
-                thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-                playableInApp: true,
-                isSearchOnly: false,
-                youtubeVideoId: vid,
-                externalUrl: it.externalUrl || `https://www.youtube.com/watch?v=${vid}`,
-                externalOptions: buildOfficialExternalOptions(title, kind, vid),
-              };
-            });
-        }
-      }
     }
 
+    // YouTube IDs are page/video references, not direct audio streams. Do not
+    // route them to an Android IFrame mini-player or label them as background
+    // playback. If no authorized full-track URL exists, return search-only so
+    // the user can explicitly choose an external YouTube destination.
     // Deliberately do not fall back to iTunes 30-second previews on Android.
-    // If no full stream or embeddable YouTube result exists, return search-only.
-  } else {
-    // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
-    items = await searchYouTubeDataApi(query, kind, limit);
+  } else if (items.length === 0) {
+    // Backend/YouTube fallback only when no licensed direct Archive source was found.
+    items = await searchBackendMediaEndpoint(query, kind, limit);
 
-    // 2. Server-side /api/media/search (uses server YOUTUBE_API_KEY / YouTube results metadata)
+    // Preserve the official YouTube Data API as fallback.
     if (items.length === 0) {
-      items = await searchBackendMediaEndpoint(query, kind, limit);
+      items = await searchYouTubeDataApi(query, kind, limit);
     }
 
     // 2B. Native Android YouTube search resolver (for in-app YouTube iframe path)
@@ -465,7 +517,9 @@ export async function searchLegalMedia(
   if (playableItems.length > 0) {
     const first = playableItems[0];
     const sourceNote =
-      first.sourceId === 'itunes_preview'
+      first.sourceId === 'internet_archive'
+        ? `Tìm thấy ${playableItems.length} nguồn ${kind === 'movie' ? 'video' : 'nhạc'} có giấy phép CC/Public Domain từ Internet Archive. Android phát URL trực tiếp bằng Native Media3.`
+        : first.sourceId === 'itunes_preview'
         ? isNativeAndroid()
           ? `Tìm thấy ${playableItems.length} bản nghe thử hợp lệ (30 giây) từ Apple Music. Nhạc đang phát qua Media3 và có điều khiển Play/Pause/Stop trong thông báo.`
           : `Tìm thấy ${playableItems.length} bản nghe thử hợp lệ (30 giây) từ Apple Music cho "${query}". Để phát bản đầy đủ trong app, bấm "Mở bằng YouTube".`

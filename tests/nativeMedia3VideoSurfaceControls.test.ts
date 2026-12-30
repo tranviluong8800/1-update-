@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const activity = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java',
+  'utf8',
+);
+const create = activity.slice(activity.indexOf('@Override protected void onCreate'),
+  activity.indexOf('private void buildPlayerUi'));
+assert.ok(create.includes('setVolumeControlStream(AudioManager.STREAM_MUSIC)'),
+  'Native Media3 video Activity must route hardware volume keys to the active media stream.');
+const focusStart = activity.indexOf('@Override public void onWindowFocusChanged(boolean hasFocus)');
+const startStart = activity.indexOf('@Override protected void onStart()', focusStart);
+assert.ok(focusStart >= 0 && startStart > focusStart,
+  'Media3 Activity must restore immersive mode when regaining window focus.');
+const focus = activity.slice(focusStart, startStart);
+assert.ok(focus.includes('if (hasFocus && immersive && root != null)'),
+  'System bars may be re-hidden only when the user has not exited immersive mode.');
+assert.ok(focus.includes('handler.postDelayed(reapplyImmersiveMode, 120L)'),
+  'System UI reapplication must be deferred until after vendor surface/focus transitions.');
+assert.ok(focus.includes('handler.removeCallbacks(reapplyImmersiveMode)'),
+  'Repeated focus callbacks must not queue duplicate immersive-mode actions.');
+const service = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java',
+  'utf8',
+);
+const bridge = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
+  'utf8',
+);
+assert.ok(service.includes('extends MediaSessionService'),
+  'The Native Media3 playback owner must remain a MediaSessionService.');
+assert.ok(service.includes('new ExoPlayer.Builder(this)'),
+  'Media3 video UI must continue using the single shared native ExoPlayer service.');
+console.log('Media3 hardware volume and immersive focus regression: 7 assertions passed.');
+
+const trackMenuStart = activity.indexOf('private void showAudioSubtitleMenu()');
+const trackMenuEnd = activity.indexOf('private void toggleResizeMode', trackMenuStart);
+assert.ok(trackMenuStart >= 0 && trackMenuEnd > trackMenuStart,
+  'One Play-inspired native player must expose Vietnamese audio/subtitle track selection.');
+const trackMenu = activity.slice(trackMenuStart, trackMenuEnd);
+assert.ok(trackMenu.includes('"Chọn âm thanh"') && trackMenu.includes('"Chọn phụ đề"'),
+  'Audio and subtitle track menus must be labeled in Vietnamese.');
+assert.ok(trackMenu.includes('clearOverridesOfType(trackType)') && trackMenu.includes('setTrackTypeDisabled'),
+  'Track selection must use the existing shared Media3 controller rather than a second player.');
+assert.ok(trackMenu.includes('Tắt phụ đề') && trackMenu.includes('Tự động'),
+  'Subtitle-off and adaptive audio choices must be available.');
+assert.ok(activity.includes('new int[]{0xE62D55A4, 0xE65B3CBF}'),
+  'Native player controls must use the app blue-violet glass palette.');
+console.log('One Play-inspired Vietnamese track controls and Liquid Glass theme: 5 assertions passed.');
+assert.ok(activity.includes('gestureHint.setMinWidth(dp(176))'),
+  'Fullscreen gestures must show a stable, readable on-screen feedback panel.');
+assert.ok(activity.includes('"☀  ĐỘ SÁNG\\\\n"'),
+  'Left-side brightness swipes must show a brightness icon and live percentage.');
+assert.ok(activity.includes('"🔊  ÂM LƯỢNG\\\\n"'),
+  'Right-side volume swipes must show a volume icon and live percentage.');
+assert.ok(activity.includes('"⏩  " + deltaLabel + "\\\\n"'),
+  'Horizontal seek gestures must show seek direction, seconds, and target timestamp.');
+assert.ok(activity.includes('"⏩  ĐÃ TUA ĐẾN\\\\n"'),
+  'Seek completion must visibly confirm the target playback position.');
+console.log('Fullscreen gesture feedback regression: 5 assertions passed.');
+
+
+const downloader = bridge.slice(
+  bridge.indexOf('public void sendMediaUrlToExternalDownloader'),
+  bridge.indexOf('public void downloadDirectMediaUrl'),
+);
+assert.ok(downloader.includes('host.equals("youtube.com")') && downloader.includes('host.equals("youtu.be")'),
+  'YouTube URLs must not be routed to third-party stream extractors.');
+assert.ok(downloader.includes('googlevideo.com') && downloader.includes('không trích xuất luồng tải YouTube'),
+  'YouTube media hosts must be blocked with a Vietnamese explanation.');

@@ -376,6 +376,7 @@ class AudioTaskManager {
   private isNotificationSpeaking = false;
   private isAlertTtsSpeaking = false;
   private voiceMicStage: VoiceMicStage = 'IDLE';
+  private speechSessionOwner: 'assistant' | 'web-search' | null = null;
   private processingActive = false;
   private lastError: string | null = null;
   private lastSpeechError: ClassifiedSpeechError | null = null;
@@ -565,6 +566,16 @@ class AudioTaskManager {
       this.lastError = null;
     }
     this.emit();
+  }
+
+  tryAcquireSpeechSession(owner: 'assistant' | 'web-search'): boolean {
+    if (this.speechSessionOwner && this.speechSessionOwner !== owner) return false;
+    this.speechSessionOwner = owner;
+    return true;
+  }
+
+  releaseSpeechSession(owner: 'assistant' | 'web-search'): void {
+    if (this.speechSessionOwner === owner) this.speechSessionOwner = null;
   }
 
   setVoiceMicStage(stage: VoiceMicStage): void {
@@ -894,6 +905,17 @@ class AudioTaskManager {
       }
     }
     this.applyInterruptToMedia(pauseMedia ? 'pause' : 'duck');
+    this.emit();
+  }
+
+  /**
+   * Web voice search shares the one microphone but must not interrupt current
+   * Notification TTS. The caller waits for active speech to finish, then ducks
+   * media and blocks queued notification speech until the search session ends.
+   */
+  beginWebSearchListening(): void {
+    this.isListening = true;
+    this.applyInterruptToMedia('duck');
     this.emit();
   }
 

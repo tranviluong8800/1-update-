@@ -13,6 +13,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import androidx.activity.OnBackPressedCallback;
+import android.app.AlertDialog;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import java.util.function.Consumer;
@@ -100,8 +102,40 @@ public class MainActivity extends BridgeActivity {
     private volatile WindowInsetsCompat lastWindowInsets = null;
 
 
+    /** Wait for two stable native decor frames after Android changes the video window. */
+    private void runAfterVideoWindowLayoutSettles(boolean requireLandscape, Runnable callback) {
+        if (callback == null) return;
+        runOnUiThread(() -> {
+            final View decor = getWindow() != null ? getWindow().getDecorView() : null;
+            if (decor == null || isFinishing() || isDestroyed()) { callback.run(); return; }
+            final int[] previous = { -1, -1 };
+            final int[] stableFrames = { 0 };
+            final long startedAt = android.os.SystemClock.uptimeMillis();
+            final Runnable[] check = new Runnable[1];
+            check[0] = () -> {
+                if (isFinishing() || isDestroyed()) { callback.run(); return; }
+                int width = decor.getWidth();
+                int height = decor.getHeight();
+                boolean orientationReady = !requireLandscape
+                    || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+                if (width > 0 && height > 0 && orientationReady
+                    && width == previous[0] && height == previous[1]) stableFrames[0]++;
+                else stableFrames[0] = 0;
+                previous[0] = width;
+                previous[1] = height;
+                if (stableFrames[0] >= 2
+                    || android.os.SystemClock.uptimeMillis() - startedAt >= 2200L) {
+                    callback.run();
+                } else {
+                    decor.postOnAnimation(check[0]);
+                }
+            };
+            decor.postOnAnimation(check[0]);
+        });
+    }
+
     /** Hide system bars and suppress light/cutout gutters while video is fullscreen. */
-    public void setImmersiveVideoMode(boolean enabled) {
+    public void setImmersiveVideoMode(boolean enabled, Runnable onSettled) {
         runOnUiThread(() -> {
             try {
                 videoFullscreenWindowActive = enabled;
@@ -172,27 +206,43 @@ public class MainActivity extends BridgeActivity {
                         window.setAttributes(params);
                         savedVideoCutoutMode = -1;
                     }
-                    if (content != null) ViewCompat.requestApplyInsets(content);
                     try {
                         View webView = getBridge() != null ? getBridge().getWebView() : null;
-                        if (webView != null) webView.setBackgroundColor(enabled ? Color.BLACK : Color.TRANSPARENT);
+                        if (webView != null) webView.setBackgroundColor(Color.TRANSPARENT);
                     } catch (Throwable ignored) {}
                 }
                 WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
-                if (controller == null) return;
-                if (enabled) {
-                    controller.hide(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
-                    controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                } else {
-                    controller.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+                if (controller != null) {
+                    if (enabled) {
+                        controller.hide(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+                        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    } else {
+                        // Restore system bars before asking Android to calculate the normal app viewport.
+                        controller.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+                    }
+                }
+                if (!enabled) {
+                    // Fullscreen consumes insets intentionally. Re-dispatch only after the system bars
+                    // and cutout policy have been restored; guard delayed work against re-entering video.
+                    final View restoreDecor = decor;
+                    final View restoreContent = content;
+                    Runnable restoreInsets = () -> {
+                        if (videoFullscreenWindowActive || isFinishing() || isDestroyed()) return;
+                        if (restoreDecor != null) ViewCompat.requestApplyInsets(restoreDecor);
+                        if (restoreContent != null) ViewCompat.requestApplyInsets(restoreContent);
+                    };
+                    uiHandler.post(restoreInsets);
+                    uiHandler.postDelayed(restoreInsets, 180L);
+                    uiHandler.postDelayed(restoreInsets, 420L);
                 }
             } catch (Throwable ignored) {
             }
+            runAfterVideoWindowLayoutSettles(false, onSettled);
         });
     }
 
     /** Lock landscape for fullscreen video controls, or restore sensor orientation. */
-    public void setVideoOrientationMode(String mode) {
+    public void setVideoOrientationMode(String mode, Runnable onSettled) {
         runOnUiThread(() -> {
             try {
                 setRequestedOrientation("landscape".equalsIgnoreCase(mode)
@@ -200,6 +250,7 @@ public class MainActivity extends BridgeActivity {
                     : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             } catch (Throwable ignored) {
             }
+            runAfterVideoWindowLayoutSettles("landscape".equalsIgnoreCase(mode), onSettled);
         });
     }
 
@@ -799,8 +850,8 @@ public class MainActivity extends BridgeActivity {
             if (isFinishing() || isDestroyed() || !activityResumed) return;
             if (!startupConfigReady || !webUiReady) return;
 
-            boolean assistantNeedsService = AiForegroundService.isBackgroundAssistantToggleActive()
-                && AiForegroundService.lockScreenAssistantEnabled;
+            // The lock-screen switch controls lock-screen UI only, not background wake listening.
+            boolean assistantNeedsService = AiForegroundService.isBackgroundAssistantToggleActive();
             boolean notificationReaderNeedsService = NotificationReaderService.isReaderEnabled(getApplicationContext())
                 && NotificationReaderService.isNotificationAccessGranted(getApplicationContext());
             boolean needService = assistantNeedsService || notificationReaderNeedsService;
@@ -965,6 +1016,7 @@ public class MainActivity extends BridgeActivity {
         NotificationReaderService.migrateLegacyRecentNotificationPrefs(getApplicationContext());
 
         super.onCreate(savedInstanceState);
+        installBrowserBackConfirmation();
         try {
             EmbeddedBrowserManager.getInstance().restoreNativeShellTabStatesFromBundle(savedInstanceState);
         } catch (Throwable error) {
@@ -1205,6 +1257,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        try {
+            EmbeddedBrowserManager.getInstance().onTrimMemory(level);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Embedded browser memory trim failed safely.", error);
+        }
+    }
+
+    @Override
     public void onDestroy() {
         ValueCallback<Uri[]> pendingFileCallback = pendingEmbeddedBrowserFileChooser;
         pendingEmbeddedBrowserFileChooser = null;
@@ -1281,15 +1343,52 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void installBrowserBackConfirmation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                EmbeddedBrowserManager browser = EmbeddedBrowserManager.getInstance();
+                try {
+                    if (browser.exitFullscreenIfActive()) return;
+                    if (browser.isBrowserSurfaceVisible()) {
+                        new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Đóng trình duyệt?")
+                            .setMessage("Bạn có muốn đóng trình duyệt và quay lại tab Web không?")
+                            .setNegativeButton("Ở lại", (dialog, which) -> dialog.dismiss())
+                            .setPositiveButton("Đóng trình duyệt", (dialog, which) -> {
+                                browser.hideForSystemBack();
+                                try {
+                                    android.webkit.WebView appWebView = getBridge() != null ? getBridge().getWebView() : null;
+                                    if (appWebView != null) {
+                                        appWebView.evaluateJavascript(
+                                            "window.dispatchEvent(new CustomEvent('vl-native-web-close-request'));",
+                                            null
+                                        );
+                                    }
+                                } catch (Throwable dispatchError) {
+                                    android.util.Log.w("ViLuongMainActivity", "Could not notify Web tab after browser close", dispatchError);
+                                }
+                            })
+                            .setCancelable(true)
+                            .show();
+                        return;
+                    }
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Could not handle browser Back", error);
+                }
+                setEnabled(false);
+                try {
+                    getOnBackPressedDispatcher().onBackPressed();
+                } finally {
+                    setEnabled(true);
+                }
+            }
+        });
+    }
+
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        try {
-            if (EmbeddedBrowserManager.getInstance().exitFullscreenIfActive()) {
-                return;
-            }
-        } catch (Exception ignored) {
-        }
         super.onBackPressed();
     }
 }

@@ -51,6 +51,7 @@ import { lookupProductsPublic } from '../services/publicWebLookup';
 import { isNetworkConnected } from '../services/apiKeyManager';
 import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
 import { speakVietnamese, stopAllSpeech } from '../utils/tts';
+import { audioTaskManager } from '../services/audioTaskManager';
 import {
   appendBrowserHistory,
   BrowserAction,
@@ -66,8 +67,10 @@ import {
   DEFAULT_BROWSER_FILTERS,
   describeActiveFilters,
   extractDomainFromUrl,
+  extractBrowserSearchQueryFromUrl,
   extractYouTubeVideoId,
   isInformationalWebQuery,
+  isProductSearchIntent,
   formatCompactVnd,
   getSourceLabel,
   inferPackageForUrl,
@@ -96,14 +99,25 @@ import {
   nativePauseEmbeddedBrowserMedia,
   nativeEnterVideoPictureInPicture,
   nativeDownloadDirectMediaUrl,
+  nativeSendMediaUrlToExternalDownloader,
   nativeOpenWebDownloads,
   nativeSetEmbeddedBrowserAdBlockEnabled,
-  nativeGetCurrentEmbeddedVideoUrl,
   nativeSetEmbeddedBrowserDesktopMode,
   nativeReloadEmbeddedBrowser,
+  nativeStopEmbeddedBrowserLoading,
   nativeSetEmbeddedBrowserBounds,
+  nativeSetEmbeddedBrowserFullscreen,
   nativeEvaluateEmbeddedBrowserJavaScript,
-  nativeTranslateWebTexts,
+  nativeTranslateEmbeddedBrowserPage,
+  nativeRestoreEmbeddedBrowserTranslation,
+  nativeCancelEmbeddedBrowserTranslation,
+  nativeGetBrowserState,
+  nativeSaveBrowserState,
+  nativeSyncBrowserTabs,
+  nativeSyncBrowserBookmarks,
+  nativeSyncBrowserCustomSources,
+  nativeFetchPublicWebUrl,
+  nativeFilterBrowserResults,
   supportsNativeEmbeddedBrowser,
 } from '../utils/capacitorBridge';
 import { pauseMusicForExternalWebMedia } from '../services/mediaPlayerStore';
@@ -133,7 +147,9 @@ interface AssistantMiniBrowserProps {
   fullScreenMode?: boolean;
   bottomNavHidden?: boolean;
   disableBackHandler?: boolean;
-  onContentScroll?: () => void;
+  onContentScroll?: (event?: React.UIEvent<HTMLDivElement>) => void;
+  onContentSwipe?: (direction: 'up' | 'down') => void;
+  onFullScreenChange?: (enabled: boolean) => void;
   onClose: () => void;
   onStatusToast?: (msg: string) => void;
 }
@@ -181,11 +197,9 @@ interface WebViewAlertBanner {
 const MAX_OPEN_TABS = 6;
 
 const WEB_TRANSLATE_DETECT_SCRIPT = `(function(){try{var root=document.body||document.documentElement;if(!root)return false;var sample=(root.innerText||'').slice(0,1800);if(!sample.trim())return false;var lang=(document.documentElement.lang||'').toLowerCase();if(lang)return !/^vi(?:-|$)/i.test(lang);var vi=(sample.match(/[ăâđêôơưĂÂĐÊÔƠƯ]/g)||[]).length;var latin=(sample.match(/[a-z]/gi)||[]).length;return latin>35&&vi<Math.max(2,latin*0.008)}catch(e){return false}})()`;
-const WEB_TRANSLATE_PAGE_SCRIPT = "(function(){try{var old=window.__vlTranslateState;if(old&&old.status==='collecting')return JSON.stringify({status:'collecting'});if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi'});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text'});var s=window.__vlTranslateState={status:'collecting',nodes:[],texts:[],originals:new WeakMap(),done:0,failed:0,total:0,stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=walker.nextNode())&&s.nodes.length<120){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden],[aria-live=assertive]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var original=n.nodeValue||'';if(original.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(original))continue;s.nodes.push(n);s.texts.push(original.trim());s.originals.set(n,original)}s.total=s.nodes.length;if(!s.total){s.status='empty';return JSON.stringify({status:'no_text',texts:[]})}s.status='ready';return JSON.stringify({status:'collected',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e&&e.message||e)})}})()";
-const WEB_TRANSLATE_APPLY_SCRIPT = "(function(start,values){try{var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing'});var applied=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length+start;i++){if(i<start||i>=start+values.length)continue;var n=s.nodes[i],original=s.originals.get(n),value=values[i-start];if(typeof original!=='string'||!n||!n.isConnected||n.nodeValue!==original||typeof value!=='string'||!value.trim()){s.failed++;failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;s.done++;applied++}if(s.done+s.failed>=s.total)s.status=s.done>0?(s.failed>0?'partial':'complete'):'blocked';return JSON.stringify({status:s.status,done:s.done,failed:s.failed,total:s.total,applied:applied})}catch(e){return JSON.stringify({status:'error',message:String(e&&e.message||e)})}})";
-const WEB_RESTORE_ORIGINAL_SCRIPT = "(function(){try{var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})()";
 const WEB_READER_CONTENT_SCRIPT = `(function(){try{var m=document.querySelector('article,[role="main"],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)})}catch(e){return ''}})()`;
 const WEB_HIGHEST_RES_IMAGE_SCRIPT = `(function(){try{var a=[].slice.call(document.images||[]).filter(function(i){return i.currentSrc||i.src}).map(function(i){return {url:i.currentSrc||i.src,area:(i.naturalWidth||0)*(i.naturalHeight||0)}}).sort(function(x,y){return y.area-x.area});return a.length?a[0].url:''}catch(e){return ''}})()`;
+const WEB_DIRECT_MEDIA_OPTIONS_SCRIPT = `(function(){try{var out=[],seen={};var add=function(raw,kind,w,h,mime){if(!raw||/^blob:|^data:|^javascript:/i.test(raw))return;var u;try{u=new URL(raw,document.baseURI)}catch(e){return}if(!/^https?:$/.test(u.protocol))return;var host=(u.hostname||'').toLowerCase(),path=(u.pathname||'').toLowerCase();if(host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtu.be'||host.endsWith('.googlevideo.com'))return;if(/\\.(m3u8|mpd|m4s|mp4\\.m3u8|ism)$/i.test(path))return;var ext=(path.match(/\\.([a-z0-9]{2,5})$/i)||[])[1]||'';if(!/^(mp4|webm|mov|mp3|m4a|aac|wav|ogg)$/i.test(ext))return;var key=u.href;if(seen[key])return;seen[key]=1;out.push({url:key,kind:kind,width:Number(w)||0,height:Number(h)||0,mime:mime||'',fileName:(path.split('/').pop()||('media-'+(out.length+1)+'.'+ext)).slice(0,120),label:kind==='audio'?'Âm thanh':((Number(h)||Number(w)||0)>0?String(Number(h)||Number(w))+'p':'Video '+ext.toUpperCase())})};[].slice.call(document.querySelectorAll('video')).forEach(function(v){var urls=[v.currentSrc,v.src];[].slice.call(v.querySelectorAll('source')).forEach(function(x){urls.push(x.src||x.getAttribute('src'))});urls.forEach(function(u){add(u,'video',v.videoWidth,v.videoHeight,(v.querySelector('source')||{}).type||'video/*')})});[].slice.call(document.querySelectorAll('audio')).forEach(function(a){var urls=[a.currentSrc,a.src];[].slice.call(a.querySelectorAll('source')).forEach(function(x){urls.push(x.src||x.getAttribute('src'))});urls.forEach(function(u){add(u,'audio',0,0,(a.querySelector('source')||{}).type||'audio/*')})});return JSON.stringify(out.slice(0,12))}catch(e){return '[]'}})()`;
 const WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT = `(function(target){try{var norm=function(v){try{return new URL(v,document.baseURI).href}catch(e){return v||''}};var imgs=[].slice.call(document.images||[]);var img=imgs.find(function(i){var values=[i.currentSrc,i.src,i.getAttribute('src'),i.getAttribute('data-src'),i.getAttribute('data-original'),i.getAttribute('data-lazy-src'),i.getAttribute('data-zoom-image')];return values.some(function(v){return v&&norm(v)===norm(target)})});if(!img)return target;var c=[];var add=function(u,s){if(!u||/^data:|^blob:/i.test(u))return;var v=norm(u);if(/^https?:/i.test(v))c.push({url:v,score:Number(s)||0})};add(img.currentSrc,(img.naturalWidth||0)*(img.naturalHeight||0));add(img.src,0);['src','data-src'].forEach(function(k){add(img.getAttribute(k),0)});['data-original','data-lazy-src','data-zoom-image','data-full','data-full-src','data-large_image'].forEach(function(k){add(img.getAttribute(k),1000000000)});var sets=[img.getAttribute('srcset')||''];var p=img.closest('picture');if(p)p.querySelectorAll('source[srcset]').forEach(function(x){sets.push(x.getAttribute('srcset')||'')});sets.forEach(function(set){set.split(',').forEach(function(part){var b=part.trim().split(/\\s+/),d=b[1]||'',score=d.endsWith('w')?Math.pow(parseFloat(d),2):d.endsWith('x')?Math.pow(parseFloat(d),2)*(img.naturalWidth||1)*(img.naturalHeight||1):0;add(b[0],score)})});c.sort(function(x,y){return y.score-x.score});return c.length?c[0].url:target}catch(e){return target}})`;
 
 
@@ -238,7 +252,7 @@ function isDirectWebViewSource(source: BrowserSourceId): boolean {
 export const AssistantMiniBrowser = forwardRef<
   AssistantMiniBrowserHandle,
   AssistantMiniBrowserProps
->(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, disableBackHandler = false, onContentScroll, onClose, onStatusToast }, ref) => {
+>(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, disableBackHandler = false, onContentScroll, onContentSwipe, onFullScreenChange, onClose, onStatusToast }, ref) => {
   const [tabs, setTabs] = useState<BrowserTabState[]>(() => [createEmptyTab('all')]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
   const [expanded, setExpanded] = useState(true);
@@ -246,8 +260,22 @@ export const AssistantMiniBrowser = forwardRef<
   const [showHistory, setShowHistory] = useState(false);
   const [showWebSettings, setShowWebSettings] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [browserFullScreen, setBrowserFullScreen] = useState(false);
+  const [dismissedProductControlsQuery, setDismissedProductControlsQuery] = useState<string | null>(null);
+  // A restored tab may contain an old product query. Marketplace controls are
+  // enabled only by a fresh search action in this tab (typed or dispatched by AI).
+  const [productControlsIntent, setProductControlsIntent] = useState<{ tabId: string; query: string } | null>(null);
+  const edgeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const exhaustedEdgeSwipeRef = useRef(false);
+  useEffect(() => {
+    onFullScreenChange?.(browserFullScreen);
+    nativeSetEmbeddedBrowserFullscreen(browserFullScreen);
+  }, [browserFullScreen, onFullScreenChange]);
+  useEffect(() => () => nativeSetEmbeddedBrowserFullscreen(false), []);
   const [addressBarCollapsed, setAddressBarCollapsed] = useState(false);
   const [addressBarEditing, setAddressBarEditing] = useState(false);
+  const addressInputRef = useRef<HTMLInputElement | null>(null);
+  const skipAddressFocusPrefillRef = useRef(false);
   const [desktopMode, setDesktopMode] = useState<boolean>(() => {
     try { return localStorage.getItem('vl_web_desktop_mode_v1') === 'true'; } catch { return false; }
   });
@@ -296,8 +324,14 @@ export const AssistantMiniBrowser = forwardRef<
     } catch { return []; }
   });
   const [pendingDownloadUrl, setPendingDownloadUrl] = useState<string | null>(null);
+  const [detectedMediaCandidates, setDetectedMediaCandidates] = useState<Array<{ url: string; kind: 'audio' | 'video'; width: number; height: number; mime: string; fileName: string; label: string }>>([]);
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
+  const [selectedWebText, setSelectedWebText] = useState<string | null>(null);
   const [history, setHistory] = useState<BrowserHistoryEntry[]>(() => loadBrowserHistory());
+  const [visitHistory, setVisitHistory] = useState<BrowserHistoryEntry[]>([]);
+  const displayedHistory = useMemo(() => [...history, ...visitHistory]
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 500), [history, visitHistory]);
   useEffect(() => {
     void nativeSetEmbeddedBrowserDesktopMode(desktopMode);
   }, [desktopMode]);
@@ -335,12 +369,193 @@ export const AssistantMiniBrowser = forwardRef<
   useEffect(() => {
     onContentScrollRef.current = onContentScroll;
   }, [onContentScroll]);
+  const onContentSwipeRef = useRef(onContentSwipe);
+  useEffect(() => {
+    onContentSwipeRef.current = onContentSwipe;
+  }, [onContentSwipe]);
   const voiceRecRef = useRef<BrowserSpeechRecLike | null>(null);
+  const voiceStartInFlightRef = useRef(false);
+  const voiceStartTokenRef = useRef(0);
+  const voiceSuppressResultRef = useRef(false);
+  const voiceStopFallbackTimerRef = useRef<number | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
   const lastOpenedUrlKeyRef = useRef<string>('');
   const lastSyncedBoundsRef = useRef<string>('');
   const swipeStartYRef = useRef<number | null>(null);
   const useNativeWv = supportsNativeEmbeddedBrowser();
+  const browserStateHydratedRef = useRef(false);
+
+  // Android Room is authoritative. Existing localStorage data is imported only
+  // when the corresponding Room record is absent, preserving current user data.
+  useEffect(() => {
+    let active = true;
+    const parseArray = (raw: string): any[] => {
+      try { const value = JSON.parse(raw); return Array.isArray(value) ? value : []; } catch { return []; }
+    };
+    const parseObject = (raw: string): Record<string, any> => {
+      try {
+        const value = JSON.parse(raw);
+        return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      } catch { return {}; }
+    };
+    const readLegacy = (key: string): string => {
+      try { return localStorage.getItem(key) || ''; } catch { return ''; }
+    };
+    const loadNativeBrowserState = async () => {
+      if (!useNativeWv) {
+        browserStateHydratedRef.current = true;
+        return;
+      }
+      const keys = ['history', 'bookmarks', 'custom_sources', 'settings', 'tabs', 'visits'] as const;
+      const rows = await Promise.all(keys.map((key) => nativeGetBrowserState(key)));
+      if (!active) return;
+
+      const historyRow = rows[0];
+      const legacyHistory = loadBrowserHistory();
+      if (historyRow.found) {
+        setHistory(parseArray(historyRow.payloadJson) as BrowserHistoryEntry[]);
+      } else if (legacyHistory.length) {
+        void nativeSaveBrowserState('history', legacyHistory);
+      }
+
+      const bookmarksRow = rows[1];
+      const legacyBookmarks = parseArray(readLegacy('vl_web_saved_pages_v1'));
+      if (bookmarksRow.found) {
+        setSavedPages(parseArray(bookmarksRow.payloadJson)
+          .filter((item) => item && typeof item.url === 'string' && /^https?:\/\//i.test(item.url))
+          .slice(0, 100));
+      } else if (legacyBookmarks.length) {
+        void nativeSyncBrowserBookmarks(legacyBookmarks);
+      }
+
+      const customRow = rows[2];
+      if (customRow.found) {
+        const saved = parseArray(customRow.payloadJson) as CustomBrowserSource[];
+        const defaults = loadCustomBrowserSources();
+        const savedById = new Map(saved.map((source) => [source.id, source]));
+        const defaultIds = new Set(defaults.map((source) => source.id));
+        setCustomSources([
+          ...defaults.map((source) => savedById.get(source.id) || source),
+          ...saved.filter((source) => !defaultIds.has(source.id)),
+        ]);
+      } else {
+        void nativeSyncBrowserCustomSources(loadCustomBrowserSources());
+      }
+
+      const settingsRow = rows[3];
+      if (settingsRow.found) {
+        const settings = parseObject(settingsRow.payloadJson);
+        if (typeof settings.desktopMode === 'boolean') setDesktopMode(settings.desktopMode);
+        if (typeof settings.adBlockEnabled === 'boolean') setAdBlockEnabled(settings.adBlockEnabled);
+        if (typeof settings.autoTranslateVi === 'boolean') setAutoTranslateVi(settings.autoTranslateVi);
+        if (Array.isArray(settings.enabledBuiltinMarketplaces)) {
+          setEnabledBuiltinMarketplaces(settings.enabledBuiltinMarketplaces.filter((id: unknown) => typeof id === 'string'));
+        }
+      } else {
+        const allMarketplaces = BUILTIN_SOURCES.filter((source) => source.isEcommerce).map((source) => source.id);
+        const legacyEnabled = parseArray(readLegacy('vl_web_enabled_builtin_marketplaces_v1'));
+        void nativeSaveBrowserState('settings', {
+          desktopMode: readLegacy('vl_web_desktop_mode_v1') === 'true',
+          adBlockEnabled: readLegacy('vl_web_ad_block_enabled_v1') !== 'false',
+          autoTranslateVi: readLegacy('web_auto_translate_vi') === 'true',
+          enabledBuiltinMarketplaces: legacyEnabled.length
+            ? allMarketplaces.filter((id) => legacyEnabled.includes(id))
+            : allMarketplaces,
+        });
+      }
+
+      const visitsRow = rows[5];
+      if (visitsRow.found) setVisitHistory(parseArray(visitsRow.payloadJson) as BrowserHistoryEntry[]);
+
+      const tabsRow = rows[4];
+      if (tabsRow.found) {
+        const saved = parseObject(tabsRow.payloadJson);
+        const validTabs = Array.isArray(saved.tabs)
+          ? saved.tabs.filter((tab: any) => tab && typeof tab.id === 'string' && Array.isArray(tab.navStack)).slice(0, MAX_OPEN_TABS)
+          : [];
+        if (validTabs.length) {
+          setTabs(validTabs.map((tab: any) => ({
+            ...createEmptyTab('all'),
+            ...tab,
+            loadingSearch: false,
+            searchError: null,
+          })));
+          if (typeof saved.activeTabId === 'string' && validTabs.some((tab: any) => tab.id === saved.activeTabId)) {
+            setActiveTabId(saved.activeTabId);
+          } else {
+            setActiveTabId(validTabs[0].id);
+          }
+        }
+      }
+
+      browserStateHydratedRef.current = true;
+    };
+    void loadNativeBrowserState();
+    return () => { active = false; };
+  }, [useNativeWv]);
+
+  useEffect(() => {
+    if (!showHistory || !useNativeWv) return;
+    let active = true;
+    void nativeGetBrowserState('visits').then((row) => {
+      if (!active || !row.found) return;
+      try {
+        const parsed = JSON.parse(row.payloadJson);
+        if (Array.isArray(parsed)) setVisitHistory(parsed as BrowserHistoryEntry[]);
+      } catch { /* Keep the last valid visit list. */ }
+    });
+    return () => { active = false; };
+  }, [showHistory, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void nativeSaveBrowserState('history', history.slice(0, 500));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [history, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void nativeSyncBrowserBookmarks(savedPages.slice(0, 100));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [savedPages, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void nativeSyncBrowserCustomSources(customSources);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [customSources, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      const persistedTabs = tabs.slice(0, MAX_OPEN_TABS).map((tab) => ({
+        ...tab,
+        loadingSearch: false,
+        searchError: null,
+      }));
+      void nativeSyncBrowserTabs(activeTabId, persistedTabs);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [tabs, activeTabId, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void nativeSaveBrowserState('settings', {
+        desktopMode,
+        adBlockEnabled,
+        autoTranslateVi,
+        enabledBuiltinMarketplaces,
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [desktopMode, adBlockEnabled, autoTranslateVi, enabledBuiltinMarketplaces, useNativeWv]);
 
   // Hide browser actions while an editable field owns focus. The parent
   // bottomNavHidden flag is driven by Android/WebView IME viewport resizing;
@@ -413,112 +628,90 @@ export const AssistantMiniBrowser = forwardRef<
       return translationRunRef.current === runId && current?.id === tabId && current?.pageUrl === expectedUrl;
     };
     notifyTranslation('Đang dịch trang sang tiếng Việt…');
-    const start = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_PAGE_SCRIPT);
+    const result = await nativeTranslateEmbeddedBrowserPage(expectedUrl);
     if (!isCurrentPage()) return false;
-    if (!start) {
-      notifyTranslation('Trang chặn dịch hoặc WebView không phản hồi.', 'warning');
-      setPageTranslated(false);
-      return false;
-    }
-
-    let collected: { status?: string; texts?: string[]; message?: string };
-    try { collected = JSON.parse(start); } catch {
-      notifyTranslation('Trang chặn dịch hoặc không thể đọc nội dung.', 'warning');
-      setPageTranslated(false);
-      return false;
-    }
-    if (collected.status === 'already_vi') {
-      notifyTranslation('Trang này đã là tiếng Việt.');
-      return false;
-    }
-    if (collected.status !== 'collected' || !Array.isArray(collected.texts) || !collected.texts.length) {
-      notifyTranslation(collected.status === 'no_text'
-        ? 'Không tìm thấy văn bản cần dịch.'
-        : 'Trang chặn dịch hoặc không cho phép đọc nội dung.', 'warning');
-      setPageTranslated(false);
-      return false;
-    }
-
-    let translatedTotal = 0;
-    let failedTotal = 0;
-    for (let offset = 0; offset < collected.texts.length; offset += 20) {
-      if (!isCurrentPage()) return false;
-      const batchTexts = collected.texts.slice(offset, offset + 20);
-      const batch = await nativeTranslateWebTexts(batchTexts);
-      if (!isCurrentPage()) return false;
-      const values = batch?.translated || [];
-      const applyScript = `(${WEB_TRANSLATE_APPLY_SCRIPT})(${offset},${JSON.stringify(values)})`;
-      const appliedRaw = await nativeEvaluateEmbeddedBrowserJavaScript(applyScript);
-      if (!isCurrentPage()) return false;
-      let applied: { status?: string; done?: number; failed?: number; applied?: number };
-      try { applied = JSON.parse(appliedRaw); } catch {
-        notifyTranslation('Trang chặn chèn bản dịch vào nội dung.', 'warning');
-        setPageTranslated(false);
-        return false;
-      }
-      if (applied.status === 'missing' || applied.status === 'error') {
-        notifyTranslation('Trang đã thay đổi hoặc chặn thao tác dịch.', 'warning');
-        setPageTranslated(false);
-        return false;
-      }
-      translatedTotal = applied.done || translatedTotal;
-      failedTotal = applied.failed || failedTotal;
-    }
-
-    if (translatedTotal > 0) {
+    if (result.ok) {
       setPageTranslated(true);
       setTranslationSuggested(false);
       pausedAutoTranslateTabsRef.current.delete(tabId);
-      notifyTranslation(
-        failedTotal > 0
-          ? `Đã dịch ${translatedTotal} đoạn; ${failedTotal} đoạn không dịch được.`
-          : `Đã dịch ${translatedTotal} đoạn sang tiếng Việt.`,
-        failedTotal > 0 ? 'warning' : 'success'
-      );
+      notifyTranslation(result.message || 'Đã dịch nội dung trang sang tiếng Việt.', 'success');
       return true;
     }
     setPageTranslated(false);
-    if (!isOnline) notifyTranslation('Mất mạng — không thể tải dữ liệu dịch.', 'warning');
-    else notifyTranslation('Máy chủ dịch không phản hồi hoặc trang chặn dịch.', 'warning');
+    notifyTranslation(result.message || 'Trang không thể dịch hoặc không có nội dung phù hợp.', 'warning');
     return false;
   }, [isOnline, notifyTranslation, useNativeWv]);
 
-  // Verify actual connectivity instead of treating WebView navigator.onLine
-  // as authoritative (it can be false while Android Wi-Fi/5G has Internet).
+  // Verify real Internet reachability during Wi-Fi/4G/5G handover.
+  // HONOR may omit or delay browser online/offline events, so keep a lightweight
+  // foreground poll and reload the current WebView once connectivity is restored.
+  const networkWasOfflineRef = useRef(false);
   useEffect(() => {
+    if (!open || !isTabActive) return;
     let mounted = true;
-    let checkSequence = 0;
-    const verifyNetwork = (reportedOnline?: boolean) => {
-      const sequence = ++checkSequence;
-      void (async () => {
-        if (reportedOnline === false) await new Promise((resolve) => window.setTimeout(resolve, 700));
-        const online = reportedOnline === true || await isNetworkConnected();
-        if (!mounted || sequence !== checkSequence) return;
-        setIsOnline(online);
-        if (!online && useNativeWv) {
-          lastSyncedBoundsRef.current = '';
-          nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
-          if (autoTranslateVi || pageTranslated) {
-            translationRunRef.current++;
-            setPageTranslated(false);
-            setTranslationSuggested(false);
-            notifyTranslation('Mất mạng — đã dừng dịch trang.', 'warning');
+    let checking = false;
+
+    const verifyNetwork = async () => {
+      if (checking || !mounted || document.visibilityState === 'hidden') return;
+      checking = true;
+      try {
+        const online = await isNetworkConnected();
+        if (!mounted) return;
+        const wasOffline = networkWasOfflineRef.current;
+        if (!online) {
+          if (!wasOffline) {
+            networkWasOfflineRef.current = true;
+            setIsOnline(false);
+            if (useNativeWv) {
+              lastSyncedBoundsRef.current = '';
+              nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+            }
+            if (autoTranslateVi || pageTranslated) {
+              translationRunRef.current++;
+              nativeCancelEmbeddedBrowserTranslation();
+              setPageTranslated(false);
+              setTranslationSuggested(false);
+              notifyTranslation('Mất mạng — đã dừng dịch trang.', 'warning');
+            }
+          }
+          return;
+        }
+
+        setIsOnline(true);
+        if (wasOffline) {
+          networkWasOfflineRef.current = false;
+          if (useNativeWv && activeTabRef.current?.pageUrl) {
+            lastSyncedBoundsRef.current = '';
+            // Let React restore the WebView viewport before reloading its page.
+            window.setTimeout(() => {
+              if (mounted && document.visibilityState !== 'hidden') {
+                nativeReloadEmbeddedBrowser();
+              }
+            }, 350);
           }
         }
-      })();
+      } finally {
+        checking = false;
+      }
     };
-    const handleOnline = () => verifyNetwork(true);
-    const handleOffline = () => verifyNetwork(false);
-    verifyNetwork();
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
+
+    void verifyNetwork();
+    const interval = window.setInterval(() => { void verifyNetwork(); }, 3000);
+    const handleNetworkChange = () => { void verifyNetwork(); };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') void verifyNetwork();
+    };
+    window.addEventListener('online', handleNetworkChange);
+    window.addEventListener('offline', handleNetworkChange);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       mounted = false;
-      checkSequence += 1;
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
+      window.clearInterval(interval);
+      window.removeEventListener('online', handleNetworkChange);
+      window.removeEventListener('offline', handleNetworkChange);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [useNativeWv, autoTranslateVi, pageTranslated, notifyTranslation]);
+  }, [open, isTabActive, useNativeWv, autoTranslateVi, pageTranslated, notifyTranslation]);
 
   // Listen to native Android EmbeddedBrowserManager events
   useEffect(() => {
@@ -529,6 +722,18 @@ export const AssistantMiniBrowser = forwardRef<
     bridge
       .addListener('embeddedBrowserEvent', async (payload: EmbeddedBrowserEventPayload) => {
         if (!payload?.event) return;
+        // The official YouTube page enters native HTML5 fullscreen through
+        // WebChromeClient.onShowCustomView, not the browser menu toggle.
+        // Mirror those native lifecycle events into the app shell so the 7-tab
+        // bar and app-level swipe gestures cannot overlap the video surface.
+        if (payload.event === 'fullscreen_enter') {
+          setBrowserFullScreen(true);
+          return;
+        }
+        if (payload.event === 'fullscreen_exit') {
+          setBrowserFullScreen(false);
+          return;
+        }
         if (payload.event === 'download_started') {
           showFloatingToast({
             severity: 'success',
@@ -545,6 +750,11 @@ export const AssistantMiniBrowser = forwardRef<
           });
           return;
         }
+        if (payload.event === 'text_long_press') {
+          const selected = typeof payload.selectedText === 'string' ? payload.selectedText.trim().slice(0, 500) : '';
+          if (selected) setSelectedWebText(selected);
+          return;
+        }
         if (payload.event === 'image_long_press') {
           const imageUrl = typeof payload.url === 'string' ? payload.url : '';
           if (imageUrl) {
@@ -552,6 +762,14 @@ export const AssistantMiniBrowser = forwardRef<
             const bestUrl = await nativeEvaluateEmbeddedBrowserJavaScript(`(${WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT})(${JSON.stringify(imageUrl)})`);
             if (bestUrl && (bestUrl.startsWith('https://') || bestUrl.startsWith('http://'))) setPendingImageUrl(bestUrl);
           }
+          return;
+        }
+        if (payload.event === 'browser_edge_back') {
+          window.dispatchEvent(new Event('vl-native-browser-edge-back'));
+          return;
+        }
+        if (payload.event === 'browser_vertical_swipe' && (payload.direction === 'up' || payload.direction === 'down')) {
+          onContentSwipeRef.current?.(payload.direction);
           return;
         }
         if (payload.event === 'tab_swipe' && (payload.direction === 'next' || payload.direction === 'previous')) {
@@ -564,6 +782,7 @@ export const AssistantMiniBrowser = forwardRef<
           setNativeProgress(payload.progress);
         }
         const curTab = activeTabRef.current;
+        const browserSearchQuery = payload.url ? extractBrowserSearchQueryFromUrl(payload.url) : null;
         if (payload.event === 'started') {
           if (payload.url && payload.url !== lastFinishedUrlRef.current) {
             pausedAutoTranslateTabsRef.current.delete(curTab?.id || '');
@@ -577,6 +796,7 @@ export const AssistantMiniBrowser = forwardRef<
               ...prev,
               pageUrl: payload.url || prev.pageUrl,
               inputValue: payload.url || prev.inputValue,
+              ...(browserSearchQuery !== null ? { query: browserSearchQuery } : {}),
             }));
           }
         } else if (payload.event === 'finished' || payload.event === 'title') {
@@ -656,6 +876,7 @@ export const AssistantMiniBrowser = forwardRef<
   // A tab or URL change invalidates pending translation work from the previous page.
   useEffect(() => {
     translationRunRef.current++;
+    nativeCancelEmbeddedBrowserTranslation();
     setPageTranslated(false);
     setTranslationSuggested(false);
     lastFinishedUrlRef.current = activeTab?.pageUrl || '';
@@ -773,17 +994,20 @@ export const AssistantMiniBrowser = forwardRef<
                 }))
               : []),
           ];
+          const nativeFilteredWeb = useNativeWv
+            ? await nativeFilterBrowserResults(mappedWeb, filters)
+            : mappedWeb;
           updateTab(tabId, (prev) => ({
             ...prev,
             loadingSearch: false,
             searchError: null,
-            webStatus: mappedWeb.length > 0 ? 'live' : 'unavailable',
+            webStatus: nativeFilteredWeb.length > 0 ? 'live' : 'unavailable',
             webSummary: prodRes.ttsSummary,
             webNotice:
               prodRes.items.length > 0
                 ? 'Đã tra cứu trực tiếp từ nguồn thương mại công khai (không cần API key).'
                 : 'Chưa trích xuất được danh sách trực tiếp — anh mở nhanh từng sàn bên dưới.',
-            webResults: mappedWeb,
+            webResults: nativeFilteredWeb,
           }));
           if (pendingAutoSpeakQueryRef.current) {
             const targetQ = pendingAutoSpeakQueryRef.current;
@@ -806,13 +1030,32 @@ export const AssistantMiniBrowser = forwardRef<
             apiSource
           )}`
         );
-        const resp = await fetch(endpoint, { signal: ctrl.signal });
-        if (!resp.ok) {
-          throw new Error(`HTTP ${resp.status}`);
+        let data: BrowserSearchApiResponse;
+        if (useNativeWv) {
+          // APK requests go through HttpURLConnection in Native Android; React
+          // receives JSON only and continues rendering the existing result UI.
+          const nativeResponse = await nativeFetchPublicWebUrl(endpoint, 12000);
+          if (ctrl.signal.aborted) return;
+          if (nativeResponse.ok && nativeResponse.body) {
+            data = JSON.parse(nativeResponse.body) as BrowserSearchApiResponse;
+          } else {
+            // Keep the existing web transport as a recovery path if Android's
+            // native HTTP stack cannot reach a particular configured endpoint.
+            const fallbackResponse = await fetch(endpoint, { signal: ctrl.signal });
+            if (!fallbackResponse.ok) throw new Error(nativeResponse.error || `HTTP ${nativeResponse.status}`);
+            data = (await fallbackResponse.json()) as BrowserSearchApiResponse;
+          }
+        } else {
+          const resp = await fetch(endpoint, { signal: ctrl.signal });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          data = (await resp.json()) as BrowserSearchApiResponse;
         }
-        const data = (await resp.json()) as BrowserSearchApiResponse;
         window.clearTimeout(requestTimeoutId);
         if (ctrl.signal.aborted) return;
+
+        if (useNativeWv && apiSource !== 'youtube' && Array.isArray(data.webResults)) {
+          data.webResults = await nativeFilterBrowserResults(data.webResults, filters);
+        }
 
         const needsPublicFallback =
           canUseProductFallback &&
@@ -945,6 +1188,7 @@ export const AssistantMiniBrowser = forwardRef<
       // native downloader will only accept an actual direct media file URL.
       const directUrl = looksLikeDirectUrl(trimmed);
       if (directUrl) {
+        setProductControlsIntent(null);
         setPendingDownloadUrl(directUrl);
         const ytId = extractYouTubeVideoId(directUrl);
         const domain = extractDomainFromUrl(directUrl);
@@ -977,6 +1221,11 @@ export const AssistantMiniBrowser = forwardRef<
         );
         return;
       }
+
+      // This is deliberately transient: a saved/restored query must never
+      // reveal marketplace controls until the user or Assistant starts a new search.
+      setDismissedProductControlsQuery(null);
+      setProductControlsIntent(isProductSearchIntent(trimmed) ? { tabId: tab.id, query: trimmed } : null);
 
       const defaultRoutedSource: BrowserSourceId =
         tab.source === 'more' || tab.source === 'all'
@@ -1026,6 +1275,10 @@ export const AssistantMiniBrowser = forwardRef<
       updateTab(tab.id, (prev) => ({
         ...prev,
         ...snap,
+        // The Zalo source is a one-shot Google site: search. Return subsequent
+        // address-bar searches to ordinary Web so its site:zalo.me operator
+        // cannot silently carry over to unrelated queries such as YouTube.
+        source: nextSource === 'custom:zalo' ? 'web' : nextSource,
         inputValue: effectiveQuery,
         filters: nextFilters,
         label: (effectiveQuery || sourceLabel).slice(0, 22),
@@ -1219,7 +1472,9 @@ export const AssistantMiniBrowser = forwardRef<
   const handleGoBack = useCallback(async () => {
     setShowHistory(false);
     setNativeAlert(null);
-    if (useNativeWv && activeTabRef.current?.pageUrl && nativeCanGoBack) {
+    if (useNativeWv && activeTabRef.current?.pageUrl) {
+      // Ask the native WebView directly: React's canGoBack event can lag behind
+      // the actual WebView history during fast redirects and page transitions.
       const moved = await nativeGoBackEmbeddedBrowser();
       if (moved) return;
     }
@@ -1236,6 +1491,40 @@ export const AssistantMiniBrowser = forwardRef<
     }));
     if (!snap.pageUrl) setCompactChrome(false);
   }, [nativeCanGoBack, updateTab, useNativeWv]);
+
+  const handleBrowserEdgeBack = useCallback(async () => {
+    if (browserFullScreen) {
+      setBrowserFullScreen(false);
+      exhaustedEdgeSwipeRef.current = false;
+      return;
+    }
+    const tab = activeTabRef.current;
+    if (useNativeWv && tab?.pageUrl) {
+      const moved = await nativeGoBackEmbeddedBrowser();
+      if (moved) {
+        exhaustedEdgeSwipeRef.current = false;
+        return;
+      }
+    }
+    if (tab && tab.navIndex > 0) {
+      exhaustedEdgeSwipeRef.current = false;
+      void handleGoBack();
+      return;
+    }
+    if (exhaustedEdgeSwipeRef.current) {
+      exhaustedEdgeSwipeRef.current = false;
+      onStatusToast?.('Đã thoát trình duyệt Web.');
+      onClose();
+    } else {
+      exhaustedEdgeSwipeRef.current = true;
+      onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
+    }
+  }, [browserFullScreen, handleGoBack, onClose, onStatusToast, useNativeWv]);
+  useEffect(() => {
+    const handleNativeBrowserEdgeBack = () => { void handleBrowserEdgeBack(); };
+    window.addEventListener('vl-native-browser-edge-back', handleNativeBrowserEdgeBack);
+    return () => window.removeEventListener('vl-native-browser-edge-back', handleNativeBrowserEdgeBack);
+  }, [handleBrowserEdgeBack]);
 
   const handleGoForward = useCallback(() => {
     setShowHistory(false);
@@ -1268,24 +1557,22 @@ export const AssistantMiniBrowser = forwardRef<
     const title = (tab.pageTitle || tab.label || extractDomainFromUrl(url)).trim();
     setSavedPages((previous) => {
       const next = [{ id: `saved-${Date.now()}`, title, url }, ...previous.filter((item) => item.url !== url)].slice(0, 100);
-      try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore quota */ }
+      if (!useNativeWv) { try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore quota */ } }
       return next;
     });
     onStatusToast?.('Đã lưu trang web vào danh sách yêu thích.');
-  }, [onStatusToast]);
+  }, [onStatusToast, useNativeWv]);
 
   const handleToggleAutoTranslate = useCallback((enabled: boolean) => {
     setAutoTranslateVi(enabled);
-    try { localStorage.setItem('web_auto_translate_vi', String(enabled)); } catch { /* ignore */ }
+    if (!useNativeWv) { try { localStorage.setItem('web_auto_translate_vi', String(enabled)); } catch { /* ignore */ } }
     if (!enabled) {
       translationRunRef.current++;
       setTranslationSuggested(false);
       if (pageTranslated) {
-        void nativeEvaluateEmbeddedBrowserJavaScript(WEB_RESTORE_ORIGINAL_SCRIPT).then((result) => {
-          if (result === 'restored' || result === 'original') setPageTranslated(false);
-          notifyTranslation(result === 'restored' || result === 'original'
-            ? 'Đã tắt dịch và khôi phục trang gốc.'
-            : 'Đã tắt tự động dịch.');
+        void nativeRestoreEmbeddedBrowserTranslation(activeTabRef.current?.pageUrl || undefined).then((result) => {
+          if (result.ok) setPageTranslated(false);
+          notifyTranslation(result.message || (result.ok ? 'Đã tắt dịch và khôi phục trang gốc.' : 'Đã tắt tự động dịch.'), result.ok ? 'success' : 'warning');
         });
       } else {
         notifyTranslation('Đã tắt tự động dịch.');
@@ -1299,7 +1586,7 @@ export const AssistantMiniBrowser = forwardRef<
     } else {
       notifyTranslation('Đã bật tự động dịch cho trang tiếp theo.');
     }
-  }, [notifyTranslation, pageTranslated, runPageTranslation]);
+  }, [notifyTranslation, pageTranslated, runPageTranslation, useNativeWv]);
 
   const handleQuickTranslate = useCallback(async () => {
     const tab = activeTabRef.current;
@@ -1313,14 +1600,14 @@ export const AssistantMiniBrowser = forwardRef<
     }
     if (pageTranslated) {
       translationRunRef.current++;
-      const result = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_RESTORE_ORIGINAL_SCRIPT);
-      if (result === 'restored' || result === 'original') {
+      const result = await nativeRestoreEmbeddedBrowserTranslation(tab.pageUrl);
+      if (result.ok) {
         setPageTranslated(false);
         pausedAutoTranslateTabsRef.current.add(tab.id);
         setTranslationSuggested(false);
-        notifyTranslation('Đã khôi phục nội dung gốc.');
+        notifyTranslation(result.message || 'Đã khôi phục nội dung gốc.');
       } else {
-        notifyTranslation('Không khôi phục được nội dung trang.', 'warning');
+        notifyTranslation(result.message || 'Không khôi phục được nội dung trang.', 'warning');
       }
     } else {
       await runPageTranslation(tab.id, tab.pageUrl);
@@ -1391,10 +1678,10 @@ export const AssistantMiniBrowser = forwardRef<
 
   const handleToggleDesktopMode = useCallback((enabled: boolean) => {
     setDesktopMode(enabled);
-    try { localStorage.setItem('vl_web_desktop_mode_v1', String(enabled)); } catch { /* ignore */ }
+    if (!useNativeWv) { try { localStorage.setItem('vl_web_desktop_mode_v1', String(enabled)); } catch { /* ignore */ } }
     void nativeSetEmbeddedBrowserDesktopMode(enabled);
     onStatusToast?.(enabled ? 'Đã bật chế độ trang web máy tính. Trang sẽ tải lại.' : 'Đã trở về giao diện điện thoại.');
-  }, [onStatusToast]);
+  }, [onStatusToast, useNativeWv]);
 
   const handleDownloadPastedUrl = useCallback(async () => {
     if (!pendingDownloadUrl) return;
@@ -1406,6 +1693,59 @@ export const AssistantMiniBrowser = forwardRef<
     } catch { /* use fallback name */ }
     const result = await nativeDownloadDirectMediaUrl({ url: pendingDownloadUrl, fileName });
     onStatusToast?.(result.started ? `Đã bắt đầu tải ${result.fileName || fileName}.` : (result.error || 'Nguồn này không cung cấp tệp media trực tiếp để tải.'));
+  }, [pendingDownloadUrl, onStatusToast]);
+
+  const handleFindPlayableMedia = useCallback(async () => {
+    if (!useNativeWv) {
+      onStatusToast?.('Quét nguồn media cần trình duyệt Android native.');
+      return;
+    }
+    const raw = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_DIRECT_MEDIA_OPTIONS_SCRIPT);
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      const options = Array.isArray(parsed) ? parsed.filter((item) =>
+        item && typeof item.url === 'string' && /^https?:\/\//i.test(item.url)
+        && (item.kind === 'audio' || item.kind === 'video')
+        && typeof item.fileName === 'string'
+      ).slice(0, 12) : [];
+      setDetectedMediaCandidates(options);
+      if (options.length) {
+        onStatusToast?.(`Tìm thấy ${options.length} tệp media trực tiếp có thể tải.`);
+      } else {
+        const currentUrl = activeTabRef.current?.pageUrl || '';
+        const isYouTube = /(^|\.)youtube\.com|youtu\.be|googlevideo\.com/i.test(currentUrl);
+        onStatusToast?.(isYouTube
+          ? 'YouTube không công khai URL tệp tải trực tiếp trong trang. Ứng dụng không trích xuất hoặc vượt cơ chế bảo vệ của YouTube.'
+          : 'Trang không công khai URL MP4/MP3 trực tiếp. Nguồn có thể dùng blob, HLS/DASH hoặc cơ chế bảo vệ.');
+      }
+    } catch {
+      setDetectedMediaCandidates([]);
+      onStatusToast?.('Không đọc được danh sách nguồn media của trang.');
+    }
+  }, [useNativeWv, onStatusToast]);
+
+  const handleDownloadDetectedMedia = useCallback(async (item: { url: string; kind: 'audio' | 'video'; fileName: string }) => {
+    const result = await nativeDownloadDirectMediaUrl({
+      url: item.url,
+      fileName: item.fileName,
+      mediaType: 'media',
+      referer: activeTabRef.current?.pageUrl || '',
+    });
+    onStatusToast?.(result.started
+      ? `Đã đưa ${result.fileName || item.fileName} vào hàng đợi tải xuống.`
+      : (result.error || 'Không tải được tệp media này.'));
+  }, [onStatusToast]);
+
+  const handleSendToExternalDownloader = useCallback(async (mediaType: 'audio' | 'video') => {
+    const url = pendingDownloadUrl || activeTabRef.current?.pageUrl || '';
+    if (!url || !/^https?:\/\//i.test(url)) {
+      onStatusToast?.('Chưa có liên kết trang hợp lệ để chuyển sang ứng dụng tải ngoài.');
+      return;
+    }
+    const result = await nativeSendMediaUrlToExternalDownloader({ url, mediaType });
+    onStatusToast?.(result.opened
+      ? (result.target === 'ytdlnis' ? 'Đã chuyển liên kết sang YTDLnis.' : 'Đã mở danh sách ứng dụng tải tương thích.')
+      : (result.error || 'Không mở được ứng dụng tải ngoài.'));
   }, [pendingDownloadUrl, onStatusToast]);
 
   const handleSaveSelectedImage = useCallback(async () => {
@@ -1450,6 +1790,22 @@ export const AssistantMiniBrowser = forwardRef<
       void fetchLiveAggregatedResults(tab.id, tab.query, tab.source, tab.filters);
     }
   }, [fetchLiveAggregatedResults, updateTab, useNativeWv]);
+
+  const handleStopLoading = useCallback(() => {
+    const tab = activeTabRef.current;
+    if (!tab) return;
+    searchAbortRef.current?.abort();
+    setIframeLoading(false);
+    updateTab(tab.id, (prev) => ({ ...prev, loadingSearch: false }));
+    if (useNativeWv && tab.pageUrl) {
+      nativeStopEmbeddedBrowserLoading();
+      setNativeProgress(100);
+    } else {
+      const frame = Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe'))
+        .find((candidate) => candidate.title === (tab.pageTitle || ''));
+      try { frame?.contentWindow?.stop(); } catch { /* Cross-origin stop may be unavailable. */ }
+    }
+  }, [updateTab, useNativeWv]);
 
   const handleGoHome = useCallback(() => {
     const tab = activeTabRef.current;
@@ -1510,79 +1866,234 @@ export const AssistantMiniBrowser = forwardRef<
     setNativeAlert(null);
   }, []);
 
-  const handleToggleVoiceSearch = useCallback(() => {
-    if (voiceListening) {
-      try {
-        voiceRecRef.current?.stop();
-      } catch {
-        // Ignore stop errors
-      }
-      voiceRecRef.current = null;
+  const handleToggleVoiceSearch = useCallback(async () => {
+    // Native AudioCoordinator is the single microphone arbiter on Android.
+    // This browser session explicitly hands off to it and never opens another recorder.
+    let webSearchListeningStarted = false;
+    const finishPendingStart = () => {
+      voiceStartInFlightRef.current = false;
       setVoiceListening(false);
+      if (webSearchListeningStarted) {
+        webSearchListeningStarted = false;
+        audioTaskManager.endListening();
+        audioTaskManager.setVoiceMicStage('IDLE');
+      }
+      audioTaskManager.releaseSpeechSession('web-search');
+    };
+
+    if (voiceRecRef.current || voiceStartInFlightRef.current || voiceListening) {
+      voiceSuppressResultRef.current = true;
+      const current = voiceRecRef.current;
+      if (current) {
+        // Do not release the microphone lease until Android confirms stop/end.
+        try { current.stop(); } catch { /* Native coordinator still owns cleanup. */ }
+        if (voiceStopFallbackTimerRef.current !== null) {
+          window.clearTimeout(voiceStopFallbackTimerRef.current);
+        }
+        voiceStopFallbackTimerRef.current = window.setTimeout(() => {
+          if (voiceRecRef.current !== current) return;
+          voiceRecRef.current = null;
+          voiceStopFallbackTimerRef.current = null;
+          finishPendingStart();
+        }, 1200);
+      } else {
+        // The request is still waiting for the assistant/TTS hand-off; invalidate it.
+        voiceStartTokenRef.current += 1;
+        finishPendingStart();
+      }
       return;
     }
+
     const Ctor = createUnifiedSpeechRecCtor();
     if (!Ctor) {
       showFloatingToast({
         severity: 'warning',
-        title: 'Chưa hỗ trợ micro trình duyệt',
-        message: 'Hãy dùng nút Mic chính của Trợ lý hoặc nhập từ khóa bằng bàn phím.',
+        title: 'Không khởi tạo được micro',
+        message: 'Thiết bị chưa có dịch vụ nhận dạng giọng nói. Kiểm tra quyền Micro và dịch vụ Speech Recognition của Android.',
       });
       return;
     }
+
+    const startToken = ++voiceStartTokenRef.current;
+    voiceStartInFlightRef.current = true;
+    voiceSuppressResultRef.current = false;
+
+    // Ask the Assistant to finish its active recognition session before Web search
+    // takes the one shared Android SpeechRecognizer.
+    window.dispatchEvent(new Event('vl:request-web-search-mic'));
+
+    let acquired = false;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      if (voiceStartTokenRef.current !== startToken) return;
+      if (audioTaskManager.tryAcquireSpeechSession('web-search')) {
+        acquired = true;
+        break;
+      }
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 50));
+    }
+    if (voiceStartTokenRef.current !== startToken) return;
+    if (!acquired) {
+      finishPendingStart();
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Micro đang được sử dụng',
+        message: 'Trợ lý chưa bàn giao xong micro. Dừng phiên nghe hiện tại rồi thử lại.',
+      });
+      return;
+    }
+
+    // Never capture the Assistant or Notification Reader speaking. Let the current
+    // utterance finish; queued notifications remain queued while Web search listens.
+    let outputIdle = false;
+    for (let attempt = 0; attempt < 70; attempt += 1) {
+      if (voiceStartTokenRef.current !== startToken) {
+        audioTaskManager.releaseSpeechSession('web-search');
+        return;
+      }
+      const snapshot = audioTaskManager.getSnapshot();
+      if (!snapshot.isAssistantSpeaking && !snapshot.isNotificationSpeaking && !snapshot.isAlertTtsSpeaking) {
+        outputIdle = true;
+        break;
+      }
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+    }
+    if (voiceStartTokenRef.current !== startToken) {
+      audioTaskManager.releaseSpeechSession('web-search');
+      return;
+    }
+    if (!outputIdle) {
+      finishPendingStart();
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Đang chờ âm thanh kết thúc',
+        message: 'Trợ lý hoặc Đọc thông báo vẫn đang phát tiếng. Micro chưa được mở để tránh tự nghe lại giọng đọc.',
+      });
+      return;
+    }
+
+    let latest = '';
+    let finalTranscript = '';
+    let finishedWithError = false;
+    let finalized = false;
+    let rec: BrowserSpeechRecLike;
+
+    const finalize = () => {
+      if (finalized) return;
+      finalized = true;
+      if (voiceStopFallbackTimerRef.current !== null) {
+        window.clearTimeout(voiceStopFallbackTimerRef.current);
+        voiceStopFallbackTimerRef.current = null;
+      }
+      if (voiceRecRef.current === rec) voiceRecRef.current = null;
+      voiceStartInFlightRef.current = false;
+      setVoiceListening(false);
+      audioTaskManager.endListening();
+      audioTaskManager.setVoiceMicStage('IDLE');
+      audioTaskManager.releaseSpeechSession('web-search');
+    };
+
     try {
-      const rec = new Ctor();
+      addressInputRef.current?.blur();
+      setKeyboardInputFocused(false);
+      rec = new Ctor();
       rec.lang = 'vi-VN';
       rec.continuous = false;
       rec.interimResults = true;
-      let latest = '';
+
       rec.onresult = (ev) => {
-        let txt = '';
+        if (voiceRecRef.current !== rec || finalized) return;
+        let transcript = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          txt += ev.results[i]?.[0]?.transcript || '';
-          if (ev.results[i]?.isFinal) {
-            latest = txt.trim();
-          }
+          const item = ev.results[i];
+          transcript += item?.[0]?.transcript || '';
+          if (item?.isFinal) finalTranscript = transcript.trim();
         }
-        if (txt.trim()) {
-          latest = txt.trim();
+        if (transcript.trim()) {
+          latest = transcript.trim();
           const cur = activeTabRef.current;
-          if (cur) {
-            updateTab(cur.id, (prev) => ({ ...prev, inputValue: latest }));
-          }
+          if (cur) updateTab(cur.id, (prev) => ({ ...prev, inputValue: latest }));
         }
       };
-      rec.onerror = () => {
-        setVoiceListening(false);
-        voiceRecRef.current = null;
+      rec.onerror = (event) => {
+        if (voiceRecRef.current !== rec || finalized) return;
+        finishedWithError = true;
+        const code = String(event?.error || 'unknown');
+        const message =
+          code === 'not-allowed'
+            ? 'Chưa được cấp quyền Micro cho ứng dụng. Hãy cấp quyền Micro trong Cài đặt Android.'
+            : code === 'audio-capture'
+              ? 'Micro đang bị ứng dụng khác chiếm dụng. Hãy đóng phiên ghi âm khác rồi thử lại.'
+              : code === 'no-speech'
+                ? 'Chưa nghe rõ giọng nói. Anh thử nói gần micro và nói lại.'
+                : code === 'aborted'
+                  ? 'Phiên nghe bị dừng do xung đột micro. Hãy thử lại.'
+                  : (event?.message || 'Không thể nhận dạng giọng nói. Kiểm tra dịch vụ Speech Recognition.');
+        finalize();
+        showFloatingToast({ severity: 'warning', title: 'Tìm kiếm bằng giọng nói', message });
       };
       rec.onend = () => {
-        setVoiceListening(false);
-        voiceRecRef.current = null;
-        if (latest.trim()) {
-          runSearch(latest.trim());
-        }
+        if (voiceRecRef.current !== rec || finalized) return;
+        const query = finalTranscript || (!finishedWithError ? latest : '');
+        const shouldSearch = !voiceSuppressResultRef.current && !finishedWithError && Boolean(query.trim());
+        finalize();
+        voiceSuppressResultRef.current = false;
+        if (shouldSearch) runSearch(query.trim());
       };
+
       voiceRecRef.current = rec;
+      // Duck existing music rather than pausing/stopping its player. Notification TTS
+      // and Assistant TTS are already idle; queued notifications wait until endListening().
+      audioTaskManager.beginWebSearchListening();
+      webSearchListeningStarted = true;
+      audioTaskManager.setVoiceMicStage('MIC_STARTED');
       setVoiceListening(true);
+      voiceStartInFlightRef.current = false;
       rec.start();
-    } catch {
+    } catch (error) {
+      voiceStartInFlightRef.current = false;
+      voiceRecRef.current = null;
+      if (webSearchListeningStarted) {
+        webSearchListeningStarted = false;
+        audioTaskManager.endListening();
+        audioTaskManager.setVoiceMicStage('IDLE');
+      }
+      audioTaskManager.releaseSpeechSession('web-search');
       setVoiceListening(false);
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Không mở được micro',
+        message: error instanceof Error && error.message ? error.message : 'Khởi động nhận dạng giọng nói thất bại. Hãy thử lại.',
+      });
     }
   }, [runSearch, updateTab, voiceListening]);
 
-  // Stop voice mic when closed or unmounted
+  // Stop search capture on close; keep the speech lease until native stop is delivered.
   useEffect(() => {
-    if (!open && voiceRecRef.current) {
-      try {
-        voiceRecRef.current.stop();
-      } catch {
-        // Ignore
-      }
-      voiceRecRef.current = null;
+    if (open || (!voiceRecRef.current && !voiceStartInFlightRef.current)) return;
+    voiceSuppressResultRef.current = true;
+    const current = voiceRecRef.current;
+    if (current) {
+      try { current.stop(); } catch { /* Native coordinator still owns cleanup. */ }
+      if (voiceStopFallbackTimerRef.current !== null) window.clearTimeout(voiceStopFallbackTimerRef.current);
+      voiceStopFallbackTimerRef.current = window.setTimeout(() => {
+        if (voiceRecRef.current !== current) return;
+        voiceRecRef.current = null;
+        voiceStopFallbackTimerRef.current = null;
+        voiceStartInFlightRef.current = false;
+        setVoiceListening(false);
+        audioTaskManager.endListening();
+        audioTaskManager.setVoiceMicStage('IDLE');
+        audioTaskManager.releaseSpeechSession('web-search');
+      }, 1200);
+    } else {
+      voiceStartTokenRef.current += 1;
+      voiceStartInFlightRef.current = false;
       setVoiceListening(false);
+      audioTaskManager.endListening();
+      audioTaskManager.setVoiceMicStage('IDLE');
+      audioTaskManager.releaseSpeechSession('web-search');
     }
-  }, [open]);
+  }, [open]); 
 
   // Determine whether the native Android docked WebView should currently show
   const shouldDisplayNativeWebView =
@@ -1606,30 +2117,36 @@ export const AssistantMiniBrowser = forwardRef<
     const pageUrl = activeTab.pageUrl;
     const reloadKey = `${activeTab.id}|${pageUrl}|${activeTab.reloadNonce}`;
     let raf2 = 0;
+    let settledSyncTimer = 0;
 
     const syncRect = (forceOpen: boolean) => {
       const el = viewportRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const dpr = Math.max(1, window.devicePixelRatio || 1);
-      const x = Math.round(rect.left * dpr);
-      const y = Math.round(rect.top * dpr);
-      const width = Math.round(rect.width * dpr);
-      const height = Math.round(rect.height * dpr);
+      const pixelRatio = Math.max(
+        0.5,
+        Math.min(10, (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1)),
+      );
+      // Coordinates are DOMRect CSS pixels. Android also offsets by the real
+      // Capacitor WebView/root screen positions before laying out the sibling.
+      const x = rect.left;
+      const y = rect.top;
+      const width = rect.width;
+      const height = rect.height;
       if (width < 40 || height < 40) {
         lastSyncedBoundsRef.current = '';
         nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
         return;
       }
       const needOpen = forceOpen || lastOpenedUrlKeyRef.current !== reloadKey;
-      const boundsKey = `${x},${y},${width},${height},1`;
+      const boundsKey = `${x},${y},${width},${height},${pixelRatio}`;
       if (needOpen) {
         lastOpenedUrlKeyRef.current = reloadKey;
         lastSyncedBoundsRef.current = boundsKey;
-        void nativeOpenEmbeddedBrowser({ url: pageUrl, x, y, width, height });
+        void nativeOpenEmbeddedBrowser({ url: pageUrl, x, y, width, height, pixelRatio });
       } else if (lastSyncedBoundsRef.current !== boundsKey) {
         lastSyncedBoundsRef.current = boundsKey;
-        nativeSetEmbeddedBrowserBounds({ x, y, width, height, visible: true });
+        nativeSetEmbeddedBrowserBounds({ x, y, width, height, visible: true, pixelRatio });
       }
     };
 
@@ -1638,18 +2155,37 @@ export const AssistantMiniBrowser = forwardRef<
     });
     const el = viewportRef.current;
     const ro = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => syncRect(false)) : null;
-    if (el && ro) ro.observe(el);
+    if (el && ro) {
+      ro.observe(el);
+      // The parent flex shell changes size when fullscreen/browser chrome changes.
+      if (el.parentElement) ro.observe(el.parentElement);
+    }
     const onScrollOrResize = () => syncRect(false);
+    const onViewportChange = () => syncRect(false);
+    // Android immersive/inset updates can land after React's first layout frame.
+    // Re-measure after the transition settles so the native hit area cannot cover the address bar.
+    settledSyncTimer = window.setTimeout(() => syncRect(false), browserFullScreen ? 240 : 220);
     window.addEventListener('scroll', onScrollOrResize, true);
     window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('orientationchange', onScrollOrResize);
+    window.addEventListener('pageshow', onScrollOrResize);
+    window.visualViewport?.addEventListener('resize', onViewportChange);
+    window.visualViewport?.addEventListener('scroll', onViewportChange);
+    document.addEventListener('transitionend', onScrollOrResize, true);
     return () => {
       window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
+      if (settledSyncTimer) window.clearTimeout(settledSyncTimer);
       ro?.disconnect();
       window.removeEventListener('scroll', onScrollOrResize, true);
       window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('orientationchange', onScrollOrResize);
+      window.removeEventListener('pageshow', onScrollOrResize);
+      window.visualViewport?.removeEventListener('resize', onViewportChange);
+      window.visualViewport?.removeEventListener('scroll', onViewportChange);
+      document.removeEventListener('transitionend', onScrollOrResize, true);
     };
-  }, [shouldDisplayNativeWebView, activeTab?.id, activeTab?.pageUrl, activeTab?.reloadNonce, compactChrome, expanded, useNativeWv]);
+  }, [shouldDisplayNativeWebView, activeTab?.id, activeTab?.pageUrl, activeTab?.reloadNonce, compactChrome, expanded, browserFullScreen, addressBarCollapsed, menuOpen, showHistory, readerMode, useNativeWv]);
 
   useEffect(() => {
     return () => {
@@ -1699,17 +2235,30 @@ export const AssistantMiniBrowser = forwardRef<
     return () => window.removeEventListener('vl:pause-external-media', pauseExternalYouTube);
   }, []);
 
+  // Android system edge-Back closes the browser only after native confirmation.
+  // The address-bar arrow remains dedicated to WebView history navigation.
+  useEffect(() => {
+    if (!open) return;
+    const closeFromSystemBack = () => {
+      const tab = activeTabRef.current;
+      if (!tab) return;
+      setShowHistory(false);
+      setNativeAlert(null);
+      setCompactChrome(false);
+      updateTab(tab.id, (prev) => ({ ...prev, pageUrl: null, videoId: null }));
+    };
+    window.addEventListener('vl-native-web-close-request', closeFromSystemBack);
+    return () => window.removeEventListener('vl-native-web-close-request', closeFromSystemBack);
+  }, [open, updateTab]);
+
   // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
   useEffect(() => {
     if (!open || !isTabActive || disableBackHandler) return;
-    const hasInnerNav =
-      Boolean(activeTab?.videoId) ||
-      nativeCanGoBack ||
-      (activeTab?.navIndex ?? 0) > 0 ||
-      Boolean(showHistory);
-    if (!hasInnerNav) return;
-
     return registerBackModalHandler('assistant-mini-browser-inner', () => {
+      if (browserFullScreen) {
+        setBrowserFullScreen(false);
+        return true;
+      }
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         void document.exitFullscreen().catch(() => {});
         return true;
@@ -1718,10 +2267,24 @@ export const AssistantMiniBrowser = forwardRef<
         setShowHistory(false);
         return true;
       }
-      void handleGoBack();
+      const currentTab = activeTabRef.current;
+      const canGoBackNow = Boolean(currentTab && (currentTab.navIndex > 0 || (useNativeWv && currentTab.pageUrl && nativeCanGoBack)));
+      if (canGoBackNow) {
+        exhaustedEdgeSwipeRef.current = false;
+        void handleGoBack();
+        return true;
+      }
+      if (exhaustedEdgeSwipeRef.current) {
+        exhaustedEdgeSwipeRef.current = false;
+        onStatusToast?.('Đã thoát trình duyệt Web.');
+        onClose();
+      } else {
+        exhaustedEdgeSwipeRef.current = true;
+        onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
+      }
       return true;
     });
-  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, handleGoBack]);
+  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, useNativeWv, nativeCanGoBack, handleGoBack, onClose, onStatusToast]);
 
   // Imperative AI Action Dispatcher API for TabAssistant
   useImperativeHandle(
@@ -1879,7 +2442,7 @@ export const AssistantMiniBrowser = forwardRef<
       : [...enabledBuiltinMarketplaces, sourceId];
     setEnabledBuiltinMarketplaces(updated);
     try {
-      localStorage.setItem('vl_web_enabled_builtin_marketplaces_v1', JSON.stringify(updated));
+      if (!useNativeWv) localStorage.setItem('vl_web_enabled_builtin_marketplaces_v1', JSON.stringify(updated));
     } catch { /* Keep the in-memory setting if storage is unavailable. */ }
     if (enabled && activeTabRef.current?.source === sourceId) {
       handleSelectSource('all');
@@ -1950,11 +2513,24 @@ export const AssistantMiniBrowser = forwardRef<
     : activeTab.videoId
       ? 'youtube.com'
       : getSourceLabel(activeTab.source, customSources);
+  // Use the actual search term in the idle address bar for search-result pages.
+  // Ordinary content pages continue to show their domain.
+  const addressSearchQuery = activeTab.pageUrl
+    ? extractBrowserSearchQueryFromUrl(activeTab.pageUrl)?.trim() || ''
+    : '';
   const canGoBack = activeTab.navIndex > 0 || (useNativeWv && Boolean(activeTab.pageUrl) && nativeCanGoBack);
   const canGoForward =
     activeTab.navIndex < activeTab.navStack.length - 1 ||
     (useNativeWv && Boolean(activeTab.pageUrl) && nativeCanGoForward);
   const activeFilterChips = describeActiveFilters(activeTab.filters);
+  const showProductSearchControls = Boolean(
+    productControlsIntent &&
+    productControlsIntent.tabId === activeTab.id &&
+    productControlsIntent.query === activeTab.query &&
+    isProductSearchIntent(activeTab.query) &&
+    dismissedProductControlsQuery !== activeTab.query
+  );
+  const pageIsLoading = Boolean(activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100));
 
   const sortOptions: Array<{ id: BrowserSortMode; label: string }> = [
     { id: 'relevance', label: 'Liên quan' },
@@ -1985,22 +2561,36 @@ export const AssistantMiniBrowser = forwardRef<
       aria-label="Trình duyệt web và tìm kiếm đa sàn"
       onTouchStart={(e) => {
         swipeStartYRef.current = e.touches[0]?.clientY ?? null;
+        const touch = e.touches[0];
+        // Reserve Android's outer system edge; browser Back starts in the adjacent safe rail.
+        edgeSwipeStartRef.current = touch && touch.clientX >= 28 && touch.clientX <= 104
+          ? { x: touch.clientX, y: touch.clientY }
+          : null;
       }}
       onTouchEnd={(e) => {
+        const edgeStart = edgeSwipeStartRef.current;
+        edgeSwipeStartRef.current = null;
+        const touch = e.changedTouches[0];
+        if (edgeStart && touch) {
+          const dx = touch.clientX - edgeStart.x;
+          const dy = Math.abs(touch.clientY - edgeStart.y);
+          if (dx >= 96 && dx > dy * 1.6) {
+            void handleBrowserEdgeBack();
+            return;
+          }
+          if (dx < 20 || Math.abs(dy) > 30) exhaustedEdgeSwipeRef.current = false;
+        }
         const startY = swipeStartYRef.current;
         swipeStartYRef.current = null;
-        const endY = e.changedTouches[0]?.clientY ?? null;
+        const endY = touch?.clientY ?? null;
         if (startY === null || endY === null) return;
         const deltaY = endY - startY;
-        if (deltaY < -36 && activeTab.pageUrl && !compactChrome) {
-          setCompactChrome(true);
-        } else if (deltaY > 48 && compactChrome) {
-          setCompactChrome(false);
-        }
+        if (deltaY < -36 && activeTab.pageUrl && !compactChrome) setCompactChrome(true);
+        else if (deltaY > 48 && compactChrome) setCompactChrome(false);
       }}
-      className={`app-card overflow-hidden flex flex-col border border-white/60 shadow-[0_18px_48px_rgba(37,99,235,0.18)] transition-[box-shadow,border-color] duration-200 ${
+      className={`app-card overflow-hidden flex flex-col border border-white/60 shadow-[0_18px_48px_rgba(37,99,235,0.18)] transition-[box-shadow,border-color] duration-200 ${browserFullScreen ? 'fixed inset-x-0 top-[var(--content-safe-top,44px)] bottom-0 z-[90] h-auto w-full min-h-0 rounded-none border-0' : ''} ${
         fullScreenMode
-          ? bottomNavHidden ? 'h-[100svh] min-h-[420px]' : 'h-[calc(100svh-112px)] min-h-[420px]'
+          ? 'h-[calc(100dvh-var(--content-safe-top,44px)-var(--vl-bottom-nav-height,110px))] min-h-0'
           : expanded
             ? 'h-[76svh] min-h-[420px]'
             : 'h-[56svh] min-h-[380px]'
@@ -2009,40 +2599,69 @@ export const AssistantMiniBrowser = forwardRef<
       {/* Compact mobile-browser address bar: one row only. */}
       {!addressBarCollapsed && (
         <form
-          onSubmit={(e) => { e.preventDefault(); runSearch(activeTab.inputValue); }}
+          onSubmit={(e) => { e.preventDefault(); addressInputRef.current?.blur(); setKeyboardInputFocused(false); runSearch(activeTab.inputValue, { source: 'web' }); }}
           className="vl-web-address-bar shrink-0 flex items-center gap-1.5 px-2 py-2 border-b border-white/35 bg-gradient-to-r from-sky-500/15 via-indigo-500/10 to-violet-500/15"
         >
           <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} aria-label="Quay lại" className="p-2 rounded-xl hover:bg-white/55 disabled:opacity-30 shrink-0">
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <button type="button" onClick={handleReload} aria-label="Tải lại trang" className="p-2 rounded-xl hover:bg-white/55 shrink-0">
-            <RotateCw className={`w-4 h-4 ${activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100) ? 'animate-spin text-sky-600' : ''}`} />
+          <button
+            type="button"
+            onClick={pageIsLoading ? handleStopLoading : handleReload}
+            aria-label={pageIsLoading ? "Dừng tải trang" : "Tải lại trang"}
+            title={pageIsLoading ? "Dừng tải" : "Tải lại"}
+            className={`p-2 rounded-xl hover:bg-white/55 shrink-0 ${pageIsLoading ? 'text-rose-600' : ''}`}
+          >
+            {pageIsLoading ? <X className="w-4 h-4" /> : <RotateCw className="w-4 h-4" />}
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-white/60 bg-white/65 dark:bg-slate-900/60 px-2.5 py-2 shadow-inner">
             {activeTab.pageUrl ? <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
             <input
+              ref={addressInputRef}
               type="text"
-              value={activeTab.pageUrl && !addressBarEditing ? activeDomainLabel : activeTab.inputValue}
-              onFocus={() => {
+              value={addressBarEditing ? activeTab.inputValue : (addressSearchQuery || (activeTab.pageUrl ? activeDomainLabel : activeTab.inputValue))}
+              onFocus={(event) => {
                 setAddressBarEditing(true);
-                if (activeTab.pageUrl) updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: currentExternalUrl }));
+                if (skipAddressFocusPrefillRef.current) {
+                  skipAddressFocusPrefillRef.current = false;
+                  return;
+                }
+                if (activeTab.pageUrl) {
+                  // Search pages show their query in the idle address bar, not
+                  // the fixed host name (for example, "google.com"). On focus,
+                  // select the whole query so the next search replaces it cleanly.
+                  const prefill = extractBrowserSearchQueryFromUrl(activeTab.pageUrl) ?? currentExternalUrl;
+                  updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: prefill }));
+                  const input = event.currentTarget;
+                  window.requestAnimationFrame(() => input.select());
+                }
               }}
               onBlur={() => setAddressBarEditing(false)}
               onChange={(e) => updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: e.target.value }))}
-              placeholder={activeDomainLabel || "Tìm kiếm hoặc nhập địa chỉ"}
+              placeholder="Tìm kiếm hoặc nhập địa chỉ"
               aria-label="Địa chỉ hoặc tìm kiếm"
               className="min-w-0 w-full bg-transparent text-xs font-semibold outline-none placeholder:opacity-65"
             />
-            {activeTab.pageUrl && (
+            {activeTab.inputValue.length > 0 && (
               <button type="button" onClick={() => {
-                const snap: NavSnapshot = { source: isDirectWebViewSource(activeTab.source) ? 'all' : activeTab.source, query: activeTab.query, pageUrl: null, pageTitle: activeTab.query || 'Kết quả', videoId: null, compareMode: false };
-                const nav = pushSnapshot(activeTab, snap);
-                setNativeAlert(null);
-                updateTab(activeTab.id, (prev) => ({ ...prev, ...snap, inputValue: prev.query, ...nav }));
-              }} className="shrink-0 rounded-lg px-1.5 py-1 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                Kết quả
+                skipAddressFocusPrefillRef.current = true;
+                setAddressBarEditing(true);
+                updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: '' }));
+                addressInputRef.current?.focus();
+              }} aria-label="Xóa nội dung tìm kiếm" title="Xóa nội dung"
+                className="shrink-0 rounded-full p-1.5 text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-700/70">
+                <X className="h-4 w-4" />
               </button>
             )}
+            <button type="button" onClick={handleToggleVoiceSearch} aria-label={voiceListening ? "Dừng tìm kiếm bằng giọng nói" : "Tìm kiếm bằng giọng nói"} title={voiceListening ? "Đang nghe" : "Tìm kiếm bằng giọng nói"}
+              className={`shrink-0 rounded-xl px-2.5 py-2 shadow-sm ${voiceListening ? 'bg-rose-600 text-white animate-pulse' : 'bg-white/75 text-sky-700 dark:bg-slate-800 dark:text-sky-300'}`}>
+              {voiceListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            </button>
+            <button type="submit" aria-label="Tìm kiếm" title="Tìm kiếm"
+              disabled={!activeTab.inputValue.trim()}
+              className="shrink-0 rounded-xl bg-sky-600 px-2.5 py-2 text-white shadow-sm hover:bg-sky-700 disabled:opacity-35">
+              <Search className="h-4 w-4" />
+            </button>
           </div>
           <button type="button" onClick={handleAddTab} aria-label="Mở tab mới" disabled={tabs.length >= MAX_OPEN_TABS} className="p-2 rounded-xl border border-white/45 bg-white/45 disabled:opacity-30 shrink-0">
             <Plus className="w-4 h-4" />
@@ -2055,7 +2674,9 @@ export const AssistantMiniBrowser = forwardRef<
       {menuOpen && !addressBarCollapsed && (
         <div className="mx-2 my-1 rounded-2xl border border-sky-300/50 bg-white/95 dark:bg-slate-900/95 p-2 shadow-xl shrink-0 grid grid-cols-2 gap-2">
           <button type="button" onClick={() => { setMenuOpen(false); setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Clock className="w-4 h-4" /> Lịch sử ({history.length})</button>
+          <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setBrowserFullScreen((v) => !v); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2">{browserFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />} {browserFullScreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}</button>
           <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Settings2 className="w-4 h-4" /> Cài đặt Web</button>
+          <button type="button" onClick={() => { setMenuOpen(false); void handleQuickTranslate(); }} disabled={!activeTab.pageUrl} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2 disabled:opacity-35"><Languages className="w-4 h-4" /> {pageTranslated ? 'Hiện bản gốc' : 'Dịch sang tiếng Việt'}</button>
           <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenExternalUrl(currentExternalUrl); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Mở trình duyệt ngoài</button>
           {currentPackageHint && <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenOfficialAppOrWeb(currentExternalUrl, currentPackageHint); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Smartphone className="w-4 h-4" /> Mở ứng dụng</button>}
           <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setTabs((prev) => prev.length > 1 ? prev : [createEmptyTab('all')]); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Globe className="w-4 h-4" /> Tab đang mở: {tabs.length}</button>
@@ -2082,7 +2703,7 @@ export const AssistantMiniBrowser = forwardRef<
             <input type="checkbox" checked={adBlockEnabled} onChange={(e) => {
               const enabled = e.target.checked;
               setAdBlockEnabled(enabled);
-              try { localStorage.setItem('vl_web_ad_block_enabled_v1', String(enabled)); } catch { /* ignore */ }
+              if (!useNativeWv) { try { localStorage.setItem('vl_web_ad_block_enabled_v1', String(enabled)); } catch { /* ignore */ } }
               onStatusToast?.(enabled ? 'Đã bật chặn một số máy chủ quảng cáo/tracker phổ biến. Một số trang có thể cần tắt nếu hiển thị lỗi.' : 'Đã tắt chặn quảng cáo.');
             }} className="h-4 w-4 accent-emerald-600" />
           </label>
@@ -2095,7 +2716,9 @@ export const AssistantMiniBrowser = forwardRef<
             <button type="button" onClick={() => { setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><Clock className="mr-1 inline h-3.5 w-3.5" /> Lịch sử ({history.length})</button>
             <button type="button" onClick={handleReload} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><RotateCw className="mr-1 inline h-3.5 w-3.5" /> Tải lại trang</button>
             <button type="button" onClick={async () => { const result = await nativeOpenWebDownloads(); if (!result.opened) onStatusToast?.(result.error || 'Không mở được trình quản lý tải xuống.'); }} className="rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Quản lý tải xuống</button>
-            <button type="button" onClick={async () => { const url = await nativeGetCurrentEmbeddedVideoUrl(); if (url) setPendingDownloadUrl(url); else onStatusToast?.('Không tìm thấy URL video trực tiếp. Nguồn có thể dùng iframe, blob hoặc luồng streaming.'); }} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Tìm video đang phát</button>
+            <button type="button" onClick={() => void handleFindPlayableMedia()} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Quét nguồn tải được</button>
+            <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} disabled={!activeTab.pageUrl} className="rounded-xl bg-violet-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40">Tải trang này MP3</button>
+            <button type="button" onClick={() => void handleSendToExternalDownloader('video')} disabled={!activeTab.pageUrl} className="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40">Tải trang này MP4</button>
           </div>
           <div className="rounded-xl border border-sky-300/50 bg-sky-50/70 dark:bg-sky-950/25 p-2.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -2157,7 +2780,7 @@ export const AssistantMiniBrowser = forwardRef<
             {savedPages.length === 0 ? <p className="text-[11px] app-text-muted">Chưa có trang web yêu thích.</p> : savedPages.slice(0, 8).map((item) => (
               <div key={item.id} className="flex items-center gap-2 rounded-xl bg-slate-100/70 dark:bg-slate-800/70 px-2.5 py-2">
                 <button type="button" onClick={() => { runSearch(item.url); setShowWebSettings(false); }} className="min-w-0 flex-1 text-left text-[11px] font-bold truncate">{item.title || item.url}</button>
-                <button type="button" onClick={() => setSavedPages((previous) => { const next = previous.filter((p) => p.id !== item.id); try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore */ } return next; })} aria-label="Xóa trang đã lưu" className="rounded-lg p-1 text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => setSavedPages((previous) => { const next = previous.filter((p) => p.id !== item.id); if (!useNativeWv) { try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore */ } } return next; })} aria-label="Xóa trang đã lưu" className="rounded-lg p-1 text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
             ))}
           </div>
@@ -2172,14 +2795,105 @@ export const AssistantMiniBrowser = forwardRef<
           <button type="button" onClick={() => setTranslationSuggested(false)} aria-label="Ẩn gợi ý dịch"><X className="w-3 h-3" /></button>
         </div>
       )}
+      {selectedWebText && (
+        <div className="mx-2.5 my-1 rounded-xl border border-sky-300/60 bg-sky-50/95 dark:bg-sky-950/60 px-3 py-2.5 shrink-0 shadow-sm space-y-2">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-black">Văn bản đã chọn</div>
+              <div className="text-[11px] app-text-muted line-clamp-2 break-words">{selectedWebText}</div>
+            </div>
+            <button type="button" onClick={() => setSelectedWebText(null)} aria-label="Đóng văn bản đã chọn" className="shrink-0 rounded-lg p-1"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => {
+              const query = selectedWebText;
+              setSelectedWebText(null);
+              setShowWebSettings(false); setShowHistory(false); setMenuOpen(false);
+              runSearch(query, { source: 'web' });
+            }} className="rounded-xl bg-sky-600 px-3 py-2 text-[10px] font-black text-white">
+              <Search className="mr-1 inline h-3.5 w-3.5" /> Tìm kiếm Web
+            </button>
+            <button type="button" onClick={() => {
+              const query = selectedWebText;
+              setSelectedWebText(null);
+              setShowWebSettings(false); setShowHistory(false); setMenuOpen(false);
+              runSearch(query, { source: 'all' });
+            }} className="rounded-xl bg-violet-600 px-3 py-2 text-[10px] font-black text-white">
+              <Store className="mr-1 inline h-3.5 w-3.5" /> Tìm sản phẩm
+            </button>
+            <button type="button" onClick={async () => {
+              try {
+                if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(selectedWebText);
+                else {
+                  const field = document.createElement('textarea');
+                  field.value = selectedWebText; field.style.position = 'fixed'; field.style.opacity = '0';
+                  document.body.appendChild(field); field.select();
+                  const copied = document.execCommand('copy'); field.remove();
+                  if (!copied) throw new Error('copy_failed');
+                }
+                onStatusToast?.('Đã sao chép nội dung đã chọn.');
+              } catch { onStatusToast?.('Không sao chép được. Anh thử nhấn giữ và chọn Sao chép của Android.'); }
+            }} className="rounded-xl bg-slate-700 px-3 py-2 text-[10px] font-black text-white">
+              <Bookmark className="mr-1 inline h-3.5 w-3.5" /> Sao chép
+            </button>
+            <button type="button" onClick={() => {
+              const text = selectedWebText;
+              setSelectedWebText(null);
+              setShowWebSettings(false); setShowHistory(false); setMenuOpen(false);
+              runSearch(`https://translate.google.com/?sl=auto&tl=vi&text=${encodeURIComponent(text)}&op=translate`);
+            }} className="rounded-xl bg-emerald-600 px-3 py-2 text-[10px] font-black text-white">
+              <Languages className="mr-1 inline h-3.5 w-3.5" /> Dịch tiếng Việt
+            </button>
+            <button type="button" onClick={() => {
+              const text = selectedWebText;
+              setSelectedWebText(null);
+              window.dispatchEvent(new CustomEvent('vl-web-text-to-assistant', { detail: { text } }));
+              onStatusToast?.('Đã chuyển nội dung sang Trợ lý AI. Anh có thể kiểm tra rồi gửi.');
+            }} className="rounded-xl bg-fuchsia-600 px-3 py-2 text-[10px] font-black text-white">
+              <Sparkles className="mr-1 inline h-3.5 w-3.5" /> Gửi Trợ lý AI
+            </button>
+          </div>
+        </div>
+      )}
+      {detectedMediaCandidates.length > 0 && (
+        <div className="mx-2.5 my-1 rounded-2xl border border-white/65 bg-gradient-to-br from-blue-500/15 via-indigo-500/15 to-violet-500/20 p-3 shrink-0 shadow-[0_8px_24px_rgba(59,76,190,0.12)] backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="text-xs font-black">NGUỒN MEDIA CÓ THỂ TẢI</div>
+            <button type="button" onClick={() => setDetectedMediaCandidates([])} aria-label="Đóng danh sách nguồn tải" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+            {detectedMediaCandidates.map((item) => (
+              <div key={item.url} className="flex items-center gap-2 rounded-xl border border-white/50 bg-white/60 dark:bg-slate-900/35 px-2.5 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-extrabold">{item.label}{item.kind === 'audio' ? ' · Audio' : ''}</div>
+                  <div className="text-[10px] app-text-muted truncate">{item.fileName}</div>
+                  <div className="text-[9px] app-text-muted">{item.mime || 'Tệp media trực tiếp'} · Dung lượng do máy chủ xác định</div>
+                </div>
+                <button type="button" onClick={() => void handleDownloadDetectedMedia(item)} className="shrink-0 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải xuống</button>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[9px] app-text-muted">Chỉ hiện các URL tệp trực tiếp mà trang công khai và cho phép tải; không trích xuất luồng YouTube/DRM.</p>
+        </div>
+      )}
       {pendingDownloadUrl && (
-        <div className="mx-2.5 my-1 rounded-xl border border-amber-300/60 bg-amber-50/90 dark:bg-amber-950/40 px-3 py-2.5 flex items-center gap-2 shrink-0">
+        <div className="mx-2.5 my-1 rounded-2xl border border-white/65 bg-gradient-to-r from-blue-500/15 via-indigo-500/15 to-violet-500/20 px-3 py-2.5 flex items-center gap-2 shrink-0 shadow-[0_8px_24px_rgba(59,76,190,0.12)] backdrop-blur-xl">
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-black">Bạn vừa dán một liên kết</div>
             <div className="text-[10px] app-text-muted truncate">{pendingDownloadUrl}</div>
-            <div className="text-[10px] app-text-muted">Tải được khi liên kết trỏ thẳng tới tệp media công khai; trang YouTube/Facebook/TikTok hoặc luồng bảo vệ có thể bị từ chối.</div>
+            <div className="text-[10px] app-text-muted">Chỉ tải trực tiếp khi trang cung cấp URL tệp media công khai, không DRM. Dùng “Quét nguồn tải được” để xem các tệp MP4/MP3 mà trang công khai.</div>
           </div>
-          <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-amber-500 px-3 py-2 text-[10px] font-black text-white">Thử tải</button>
+          <div className="flex flex-col gap-1 shrink-0">
+            {/(^|\\.)youtube\\.com|youtu\\.be|googlevideo\\.com/i.test(pendingDownloadUrl) ? (
+              <span className="max-w-32 text-[9px] font-semibold text-amber-700 dark:text-amber-300">YouTube không có URL tệp tải trực tiếp trong trang này.</span>
+            ) : (
+              <>
+                <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Chuyển link MP3</button>
+                <button type="button" onClick={() => void handleSendToExternalDownloader('video')} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Chuyển link MP4</button>
+                <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải tệp trực tiếp</button>
+              </>
+            )}
+          </div>
           <button type="button" onClick={() => setPendingDownloadUrl(null)} aria-label="Đóng thông báo tải" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
         </div>
       )}
@@ -2197,8 +2911,8 @@ export const AssistantMiniBrowser = forwardRef<
         </div>
       )}
 
-      {/* 4. Platform source category tabs */}
-      {!compactChrome && (
+      {/* 4. Marketplace tabs appear only for an identified product search. */}
+      {!compactChrome && showProductSearchControls && !showHistory && (
         <div className="px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/25 bg-white/20 dark:bg-slate-900/20 shrink-0">
           {BUILTIN_SOURCES.filter((s) => s.id !== 'more' && (!s.isEcommerce || enabledBuiltinMarketplaces.includes(s.id))).map((src) => {
             const active = activeTab.source === src.id;
@@ -2246,6 +2960,15 @@ export const AssistantMiniBrowser = forwardRef<
             <Plus className="w-3 h-3" />
             Mở rộng
           </button>
+          <button
+            type="button"
+            onClick={() => setDismissedProductControlsQuery(activeTab.query)}
+            aria-label="Ẩn bộ lọc và sàn"
+            title="Ẩn hai hàng bộ lọc"
+            className="shrink-0 rounded-xl border border-white/50 bg-white/55 dark:bg-slate-800/55 px-2 py-1.5 text-slate-600 dark:text-slate-200"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -2278,7 +3001,7 @@ export const AssistantMiniBrowser = forwardRef<
       )}
 
       {/* 5. Quick filter bar when a search query is active */}
-      {!compactChrome && activeTab.query && activeTab.source !== 'more' && activeTab.source !== 'youtube' && !showHistory && (
+      {!compactChrome && showProductSearchControls && (
         <div className="px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/25 text-[10px] shrink-0">
           {sortOptions.map((opt) => (
             <button
@@ -2400,7 +3123,7 @@ export const AssistantMiniBrowser = forwardRef<
       )}
 
       {/* 6. Main content viewport */}
-      <div onScroll={onContentScroll} className="flex-1 min-h-0 overflow-y-auto relative bg-white/35 dark:bg-slate-950/35">
+      <div onScroll={onContentScroll} className="flex flex-col flex-1 min-h-0 overflow-y-auto relative bg-white/35 dark:bg-slate-950/35">
         {/* Offline recovery state */}
         {!isOnline ? (
           <div className="p-6 flex flex-col items-center justify-center text-center gap-3 min-h-[260px]">
@@ -2428,14 +3151,16 @@ export const AssistantMiniBrowser = forwardRef<
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-extrabold uppercase tracking-wide flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-sky-600" />
-                Lịch sử tìm kiếm ({history.length})
+                Lịch sử tìm kiếm ({displayedHistory.length})
               </h3>
-              {history.length > 0 && (
+              {displayedHistory.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
                     clearBrowserHistoryStorage();
                     setHistory([]);
+                    setVisitHistory([]);
+                    if (useNativeWv) void nativeSaveBrowserState('visits', []);
                   }}
                   className="text-[11px] font-bold text-rose-600 dark:text-rose-300 flex items-center gap-1 hover:underline cursor-pointer"
                 >
@@ -2444,13 +3169,13 @@ export const AssistantMiniBrowser = forwardRef<
                 </button>
               )}
             </div>
-            {history.length === 0 ? (
+            {displayedHistory.length === 0 ? (
               <p className="text-xs app-text-muted py-8 text-center">
                 Chưa có lịch sử tìm kiếm nào.
               </p>
             ) : (
               <div className="space-y-1.5">
-                {history.map((item) => (
+                {displayedHistory.map((item) => (
                   <div
                     key={item.id}
                     className="app-card-muted px-3 py-2 flex items-center justify-between gap-2"
@@ -2482,9 +3207,15 @@ export const AssistantMiniBrowser = forwardRef<
                     <button
                       type="button"
                       onClick={() => {
-                        const next = history.filter((h) => h.id !== item.id);
-                        setHistory(next);
-                        saveBrowserHistory(next);
+                        if (item.id.startsWith('visit-')) {
+                          const nextVisits = visitHistory.filter((entry) => entry.id !== item.id);
+                          setVisitHistory(nextVisits);
+                          void nativeSaveBrowserState('visits', nextVisits);
+                        } else {
+                          const next = history.filter((entry) => entry.id !== item.id);
+                          setHistory(next);
+                          saveBrowserHistory(next);
+                        }
                       }}
                       aria-label="Xóa mục lịch sử"
                       className="p-1 rounded-lg hover:bg-rose-500/15 text-slate-500 hover:text-rose-600 cursor-pointer"
@@ -2724,11 +3455,11 @@ export const AssistantMiniBrowser = forwardRef<
           </div>
         ) : activeTab.pageUrl ? (
           /* Embedded Webpage View (Native Android WebView slot OR Web preview iframe / honest fallback) */
-          <div className="flex flex-col h-full">
+          <div className="flex flex-col flex-1 min-h-0">
             {useNativeWv ? (
               <div
                 ref={viewportRef}
-                className="flex-1 h-full w-full bg-white flex items-center justify-center"
+                className="flex-1 min-h-0 w-full bg-white flex items-center justify-center"
               >
                 <p className="text-xs text-slate-500 font-semibold">
                   Đang tải {extractDomainFromUrl(activeTab.pageUrl)}...

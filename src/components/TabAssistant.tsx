@@ -43,6 +43,7 @@ import {
   getBrowserSpeechRecCtor,
   isNativeAndroid,
   nativeGetCurrentGps,
+  nativeGetRecentNotifications,
   nativeLookupContactPhone,
   nativeOpenApp,
   nativeOpenZalo,
@@ -61,6 +62,7 @@ import {
   nativeOpenHomeScreen,
   nativeGetSystemVolume,
   nativeSetSystemVolume,
+  nativeResolveAssistantBrowserCommand,
 } from '../utils/capacitorBridge';
 import { formatVND } from '../utils/format';
 import {
@@ -120,11 +122,11 @@ import {
   nextTrack,
   openCurrentInExternal,
   pauseMedia,
-  playOrSearchMedia,
   prevTrack,
   resumeMedia,
   setMediaViewMode,
   subscribeMediaPlayerState,
+  playOrSearchMedia,
 } from '../services/mediaPlayerStore';
 import {
   lookupLotteryPublic,
@@ -350,6 +352,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   onSetAssistantMediaSafeMode,
 }) => {
   const [input, setInput] = useState('');
+  useEffect(() => {
+    const handleWebSelectedText = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: string }>).detail;
+      const selected = typeof detail?.text === 'string' ? detail.text.trim().slice(0, 500) : '';
+      if (!selected) return;
+      setInput(`Hãy giải thích và phân tích nội dung sau, nếu có sản phẩm hoặc máy móc thì cho biết thông tin liên quan: ${selected}`);
+    };
+    window.addEventListener('vl-web-text-to-assistant', handleWebSelectedText);
+    return () => window.removeEventListener('vl-web-text-to-assistant', handleWebSelectedText);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   useEffect(() => {
@@ -361,6 +373,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const [assistantControlsOpen, setAssistantControlsOpen] = useState(false);
   const [backgroundToggleBusy, setBackgroundToggleBusy] = useState(false);
   const assistantControlsTimerRef = useRef<number | null>(null);
+  const assistantLongPressTimerRef = useRef<number | null>(null);
+  const assistantLongPressTriggeredRef = useRef(false);
+  const suppressAssistantHeaderClickRef = useRef(false);
 
   const clearAssistantControlsTimer = useCallback(() => {
     if (assistantControlsTimerRef.current !== null) {
@@ -380,6 +395,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const toggleAssistantControlsBubble = useCallback(() => {
     setAssistantControlsOpen((prev) => !prev);
   }, []);
+
+  const clearAssistantLongPressTimer = useCallback(() => {
+    if (assistantLongPressTimerRef.current !== null) {
+      window.clearTimeout(assistantLongPressTimerRef.current);
+      assistantLongPressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearAssistantLongPressTimer(), [clearAssistantLongPressTimer]);
 
   useEffect(() => {
     if (assistantControlsOpen) {
@@ -407,9 +431,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const [voiceRuntime, setVoiceRuntime] = useState<VoiceRuntimeState>(() =>
     getVoiceRuntimeState()
   );
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatScrollContainerRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollChatRef = useRef(true);
   const inFlightSendKeyRef = useRef<string | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const stopListeningForWebSearchRef = useRef<() => void>(() => {});
   const wakeRecRef = useRef<BrowserSpeechRecognition | null>(null);
   const isAppForegroundRef = useRef<boolean>(
     typeof document !== 'undefined' ? !document.hidden : true
@@ -475,7 +501,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   }, []);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Keep automatic scrolling inside the chat pane. scrollIntoView() can also
+    // move Android WebView's outer tab/page viewport, which makes the whole
+    // Assistant screen appear to jump when messages or the loading row change.
+    if (!shouldAutoScrollChatRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      const pane = chatScrollContainerRef.current;
+      if (!pane) return;
+      pane.scrollTop = pane.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [messages, loading]);
 
   useEffect(() => {
@@ -509,15 +544,25 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   useEffect(() => {
     return subscribeMediaPlayerState((snap) => {
       setMusicPlaying(snap.isPlaying);
-      setNowPlaying(
-        snap.currentTrack
-          ? {
-              title: snap.currentTrack.title,
-              artist: snap.currentTrack.artist,
-              videoId: snap.currentTrack.youtubeVideoId,
-            }
-          : null
-      );
+      const nextTrack = snap.currentTrack
+        ? {
+            title: snap.currentTrack.title,
+            artist: snap.currentTrack.artist,
+            videoId: snap.currentTrack.youtubeVideoId,
+          }
+        : null;
+      // Player progress publishes frequently; keep the assistant from rendering
+      // again when only currentTime/duration changed and the displayed track did not.
+      setNowPlaying((current) => {
+        if (!current && !nextTrack) return current;
+        if (
+          current && nextTrack &&
+          current.title === nextTrack.title &&
+          current.artist === nextTrack.artist &&
+          current.videoId === nextTrack.videoId
+        ) return current;
+        return nextTrack;
+      });
     });
   }, []);
 
@@ -557,10 +602,19 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
       wakeRecRef.current = null;
       audioTaskManager.endListening();
+      audioTaskManager.releaseSpeechSession('assistant');
     };
 
+    const syncBackgroundAnimationState = (backgrounded: boolean) => {
+      document.documentElement.classList.toggle('vl-app-backgrounded', backgrounded);
+    };
+
+    syncBackgroundAnimationState(document.hidden);
+
     const handleVisibility = () => {
-      if (document.hidden) {
+      const backgrounded = document.hidden;
+      syncBackgroundAnimationState(backgrounded);
+      if (backgrounded) {
         isAppForegroundRef.current = false;
         forceStopMicOnly();
       } else {
@@ -569,6 +623,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     };
 
     const handlePageHide = () => {
+      syncBackgroundAnimationState(true);
       isAppForegroundRef.current = false;
       forceStopMicOnly();
     };
@@ -578,6 +633,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
     let appHandle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener('appStateChange', ({ isActive }) => {
+      syncBackgroundAnimationState(!isActive);
       isAppForegroundRef.current = isActive;
       if (!isActive) {
         forceStopMicOnly();
@@ -592,6 +648,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
       void appHandle?.remove().catch(() => {});
+      document.documentElement.classList.remove('vl-app-backgrounded');
       forceStopMicOnly();
     };
   }, [clearFollowUpTimer]);
@@ -641,8 +698,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     setActiveEmbed(null);
   };
 
-  const stopListening = (opts?: { manual?: boolean }) => {
-    void nativeStopAssistantSpeechOnly();
+  const stopListening = (opts?: { manual?: boolean; preserveSpeechOutput?: boolean }) => {
+    if (!opts?.preserveSpeechOutput) void nativeStopAssistantSpeechOnly();
     clearFollowUpTimer();
     if (opts?.manual) {
       userManuallyStoppedMicRef.current = true;
@@ -666,7 +723,20 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     setListening(false);
     setInterimTranscript('');
     applyAudioDucking(false);
+    audioTaskManager.releaseSpeechSession('assistant');
   };
+
+
+  // Web Search can temporarily take the shared microphone. Stop the Assistant's
+  // active command session first; native AudioCoordinator serializes the hand-off.
+  stopListeningForWebSearchRef.current = () => {
+    if (isActivelyListeningRef.current || recognitionRef.current) stopListening({ preserveSpeechOutput: true });
+  };
+  useEffect(() => {
+    const requestWebSearchMic = () => stopListeningForWebSearchRef.current();
+    window.addEventListener('vl:request-web-search-mic', requestWebSearchMic);
+    return () => window.removeEventListener('vl:request-web-search-mic', requestWebSearchMic);
+  }, []);
 
   useEffect(() => {
     if (!isTabActive) {
@@ -979,113 +1049,152 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     artist = '',
     source: 'local-intent' | 'ai-action' = 'local-intent'
   ): Promise<void> => {
-    const query = `${String(title || '').trim()}${artist.trim() ? ` ${artist.trim()}` : ''}`.trim();
-    const context = `kind=${kind}; source=${source}; query=${query}`;
-    let stage = 'prepare-player-owner';
+    const query = (String(title || '').trim() + (artist.trim() ? ' ' + artist.trim() : '')).trim()
+      || (kind === 'movie' ? 'video đang thịnh hành' : 'nhạc Việt đang thịnh hành');
+    const context = 'kind=' + kind + '; source=' + source + '; query=' + query;
+
+    // Song requests must use the existing search + in-app player pipeline.
+    // Opening YouTube search results is navigation, not playback.
+    if (kind === 'music') {
+      try {
+        console.info('[VL-MEDIA-REQUEST-START]', context);
+        setLoading(true);
+        onSetAssistantMediaSafeMode(false);
+        stopMusicCompletely();
+        setActiveEmbed(null);
+        setShowMiniBrowser(true);
+        onSetWebMediaPlayerVisible(true);
+        onNavigateTab('web');
+
+        const outcome = await playOrSearchMedia(query, 'music', {
+          openSearchAutomatically: false,
+          openFull: true,
+        });
+        const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
+        const fallbackOptions = started
+          ? []
+          : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
+              id: 'assistant-media-' + Date.now() + '-' + index,
+              label: 'Mở ' + option.label,
+              url: option.url,
+            }));
+        const reply = started
+          ? outcome.spokenReply
+          : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.')
+            + (fallbackOptions.length ? ' Anh có thể chọn nguồn nghe bên dưới.' : '');
+
+        console.info('[VL-MEDIA-REQUEST-RESULT]', {
+          kind, source, query, status: outcome.status, trackId: outcome.track?.id || null,
+        });
+        onAddMessage({
+          id: 'msg-' + Date.now() + '-media-' + kind,
+          role: 'assistant',
+          text: reply,
+          timestamp: new Date().toISOString(),
+          ...(fallbackOptions.length ? { mediaOptions: fallbackOptions } : {}),
+          actionSummary: started
+            ? 'Phát nhạc: ' + (outcome.track?.title || query)
+            : 'Tìm nguồn phát: ' + query,
+        });
+        if (!started) {
+          showCapsuleNotice({
+            severity: 'warning',
+            title: 'Chưa có nguồn phát trực tiếp',
+            message: 'Không tự mở trang tìm kiếm rồi coi như đã phát. Anh có thể chọn nguồn nghe trong tin nhắn.',
+          });
+        }
+        if (settings.assistantReadAloud) speakAndGlow(reply, false);
+      } catch (error) {
+        console.error('[VL-MEDIA-REQUEST-ERROR]', context, error);
+        const reply = 'Không tìm hoặc khởi chạy được nguồn nhạc lúc này. Anh thử lại sau.';
+        onAddMessage({
+          id: 'msg-' + Date.now() + '-media-error',
+          role: 'assistant',
+          text: reply,
+          timestamp: new Date().toISOString(),
+          actionSummary: 'Lỗi phát nhạc: ' + query,
+        });
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Không phát được nhạc',
+          message: error instanceof Error ? error.message : 'Bộ phát media chưa khởi chạy được.',
+        });
+        if (settings.assistantReadAloud) speakAndGlow(reply, false);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // Movie requests use the same verified search/playback router as every other
+    // media request. A YouTube search URL is not a playable video and must never
+    // be reported as a successful "open movie" action.
     try {
       console.info('[VL-MEDIA-REQUEST-START]', context);
-
-      // Keep the Native WebView owner mounted. Closing it during an Assistant
-      // request used to run AssistantMiniBrowser's unmount cleanup and race
-      // EmbeddedBrowserManager.close()/about:blank against the media handoff.
-      onSetAssistantMediaSafeMode(false);
-      setShowMiniBrowser(false);
-      onSetWebMediaPlayerVisible(kind === 'movie');
-      setActiveEmbed(null);
-
-      // A movie belongs to TabWeb's YouTube iframe engine; music belongs to the
-      // app-wide LiquidMediaPlayer. Do not create a browser session for music.
-      if (kind === 'movie') {
-        onNavigateTab('web', { assistantMovieSession: true });
-      } else {
-        // Voice-requested music opens the full-screen player immediately.
-        setMediaViewMode('full');
-      }
       setLoading(true);
+      onSetAssistantMediaSafeMode(false);
+      stopMusicCompletely();
+      setActiveEmbed(null);
+      setShowMiniBrowser(false);
+      onSetWebMediaPlayerVisible(true);
+      onNavigateTab('web');
 
-      stage = 'wait-for-browser-pause';
-      await new Promise<void>((resolve) => {
-        try {
-          window.requestAnimationFrame(() => resolve());
-        } catch {
-          resolve();
-        }
+      const outcome = await playOrSearchMedia(query, 'movie', {
+        openSearchAutomatically: false,
+        openFull: true,
       });
-
-      stage = 'search-and-start-player';
-      const outcome = await playOrSearchMedia(query, kind, {
-        // Android must never auto-launch YouTube Music as a substitute for a missing
-        // full-track stream. It stays in-app and reports when no authorized source exists.
-        openSearchAutomatically: !(isNativeAndroid() && kind === 'music'),
-        searchOnlyMode: false,
-        openFull: kind === 'music' ? false : undefined,
-      });
-
-      if (kind === 'music' && outcome.status === 'playing_in_app') {
-        setMediaViewMode('full');
-      }
-
-      const mediaOptions = (outcome.searchResult?.externalOptions || [])
-        .slice(0, 5)
-        .map((option, index) => ({
-          id: `assistant-media-${kind}-${option.id}-${index}`,
-          label: option.label,
-          url: option.url,
-        }));
-      const reply = outcome.status === 'playing_in_app'
+      const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
+      const fallbackOptions = started
+        ? []
+        : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
+            id: 'assistant-movie-' + Date.now() + '-' + index,
+            label: 'Mở ' + option.label,
+            url: option.url,
+          }));
+      const reply = started
         ? outcome.spokenReply
-        : (outcome.chatReply || outcome.spokenReply);
-      const actionSummary = outcome.track
-        ? `Đang phát ${kind === 'movie' ? 'video' : 'nhạc'}: ${outcome.track.title}`
-        : `Kết quả ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}`;
+        : (outcome.chatReply || 'Chưa tìm được video có nguồn phát hợp lệ.')
+          + (fallbackOptions.length ? ' Anh có thể chọn nguồn xem bên dưới.' : '');
 
-      stage = 'assistant-message-callback';
+      console.info('[VL-MEDIA-REQUEST-RESULT]', {
+        kind, source, query, status: outcome.status, trackId: outcome.track?.id || null,
+      });
       onAddMessage({
-        id: `msg-${Date.now()}-media-${kind}`,
+        id: 'msg-' + Date.now() + '-media-movie',
         role: 'assistant',
         text: reply,
         timestamp: new Date().toISOString(),
-        mediaOptions,
-        actionSummary,
+        ...(fallbackOptions.length ? { mediaOptions: fallbackOptions } : {}),
+        actionSummary: started
+          ? 'Phát phim: ' + (outcome.track?.title || query)
+          : 'Tìm nguồn video: ' + query,
       });
-
-      if (settings.assistantReadAloud && outcome.spokenReply) {
-        try {
-          speakAndGlow(outcome.spokenReply, false);
-        } catch (speechError) {
-          console.warn('[VL-MEDIA-REQUEST-TTS]', context, speechError);
-        }
-      }
-
-      console.info('[VL-MEDIA-REQUEST-RESULT]', context, {
-        status: outcome.status,
-        trackId: outcome.track?.id || null,
-        sourceId: outcome.track?.sourceId || null,
-      });
-    } catch (error) {
-      const detail = error instanceof Error
-        ? `${error.name}: ${error.message}\\n${error.stack || ''}`
-        : String(error);
-      console.error('[VL-MEDIA-REQUEST-ERROR]', `stage=${stage}`, context, detail);
-      try {
-        onAddMessage({
-          id: `msg-${Date.now()}-media-error-${kind}`,
-          role: 'assistant',
-          text: kind === 'movie'
-            ? 'Không khởi chạy được trình phát video. Anh thử lại; lỗi đã được ghi vào nhật ký để kiểm tra.'
-            : 'Không khởi chạy được trình phát nhạc. Anh thử lại; lỗi đã được ghi vào nhật ký để kiểm tra.',
-          timestamp: new Date().toISOString(),
-          actionSummary: `Lỗi yêu cầu media tại bước: ${stage}`,
+      if (!started) {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Chưa có nguồn video phát được',
+          message: 'Không tự mở trang tìm kiếm rồi coi như phim đã phát. Anh có thể chọn nguồn xem trong tin nhắn.',
         });
-      } catch (callbackError) {
-        console.error('[VL-MEDIA-REQUEST-ERROR-CALLBACK]', context, callbackError);
       }
+      if (settings.assistantReadAloud) speakAndGlow(reply, false);
+    } catch (error) {
+      console.error('[VL-MEDIA-REQUEST-ERROR]', context, error);
+      const reply = 'Không tìm hoặc khởi chạy được video lúc này. Anh thử lại sau.';
+      onAddMessage({
+        id: 'msg-' + Date.now() + '-media-movie-error',
+        role: 'assistant',
+        text: reply,
+        timestamp: new Date().toISOString(),
+        actionSummary: 'Lỗi phát phim: ' + query,
+      });
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không phát được phim',
+        message: error instanceof Error ? error.message : 'Bộ phát video chưa khởi chạy được.',
+      });
+      if (settings.assistantReadAloud) speakAndGlow(reply, false);
     } finally {
-      try {
-        setLoading(false);
-      } catch (stateError) {
-        console.error('[VL-MEDIA-REQUEST-LOADING-CLEANUP]', context, stateError);
-      }
+      setLoading(false);
     }
   };
 
@@ -1916,9 +2025,24 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         currentSource: 'all' as const,
         customSources: undefined,
       };
+      const resolveBrowserAction = async (rawText: string, context: {
+        browserOpen: boolean;
+        currentQuery: string;
+        currentSource: string;
+        customSources?: unknown[];
+      }): Promise<BrowserAction | null> => {
+        const nativeAction = await nativeResolveAssistantBrowserCommand(rawText, context);
+        if (nativeAction) return nativeAction as unknown as BrowserAction;
+        return parseAssistantBrowserAction(rawText, {
+          browserOpen: context.browserOpen,
+          currentQuery: context.currentQuery,
+          currentSource: context.currentSource as any,
+          customSources: context.customSources as any,
+        });
+      };
 
       if (showMiniBrowser && (!localIntent || localIntent.kind === 'shopping')) {
-        const followUpAction = parseAssistantBrowserAction(text, {
+        const followUpAction = await resolveBrowserAction(text, {
           browserOpen: true,
           currentQuery: browserCtxSnapshot.currentQuery,
           currentSource: browserCtxSnapshot.currentSource,
@@ -1943,15 +2067,61 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
       if (localIntent?.kind === 'read_today_notifications') {
-        const todayIso = new Date().toISOString().slice(0, 10);
-        const todayItems = [...notifications]
-          .filter((n) => n.timestamp.slice(0, 10) === todayIso)
-          .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+        const nativeHistory = await nativeGetRecentNotifications();
+        const nativeItems: NotificationItem[] = nativeHistory
+          .map((item): NotificationItem | null => {
+            const timestampMs = Number(item.postTime || item.timestamp || 0);
+            if (!Number.isFinite(timestampMs) || timestampMs <= 0) return null;
+            return {
+              id: item.uniqueKey || `${item.packageName}|${timestampMs}|${item.sender}|${item.message}`,
+              profileId: item.profileId,
+              packageName: item.packageName || '',
+              appName: item.appName || item.packageName || 'Thông báo',
+              sender: item.sender || '',
+              message: item.message || '',
+              timestamp: new Date(timestampMs).toISOString(),
+              readAloud: false,
+            } satisfies NotificationItem;
+          })
+          .filter((item): item is NotificationItem => item !== null);
 
-        if (todayItems.length === 0) {
-          const emptyMsg = 'Hôm nay chưa có thông báo mới nào anh Lương nhé.';
+        // Merge the live UI list with the persisted native history; native IDs deduplicate
+        // notifications already loaded in the current session without losing older Zalo items.
+        const mergedById = new Map<string, NotificationItem>();
+        [...notifications, ...nativeItems].forEach((item) => mergedById.set(item.id, item));
+        const allHistory = [...mergedById.values()];
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const appFilter = localIntent.app;
+        const senderFilter = stripAccentsLower(localIntent.sender || '');
+        const matchesApp = (item: NotificationItem) => {
+          if (!appFilter) return true;
+          const source = stripAccentsLower(`${item.appName} ${item.packageName}`);
+          if (appFilter === 'zalo') return source.includes('zalo') || source.includes('com.zing.zalo');
+          if (appFilter === 'messenger') return source.includes('messenger') || source.includes('com.facebook.orca');
+          if (appFilter === 'facebook') return source.includes('facebook') || source.includes('com.facebook.katana');
+          if (appFilter === 'sms') return source.includes('sms') || source.includes('message') || source.includes('tin nhan');
+          return /ngan hang|bank|acb|mbmobile|vietcombank|techcombank|bidv|vietinbank|vpbank|sacombank|agribank/.test(source);
+        };
+        const filteredHistory = allHistory.filter((item) => {
+          const itemTime = new Date(item.timestamp).getTime();
+          if (!Number.isFinite(itemTime) || !matchesApp(item)) return false;
+          if (localIntent.todayOnly && itemTime < todayStart.getTime()) return false;
+          if (senderFilter && !stripAccentsLower(item.sender).includes(senderFilter)) return false;
+          return true;
+        });
+        const limit = Math.max(1, Math.min(50, localIntent.limit || 10));
+        const selectedItems = filteredHistory
+          .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+          .slice(0, limit)
+          .reverse();
+        const scopeLabel = localIntent.todayOnly ? 'Hôm nay' : 'Trong lịch sử đã lưu';
+        const appLabel = appFilter === 'zalo' ? ' Zalo' : appFilter === 'messenger' ? ' Messenger' : appFilter === 'facebook' ? ' Facebook' : appFilter === 'sms' ? ' SMS' : appFilter === 'bank' ? ' ngân hàng' : '';
+
+        if (selectedItems.length === 0) {
+          const emptyMsg = `Không tìm thấy thông báo${appLabel} ${localIntent.todayOnly ? 'hôm nay' : 'trong lịch sử đã lưu'}.${nativeHistory.length === 0 ? ' Ứng dụng chưa có dữ liệu lịch sử thông báo native để đọc lại.' : ''}`;
           onAddMessage({
-            id: `msg-${Date.now()}-todaynotif`,
+            id: `msg-${Date.now()}-todaynotif-empty`,
             role: 'assistant',
             text: emptyMsg,
             timestamp: new Date().toISOString(),
@@ -1960,33 +2130,30 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           return;
         }
 
-        const totalBankIn = todayItems.reduce((sum, n) => {
+        const totalBankIn = selectedItems.reduce((sum, n) => {
           const parsedTx = parseIncomingTransferNotification(n, customers);
           return sum + (parsedTx && parsedTx.source === 'bank' ? parsedTx.amount : 0);
         }, 0);
-
-        const spokenList = todayItems
+        const spokenList = selectedItems
           .map((n, idx) => {
-            const timeStr = new Date(n.timestamp).toLocaleTimeString('vi-VN', {
-              hour: '2-digit',
-              minute: '2-digit',
+            const timeStr = new Date(n.timestamp).toLocaleString('vi-VN', {
+              day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
             });
             return `Thông báo ${idx + 1}, lúc ${timeStr}, từ ${n.appName}, ${n.sender}: ${n.message}.`;
           })
           .join(' ');
-        const totalSpeech =
-          totalBankIn > 0
-            ? ` Tổng tiền chuyển khoản nhận được hôm nay là ${formatVNMoneySpeech(totalBankIn)}.`
-            : '';
-        const fullSpeech = `Hôm nay anh có ${todayItems.length} thông báo. ${spokenList}${totalSpeech}`;
+        const totalSpeech = totalBankIn > 0
+          ? ` Tổng tiền chuyển khoản nhận được trong các thông báo này là ${formatVNMoneySpeech(totalBankIn)}.`
+          : '';
+        const fullSpeech = `${scopeLabel} anh có ${selectedItems.length} thông báo${appLabel}. ${spokenList}${totalSpeech}`;
 
         onAddMessage({
           id: `msg-${Date.now()}-todaynotif`,
           role: 'assistant',
-          text: `Tổng hợp ${todayItems.length} thông báo hôm nay${totalBankIn > 0 ? ` · Tổng tiền CK nhận: ${formatVND(totalBankIn)}` : ''}:`,
+          text: `Tìm thấy ${selectedItems.length} thông báo${appLabel} ${localIntent.todayOnly ? 'hôm nay' : 'trong lịch sử'}${totalBankIn > 0 ? ` · Tổng tiền CK nhận: ${formatVND(totalBankIn)}` : ''}:`,
           timestamp: new Date().toISOString(),
           todayNotificationsSummary: {
-            items: todayItems,
+            items: selectedItems,
             totalBankIn,
           },
         });
@@ -2239,23 +2406,29 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               } catch { /* Use the explicitly configured fallback city. */ }
             }
           }
+          const manualLocation = settings.manualWeatherLocation?.trim() || '';
+          const intentLocation = String(localIntent.locationLabel || '').trim();
+          const usingFallbackCity = !userNamedOtherPlace && !gpsCoords && !manualLocation && !intentLocation;
           const preferredLabel = userNamedOtherPlace
-            ? localIntent.locationLabel
-            : settings.manualWeatherLocation?.trim() || localIntent.locationLabel;
+            ? intentLocation
+            : manualLocation || intentLocation || (usingFallbackCity ? 'TP. Hồ Chí Minh, Việt Nam' : '');
           const weatherReply = await fetchLiveWeatherVietnam(
             preferredLabel,
             localIntent.rawQuery,
             gpsCoords
           );
+          const finalWeatherReply = usingFallbackCity
+            ? 'GPS chưa sẵn sàng, em dùng TP. Hồ Chí Minh làm địa điểm dự phòng. ' + weatherReply
+            : weatherReply;
           onAddMessage({
             id: `msg-${Date.now()}-w`,
             role: 'assistant',
-            text: weatherReply,
+            text: finalWeatherReply,
             timestamp: new Date().toISOString(),
             actionSummary: 'Thời tiết trực tiếp',
           });
           if (settings.assistantEnabled && settings.assistantReadAloud) {
-            speakAndGlow(weatherReply, false);
+            speakAndGlow(finalWeatherReply, false);
           }
         } catch (err: unknown) {
           const errMsg =
@@ -2309,9 +2482,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const timeLabel = String(localIntent.hour).padStart(2, '0') + ':' + String(localIntent.minute).padStart(2, '0');
         const reply = alarm.requested
           ? (localIntent.dayOffset === 1
-              ? 'Đã chuyển lệnh báo thức ' + timeLabel + ' ngày mai sang ứng dụng Đồng hồ. Anh kiểm tra ngày mai trên màn hình Đồng hồ và xác nhận lưu báo thức nhé.'
-              : 'Đã gửi lệnh đặt báo thức ' + timeLabel + ' tới ứng dụng Đồng hồ.')
-          : 'Không đặt được báo thức: ' + (alarm.error || 'Ứng dụng Đồng hồ không nhận lệnh.');
+              ? 'Đã mở màn hình Đồng hồ với giờ ' + timeLabel + ' và ghi chú ngày mai. Anh kiểm tra ngày trên màn hình Đồng hồ rồi tự xác nhận lưu nhé.'
+              : 'Đã mở màn hình Đồng hồ với giờ ' + timeLabel + '. Anh kiểm tra rồi tự xác nhận lưu báo thức nhé.')
+          : 'Không mở được màn hình báo thức: ' + (alarm.error || 'Ứng dụng Đồng hồ không nhận lệnh.');
         onAddMessage({ id: 'msg-' + Date.now() + '-alarm', role: 'assistant', text: reply, timestamp: new Date().toISOString(), actionSummary: reply });
         if (settings.assistantReadAloud) speakAndGlow(reply);
         return;
@@ -2528,7 +2701,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (localIntent?.kind === 'shopping') {
         onSetWebMediaPlayerVisible(false);
         setMediaViewMode('hidden');
-        const parsedShop = parseAssistantBrowserAction(text, {
+        const parsedShop = await resolveBrowserAction(text, {
           browserOpen: showMiniBrowser,
           currentQuery: browserCtxSnapshot.currentQuery,
           currentSource: browserCtxSnapshot.currentSource,
@@ -2582,7 +2755,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
             // Multi-platform product / website search & direct URL navigation inside embedded mini browser
-      const globalBrowserAction = parseAssistantBrowserAction(text, {
+      const globalBrowserAction = await resolveBrowserAction(text, {
         browserOpen: showMiniBrowser,
         currentQuery: browserCtxSnapshot.currentQuery,
         currentSource: browserCtxSnapshot.currentSource,
@@ -3324,6 +3497,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     const SpeechRec = createUnifiedSpeechRecCtor();
 
     if (!SpeechRec) {
+      audioTaskManager.releaseSpeechSession('assistant');
       onAddMessage({
         id: `msg-${Date.now()}-mic`,
         role: 'assistant',
@@ -3343,6 +3517,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       await requestAecMicrophone();
     }
 
+    if (!audioTaskManager.tryAcquireSpeechSession('assistant')) return;
     audioTaskManager.beginListening(Boolean(opts?.fromWakeWord) || true);
     audioTaskManager.setVoiceMicStage('MIC_STARTED');
 
@@ -3472,6 +3647,39 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     launchRecognizer();
   };
 
+  const handleAssistantHeaderPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!settings.assistantEnabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    clearAssistantLongPressTimer();
+    assistantLongPressTriggeredRef.current = false;
+    suppressAssistantHeaderClickRef.current = false;
+    assistantLongPressTimerRef.current = window.setTimeout(() => {
+      assistantLongPressTimerRef.current = null;
+      assistantLongPressTriggeredRef.current = true;
+      suppressAssistantHeaderClickRef.current = true;
+      void startListeningWithAnimation();
+    }, 500);
+  };
+
+  const handleAssistantHeaderPointerEnd = () => {
+    clearAssistantLongPressTimer();
+    if (assistantLongPressTriggeredRef.current) {
+      // Suppress the synthetic click after pointerup, then clear the guard even if
+      // the platform cancels the click (for example, after an interrupted touch).
+      suppressAssistantHeaderClickRef.current = true;
+      window.setTimeout(() => {
+        suppressAssistantHeaderClickRef.current = false;
+      }, 0);
+    }
+  };
+
+  const handleAssistantHeaderClick = () => {
+    if (suppressAssistantHeaderClickRef.current) {
+      suppressAssistantHeaderClickRef.current = false;
+      return;
+    }
+    toggleAssistantControlsBubble();
+  };
+
   const stopListeningNow = (opts?: { manual?: boolean }) => {
     const pendingCmd = extractAfterWakeWord(interimTranscript) || interimTranscript.trim();
     stopListening(opts);
@@ -3573,10 +3781,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={toggleAssistantControlsBubble}
+            onPointerDown={handleAssistantHeaderPointerDown}
+            onPointerUp={handleAssistantHeaderPointerEnd}
+            onPointerLeave={handleAssistantHeaderPointerEnd}
+            onPointerCancel={handleAssistantHeaderPointerEnd}
+            onContextMenu={(event) => event.preventDefault()}
+            onClick={handleAssistantHeaderClick}
             aria-expanded={assistantControlsOpen}
-            aria-label="Mở hoặc thu gọn bảng điều khiển Micro và kết nối AI"
-            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer rounded-2xl py-0.5 pr-1 transition-transform duration-200 active:scale-[0.98]"
+            aria-label="Chạm để mở bảng điều khiển; nhấn giữ để gọi trợ lý nghe lệnh"
+            title="Chạm để mở bảng điều khiển · Nhấn giữ để gọi trợ lý nghe lệnh"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer rounded-2xl py-0.5 pr-1 transition-transform duration-200 active:scale-[0.98] touch-manipulation select-none"
           >
             <div className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bubble-3d-purple flex items-center justify-center shrink-0">
               <div className="flex items-center gap-0.5 h-5">
@@ -3992,7 +4206,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           ))}
         </div>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 pb-2">
+        <div
+          ref={chatScrollContainerRef}
+          onScroll={(event) => {
+            const pane = event.currentTarget;
+            shouldAutoScrollChatRef.current =
+              pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 72;
+          }}
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 pb-2"
+        >
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -4608,39 +4830,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               </div>
             </div>
           )}
-          <div ref={chatEndRef} />
+
         </div>
 
-        {nowPlaying && (
-          <div className="mx-1 flex items-center gap-3 rounded-2xl border border-white/50 bg-white/45 px-3 py-2 shadow-lg backdrop-blur-xl">
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">{musicPlaying ? 'ĐANG PHÁT NHẠC' : 'TRÌNH PHÁT NHẠC'}</div>
-              <div className="truncate text-sm font-bold text-slate-800">{nowPlaying.title}</div>
-              {nowPlaying.artist && <div className="truncate text-[11px] text-slate-600">{nowPlaying.artist}</div>}
-            </div>
-            <button
-              type="button"
-              onClick={() => musicPlaying ? pauseMedia() : resumeMedia()}
-              className="btn-glass-secondary min-h-[38px] shrink-0 rounded-xl px-3 text-xs font-bold"
-              aria-label={musicPlaying ? 'Tạm dừng nhạc' : 'Tiếp tục phát nhạc'}
-            >
-              {musicPlaying ? 'Tạm dừng' : 'Phát'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMediaViewMode('full')}
-              className="btn-glass-3d min-h-[38px] shrink-0 rounded-xl px-3 text-xs font-extrabold"
-            >
-              Mở trình phát
-            </button>
-          </div>
-        )}
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void handleSend(undefined, { source: 'text' });
           }}
-          className="sticky bottom-0 z-20 flex shrink-0 items-center gap-2 border-t border-white/40 bg-white/70 pt-2 pb-[max(4px,env(safe-area-inset-bottom))] backdrop-blur-xl"
+          className="sticky bottom-0 z-20 flex shrink-0 items-center gap-2 border-0 bg-transparent pt-2 pb-[max(4px,env(safe-area-inset-bottom))]"
         >
           <input
             type="text"

@@ -64,10 +64,10 @@ import {
   nativeGetAdaptiveVoiceDiagnostics,
   nativeGetBackgroundAssistantStatus,
   nativeNotifyWebUiReady,
-  nativeOpenNativeShell,
   nativeConsumePendingNativeShellTab,
   nativeReadBusinessRecordsFromRoom,
   nativeSyncBusinessRecordsToRoom,
+  nativeApplyBusinessDelta,
   nativeGetCurrentGps,
   nativeGetNativeTtsVoices,
   nativeSetNativeTtsVoiceConfig,
@@ -211,7 +211,7 @@ import { canCreateCustomerForOrderIdentity } from './utils/customerIdentity';
 import { createBusinessRecordId } from './utils/businessRecordIds';
 import { getReturnedOrderStockQuantity } from './utils/orderStock';
 import { parseBusinessDeletionMarkers } from './utils/businessDataValidation';
-import { INVOICE_TEMPLATES, buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
+import { INVOICE_TEMPLATES, buildOrderLinesForEscPos, buildOrderEscPosPayload, escPosPayloadToBase64, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
 import type { PrintOptionsConfig } from './utils/bluetoothPrinter';
 
 function pruneNotificationLogs(
@@ -284,6 +284,67 @@ function clearBusinessDeletionMarkers(uid?: string): boolean {
     return false;
   }
 }
+
+type NativeBusinessDeltaBucket = {
+  upserts: Array<Record<string, unknown>>;
+  deletes: Array<{ id: string; expectedVersion: number }>;
+};
+
+function buildNativeBusinessDeltaBucket<T extends { id?: string; version?: number; baseVersion?: number }>(
+  baseRows: unknown,
+  nextRows: unknown,
+  forcedDeletedIds: string[] = [],
+): NativeBusinessDeltaBucket {
+  const base = safeArray<T>(baseRows);
+  const next = safeArray<T>(nextRows);
+  const baseById = new Map<string, T>();
+  const nextById = new Map<string, T>();
+  base.forEach((row) => {
+    const id = String(row?.id || '').trim();
+    if (id) baseById.set(id, row);
+  });
+  next.forEach((row) => {
+    const id = String(row?.id || '').trim();
+    if (id) nextById.set(id, row);
+  });
+
+  const comparable = (row: T): string => {
+    const value = row as unknown as Record<string, unknown>;
+    const normalized: Record<string, unknown> = {};
+    Object.keys(value).sort().forEach((key) => {
+      if (key === 'version' || key === 'baseVersion' || key === 'updatedAt' || key === 'updatedBy') return;
+      normalized[key] = value[key];
+    });
+    return JSON.stringify(normalized);
+  };
+
+  const upserts: Array<Record<string, unknown>> = [];
+  nextById.forEach((row, id) => {
+    const previous = baseById.get(id);
+    if (previous && comparable(previous) === comparable(row)) return;
+    if (!previous) {
+      upserts.push({ ...row });
+      return;
+    }
+    const revision = Number(previous.version ?? previous.baseVersion ?? 1);
+    upserts.push({ ...row, version: revision, baseVersion: revision });
+  });
+
+  const deleteIds = new Set<string>(forcedDeletedIds.map((id) => String(id || '').trim()).filter(Boolean));
+  baseById.forEach((_row, id) => {
+    if (!nextById.has(id)) deleteIds.add(id);
+  });
+  const deletes = Array.from(deleteIds)
+    .map((id) => {
+      const row = baseById.get(id);
+      if (!row) return null;
+      return { id, expectedVersion: Number(row.version ?? row.baseVersion ?? 1) };
+    })
+    .filter((row): row is { id: string; expectedVersion: number } => Boolean(row));
+
+  return { upserts, deletes };
+}
+
 
 const LEGACY_DEVICE_NAMES = new Set([
   'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
@@ -469,6 +530,14 @@ export default function App() {
   const ordersRef = useRef(orders);
   const customersRef = useRef(customers);
   const inventoryRef = useRef(inventory);
+  const nativeBusinessBaselineRef = useRef<{
+    uid: string;
+    orders: Order[];
+    customers: Customer[];
+    inventory: InventoryItem[];
+  } | null>(null);
+  const nativeBusinessSyncBusyRef = useRef(false);
+  const nativeBusinessSyncQueuedRef = useRef(false);
   const processedNativeContactSyncKeysRef = useRef(new Set<string>());
   const nativeShellSessionBaselineRef = useRef<{
     orders: Order[];
@@ -541,16 +610,39 @@ export default function App() {
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
 
   useEffect(() => {
+    const safeErrorMessage = (value: unknown, fallback: string) => {
+      const raw = value instanceof Error ? value.message : String(value ?? '');
+      const clean = raw
+        .replace(/(api[_-]?key|authorization|bearer)\s*[:=]\s*[^\s,;]+/gi, '$1=[đã ẩn]')
+        .replace(/https?:\/\/[^\s]+/gi, '[địa chỉ đã ẩn]')
+        .trim();
+      return (clean || fallback).slice(0, 220);
+    };
     const onWindowError = (event: ErrorEvent) => {
       const source = `${event.filename || ''} ${event.error?.stack || ''} ${event.message || ''}`;
       if (isMediaPlaybackError(source)) {
         reportMediaPlaybackError(event.error || new Error(event.message || 'Window media error'), 'window.error');
+        return;
       }
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Lỗi ứng dụng',
+        message: safeErrorMessage(event.error || event.message, 'Một thao tác trong ứng dụng gặp lỗi.'),
+        details: 'window.error',
+      });
     };
     const onUnhandledRejection = (event: PromiseRejectionEvent) => {
       if (isMediaPlaybackError(event.reason)) {
         reportMediaPlaybackError(event.reason, 'window.unhandledrejection');
+        return;
       }
+      if ((event.reason as { name?: string } | null)?.name === 'AbortError') return;
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Thao tác không hoàn tất',
+        message: safeErrorMessage(event.reason, 'Một thao tác chưa hoàn tất. Vui lòng thử lại.'),
+        details: 'window.unhandledrejection',
+      });
     };
     window.addEventListener('error', onWindowError);
     window.addEventListener('unhandledrejection', onUnhandledRejection);
@@ -847,6 +939,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handleWebTextToAssistant = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: string }>).detail;
+      if (typeof detail?.text !== 'string' || !detail.text.trim()) return;
+      setVisitedTabs((previous) => previous.includes('assistant') ? previous : [...previous, 'assistant']);
+      setActiveTab('assistant');
+    };
+    window.addEventListener('vl-web-text-to-assistant', handleWebTextToAssistant);
+    return () => window.removeEventListener('vl-web-text-to-assistant', handleWebTextToAssistant);
+  }, []);
+
+  useEffect(() => {
     const handleWebImageToOrder = (event: Event) => {
       const detail = (event as CustomEvent<{ url?: string; title?: string }>).detail;
       if (!detail?.url || !/^https?:\/\//i.test(detail.url)) return;
@@ -866,6 +969,8 @@ export default function App() {
   const [previewOpts, setPreviewOpts] = useState<{
     openBluetooth?: boolean;
     autoSaveJpg?: boolean;
+    autoSavePdf?: boolean;
+    printOptions?: PrintOptionsConfig;
   }>({});
   const [weather, setWeather] = useState<WeatherState | null>(() => {
     const cached = loadStorage<WeatherState | null>('vl_weather_snapshot', null);
@@ -995,10 +1100,15 @@ export default function App() {
   const lastFishingAlertDayRef = useRef<string>('');
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
+  const quickSettingsStateHydratedRef = useRef(false);
   const mainScrollRef = useRef<HTMLElement>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
+  const [webBrowserFullScreen, setWebBrowserFullScreen] = useState(false);
+  useEffect(() => { if (activeTab !== 'web') setWebBrowserFullScreen(false); }, [activeTab]);
   const bottomNavIdleTimerRef = useRef<number | null>(null);
+  const bottomNavLastScrollTopRef = useRef<WeakMap<EventTarget, number>>(new WeakMap());
+  const bottomNavTouchStartRef = useRef<{ x: number; y: number; target: EventTarget | null } | null>(null);
 
   const activeTabRef = useRef<TabId>(activeTab);
   activeTabRef.current = activeTab;
@@ -1035,7 +1145,6 @@ export default function App() {
     { id: 'settings', label: 'Cài đặt', icon: 'settings' },
   ];
 
-  const [tabSlideDir, setTabSlideDir] = useState<'left' | 'right' | null>(null);
   const swipeTouchRef = useRef<{
     active: boolean;
     handled: boolean;
@@ -1046,20 +1155,12 @@ export default function App() {
     target: HTMLElement | null;
   }>({ active: false, handled: false, locked: 'none', startX: 0, startY: 0, lastX: 0, target: null });
 
-  const swipeRafRef = useRef<number | null>(null);
-  const pendingSwipeDxRef = useRef(0);
-  const applySwipeTransform = (dx: number) => {
-    const currIdx = tabs.findIndex((t) => t.id === activeTabRef.current);
-    const atStartEdge = currIdx <= 0 && dx > 0;
-    const atEndEdge = currIdx >= tabs.length - 1 && dx < 0;
-    const damp = atStartEdge || atEndEdge ? 0.14 : 0.34;
-    const clamped = Math.max(-38, Math.min(38, dx * damp));
-    const main = mainScrollRef.current;
-    if (main) main.style.transform = `translate3d(${clamped}px, 0, 0)`;
-  };
 
-  const TAB_SWIPE_THRESHOLD_PX = 64;
-  const SYSTEM_EDGE_GUARD_PX = 24;
+  // Require a deliberate, clearly horizontal gesture before switching tabs.
+  const TAB_SWIPE_THRESHOLD_PX = 96;
+  const TAB_SWIPE_DIRECTION_RATIO = 1.6;
+  const TAB_SWIPE_LOCK_DISTANCE_PX = 18;
+  const SYSTEM_EDGE_GUARD_PX = 28;
 
   const [assistantVolumeHydrated, setAssistantVolumeHydrated] = useState(false);
 
@@ -1109,36 +1210,27 @@ export default function App() {
     swipeTouchRef.current.active = false;
     swipeTouchRef.current.locked = 'none';
     swipeTouchRef.current.target = null;
-    if (swipeRafRef.current !== null) {
-      window.cancelAnimationFrame(swipeRafRef.current);
-      swipeRafRef.current = null;
-    }
-    const main = mainScrollRef.current;
-    if (main) {
-      main.style.transition = 'transform 150ms cubic-bezier(0.2, 0.75, 0.25, 1)';
-      main.style.transform = 'translate3d(0, 0, 0)';
-      window.setTimeout(() => {
-        if (!swipeTouchRef.current.active && mainScrollRef.current === main) {
-          main.style.transition = '';
-          main.style.transform = '';
-          main.style.willChange = '';
-        }
-      }, 170);
-    }
   };
 
   const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (e.touches.length !== 1 || isScreenLocked || hasOpenBackModal()) {
+    // Browser fullscreen owns all horizontal gestures (including its left-edge back gesture).
+    // Never let the app-level tab pager compete with the browser while it is fullscreen.
+    if (activeTabRef.current === 'web' && webBrowserFullScreen) {
+      resetSwipeGesture();
+      return;
+    }
+    // Do not interpret keyboard editing gestures as tab navigation.
+    if (keyboardOffset > 100 || e.touches.length !== 1 || isScreenLocked || hasOpenBackModal()) {
       resetSwipeGesture();
       return;
     }
     const touch = e.touches[0];
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
-    // Leave left/right system gesture edges untouched to avoid colliding with Android Back gesture
-    if (
-      viewportWidth > 0 &&
-      (touch.clientX < SYSTEM_EDGE_GUARD_PX || touch.clientX > viewportWidth - SYSTEM_EDGE_GUARD_PX)
-    ) {
+    // App-tab paging works across the content surface. Only the outer Android
+    // system-gesture strips remain reserved for system navigation.
+    const inSafeGestureArea = touch.clientX >= SYSTEM_EDGE_GUARD_PX
+      && touch.clientX <= viewportWidth - SYSTEM_EDGE_GUARD_PX;
+    if (viewportWidth > 0 && !inSafeGestureArea) {
       resetSwipeGesture();
       return;
     }
@@ -1163,6 +1255,7 @@ export default function App() {
     const target = e.target as HTMLElement | null;
     if (
       !target ||
+      (activeTabRef.current === 'web' && isNativeAndroid() && target.closest('[aria-label="Trình duyệt web và tìm kiếm đa sàn"]')) ||
       target.closest(
         'input, textarea, select, [type="range"], [role="slider"], [role="dialog"], canvas, iframe, video, audio, .leaflet-container, [data-no-tab-swipe="true"], [contenteditable="true"]'
       )
@@ -1188,18 +1281,13 @@ export default function App() {
     const dx = touch.clientX - s.startX;
     const dy = touch.clientY - s.startY;
     if (s.locked === 'none') {
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-      if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < TAB_SWIPE_LOCK_DISTANCE_PX) return;
+      if (Math.abs(dx) > Math.abs(dy) * TAB_SWIPE_DIRECTION_RATIO) {
         if (canHorizontalAncestorScroll(s.target, dx)) {
           resetSwipeGesture();
           return;
         }
         s.locked = 'x';
-        const main = mainScrollRef.current;
-        if (main) {
-          main.style.transition = 'none';
-          main.style.willChange = 'transform';
-        }
       } else {
         s.locked = 'y';
         s.active = false;
@@ -1208,18 +1296,6 @@ export default function App() {
     }
     if (s.locked !== 'x') return;
     s.lastX = touch.clientX;
-    pendingSwipeDxRef.current = dx;
-    // Coalesce high-frequency touch events to one compositor update per display frame.
-    // This avoids redundant style writes when the panel reports more events than the
-    // display can present (especially on 120 Hz panels).
-    if (swipeRafRef.current === null) {
-      swipeRafRef.current = window.requestAnimationFrame(() => {
-        swipeRafRef.current = null;
-        if (swipeTouchRef.current.active && swipeTouchRef.current.locked === 'x') {
-          applySwipeTransform(pendingSwipeDxRef.current);
-        }
-      });
-    }
   };
 
   const handleMainTouchEnd = () => {
@@ -1231,22 +1307,6 @@ export default function App() {
     s.active = false;
     s.locked = 'none';
     s.target = null;
-    if (swipeRafRef.current !== null) {
-      window.cancelAnimationFrame(swipeRafRef.current);
-      swipeRafRef.current = null;
-    }
-    const main = mainScrollRef.current;
-    if (main) {
-      main.style.transition = 'transform 150ms cubic-bezier(0.2, 0.75, 0.25, 1)';
-      main.style.transform = 'translate3d(0, 0, 0)';
-      window.setTimeout(() => {
-        if (!swipeTouchRef.current.active && mainScrollRef.current === main) {
-          main.style.transition = '';
-          main.style.transform = '';
-          main.style.willChange = '';
-        }
-      }, 170);
-    }
 
     if (!wasActive || !wasLockedX || alreadyHandled) return;
     if (Math.abs(dx) < TAB_SWIPE_THRESHOLD_PX) return;
@@ -1255,37 +1315,122 @@ export default function App() {
     const nextIdx = dx < 0 ? Math.min(tabs.length - 1, currIdx + 1) : Math.max(0, currIdx - 1);
     if (nextIdx === currIdx) return;
     s.handled = true;
-    setTabSlideDir(nextIdx > currIdx ? 'left' : 'right');
     handleSelectTab(tabs[nextIdx].id);
-    window.setTimeout(() => setTabSlideDir(null), 240);
   };
 
-  const handleBottomNavContentScroll = () => {
+  const clearBottomNavIdleTimer = () => {
+    if (bottomNavIdleTimerRef.current !== null) {
+      window.clearTimeout(bottomNavIdleTimerRef.current);
+      bottomNavIdleTimerRef.current = null;
+    }
+  };
+
+  const hideBottomNav = () => {
+    clearBottomNavIdleTimer();
     setBottomNavAutoHidden(true);
-    if (bottomNavIdleTimerRef.current !== null) {
-      window.clearTimeout(bottomNavIdleTimerRef.current);
-    }
-    bottomNavIdleTimerRef.current = window.setTimeout(() => {
-      setBottomNavAutoHidden(false);
-      bottomNavIdleTimerRef.current = null;
-    }, 800);
   };
 
-  // Capture scrolls from the main page and nested scroll containers on every tab.
-  // The fixed navigation reappears after scrolling settles; keyboard handling remains independent.
-  useEffect(() => {
+  // A downward gesture explicitly reveals the dock and keeps it visible until
+  // the next upward gesture. Tab changes may still use the timed reveal below.
+  const showBottomNav = () => {
+    clearBottomNavIdleTimer();
     setBottomNavAutoHidden(false);
-    if (bottomNavIdleTimerRef.current !== null) {
-      window.clearTimeout(bottomNavIdleTimerRef.current);
+  };
+
+  const showBottomNavTemporarily = () => {
+    showBottomNav();
+    // Do not auto-hide navigation while browsing the Web tab.
+    if (activeTabRef.current === 'web') return;
+    bottomNavIdleTimerRef.current = window.setTimeout(() => {
+      setBottomNavAutoHidden(true);
       bottomNavIdleTimerRef.current = null;
+    }, 3000);
+  };
+
+  const handleBottomNavVerticalSwipe = (direction: 'up' | 'down') => {
+    if (direction === 'up') hideBottomNav();
+    else showBottomNav();
+  };
+
+  // Directional navigation: upward content movement hides the bar; downward
+  // movement reveals it until the next upward gesture, including at scroll boundaries.
+  const handleBottomNavContentScroll = (event?: Event | React.UIEvent<HTMLElement>) => {
+    // Native WebView scroll notifications do not identify finger direction.
+    // Directional touch gestures are forwarded separately by EmbeddedBrowserManager.
+    if (!event) return;
+    const eventTarget = event.target;
+    const scrollTarget = eventTarget instanceof HTMLElement
+      ? eventTarget
+      : document.scrollingElement as HTMLElement | null;
+    if (!scrollTarget) return;
+
+    const currentTop = scrollTarget.scrollTop;
+    const previousTop = bottomNavLastScrollTopRef.current.get(scrollTarget);
+    bottomNavLastScrollTopRef.current.set(scrollTarget, currentTop);
+    if (previousTop === undefined) return;
+
+    const delta = currentTop - previousTop;
+    if (delta > 2) {
+      // This also hides immediately when the downward content scroll reaches the page end.
+      hideBottomNav();
+    } else if (delta < -2) {
+      showBottomNav();
     }
-    const onScroll = () => handleBottomNavContentScroll();
+  };
+
+  // Touch direction also handles edge cases where the page cannot scroll further
+  // (especially a downward swipe while already at the bottom).
+  useEffect(() => {
+    bottomNavLastScrollTopRef.current = new WeakMap();
+    showBottomNavTemporarily();
+
+    const ignoredTouchTarget = (target: EventTarget | null) => {
+      const element = target instanceof Element ? target : null;
+      return Boolean(element?.closest(
+        'input, textarea, select, [type="range"], [role="slider"], [role="dialog"], canvas, iframe, video, audio, .leaflet-container, [data-no-tab-swipe="true"], [contenteditable="true"]'
+      ));
+    };
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1 || isScreenLocked || ignoredTouchTarget(event.target)) {
+        bottomNavTouchStartRef.current = null;
+        return;
+      }
+      const touch = event.touches[0];
+      bottomNavTouchStartRef.current = { x: touch.clientX, y: touch.clientY, target: event.target };
+    };
+
+    const onTouchEnd = (event: TouchEvent) => {
+      const start = bottomNavTouchStartRef.current;
+      bottomNavTouchStartRef.current = null;
+      if (!start || event.changedTouches.length !== 1) return;
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dy) < 32 || Math.abs(dy) < Math.abs(dx) * 1.2) return;
+      if (dy < 0) hideBottomNav();
+      else showBottomNav();
+    };
+
+    const onTouchCancel = () => { bottomNavTouchStartRef.current = null; };
+    const onScroll = (event: Event) => handleBottomNavContentScroll(event);
     window.addEventListener('scroll', onScroll, true);
-    return () => window.removeEventListener('scroll', onScroll, true);
+    window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+    window.addEventListener('touchcancel', onTouchCancel, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('touchend', onTouchEnd, true);
+      window.removeEventListener('touchcancel', onTouchCancel, true);
+      clearBottomNavIdleTimer();
+      bottomNavTouchStartRef.current = null;
+    };
   }, [activeTab]);
 
   useEffect(() => () => {
-    if (bottomNavIdleTimerRef.current !== null) window.clearTimeout(bottomNavIdleTimerRef.current);
+    clearBottomNavIdleTimer();
   }, []);
 
   useEffect(() => {
@@ -1298,9 +1443,8 @@ export default function App() {
         ? Math.min(tabs.length - 1, currentIndex + 1)
         : Math.max(0, currentIndex - 1);
       if (nextIndex === currentIndex) return;
-      setTabSlideDir(detail.direction === 'next' ? 'left' : 'right');
+      // Switch tabs without animating the entire WebView/main scroll surface.
       handleSelectTab(tabs[nextIndex].id);
-      window.setTimeout(() => setTabSlideDir(null), 240);
     };
     window.addEventListener('vl-native-web-tab-swipe', onNativeWebTabSwipe);
     return () => window.removeEventListener('vl-native-web-tab-swipe', onNativeWebTabSwipe);
@@ -1328,6 +1472,7 @@ export default function App() {
     else if (tabId === 'inventory') { setSalesSection('inventory'); tabId = 'orders'; }
     else if (tabId === 'orders') { setSalesSection('create'); }
     setSessionTabRestored(true);
+    showBottomNavTemporarily();
     const prevTab = activeTabRef.current;
     if (options?.assistantMovieSession && prevTab === 'assistant' && tabId === 'web') {
       assistantMovieSessionRef.current = { sourceTab: prevTab, startedAt: Date.now() };
@@ -1461,25 +1606,38 @@ export default function App() {
         // Re-read live refs and durable delete markers after each write; repeat until
         // the snapshot being committed matches the latest React state.
         let snapshotStable = false;
-        for (let attempt = 0; attempt < 4; attempt++) {
+        let roomBaseline = {
+          orders: safeArray<Order>(rows?.vl_orders),
+          customers: safeArray<Customer>(rows?.vl_customers),
+          inventory: safeArray<InventoryItem>(rows?.vl_inventory),
+        };
+        for (let attempt = 0; attempt < 6; attempt++) {
           const ordersBeforeSync = ordersRef.current;
           const customersBeforeSync = customersRef.current;
           const inventoryBeforeSync = inventoryRef.current;
           const markersBeforeSync = readBusinessDeletionMarkers(uid);
-          const synced = await nativeSyncBusinessRecordsToRoom(uid, {
-            vl_orders: nextOrders,
-            vl_customers: nextCustomers,
-            vl_inventory: nextInventory,
-          }, true);
-          if (!synced) throw new Error('Không thể đồng bộ dữ liệu bán hàng vào Room Native.');
+          const currentDeletedIds = {
+            orders: [...deletedIds.orders, ...markersBeforeSync.orders],
+            customers: [...deletedIds.customers, ...markersBeforeSync.customers],
+            inventory: [...deletedIds.inventory, ...markersBeforeSync.inventory],
+          };
+          const result = await nativeApplyBusinessDelta(uid, {
+            orders: buildNativeBusinessDeltaBucket(roomBaseline.orders, nextOrders, currentDeletedIds.orders),
+            customers: buildNativeBusinessDeltaBucket(roomBaseline.customers, nextCustomers, currentDeletedIds.customers),
+            inventory: buildNativeBusinessDeltaBucket(roomBaseline.inventory, nextInventory, currentDeletedIds.inventory),
+          });
+          if (!result) throw new Error('Không thể đồng bộ các bản ghi thay đổi vào Room Native.');
+          if (result.applied === false || result.conflict === true) {
+            throw new Error(`XUNG ĐỘT DỮ LIỆU: ${String(result.message || 'Room từ chối cập nhật. Dữ liệu chỉnh sửa vẫn được giữ ở giao diện; cần tải lại dữ liệu mới nhất trước khi lưu lại.')}`);
+          }
           if (cancelled) return;
 
-          const markersAfterSync = readBusinessDeletionMarkers(uid);
-          const currentDeletedIds = {
-            orders: [...deletedIds.orders, ...markersAfterSync.orders],
-            customers: [...deletedIds.customers, ...markersAfterSync.customers],
-            inventory: [...deletedIds.inventory, ...markersAfterSync.inventory],
+          roomBaseline = {
+            orders: normalizeOrderRecords(result.orders),
+            customers: normalizeCustomerRecords(result.customers),
+            inventory: normalizeInventoryRecords(result.inventory),
           };
+          const markersAfterSync = readBusinessDeletionMarkers(uid);
           const liveOrders = ordersRef.current;
           const liveCustomers = customersRef.current;
           const liveInventory = inventoryRef.current;
@@ -1490,18 +1648,26 @@ export default function App() {
             || JSON.stringify(markersBeforeSync) !== JSON.stringify(markersAfterSync);
 
           if (!changedDuringSync) {
+            nextOrders = roomBaseline.orders;
+            nextCustomers = roomBaseline.customers;
+            nextInventory = roomBaseline.inventory;
             snapshotStable = true;
             break;
           }
 
+          const latestDeletedIds = {
+            orders: [...deletedIds.orders, ...markersAfterSync.orders],
+            customers: [...deletedIds.customers, ...markersAfterSync.customers],
+            inventory: [...deletedIds.inventory, ...markersAfterSync.inventory],
+          };
           nextOrders = normalizeOrderRecords(mergeById<Order>(
-            liveOrders, nextOrders, currentDeletedIds.orders, true
+            liveOrders, roomBaseline.orders, latestDeletedIds.orders, true
           ));
           nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
-            liveCustomers, nextCustomers, currentDeletedIds.customers, true
+            liveCustomers, roomBaseline.customers, latestDeletedIds.customers, true
           ));
           nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
-            liveInventory, nextInventory, currentDeletedIds.inventory, true
+            liveInventory, roomBaseline.inventory, latestDeletedIds.inventory, true
           ));
         }
         if (!snapshotStable) {
@@ -1511,6 +1677,12 @@ export default function App() {
         if (!clearBusinessDeletionMarkers(uid)) {
           throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
         }
+        nativeBusinessBaselineRef.current = {
+          uid,
+          orders: nextOrders,
+          customers: nextCustomers,
+          inventory: nextInventory,
+        };
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
@@ -1528,26 +1700,116 @@ export default function App() {
     return () => { cancelled = true; };
   }, [appReady, googleProfile?.uid]);
 
-  // Keep Room synchronized with changes made from the React sales screens too.
-  // This makes React-side deletes durable across restarts, not just Native Compose deletes.
+  // React remains the existing UI. Only changed records are sent to Room, with
+  // their last-read versions; stale devices cannot replace a newer full snapshot.
   useEffect(() => {
     const uid = String(googleProfile?.uid || '').trim();
     if (!appReady || !businessHydrationReady || !uid || !isNativeAndroid()) return;
-    let cancelled = false;
-    void nativeSyncBusinessRecordsToRoom(uid, {
-      vl_orders: orders,
-      vl_customers: customers,
-      vl_inventory: inventory,
-    }, true).then((synced) => {
-      if (!synced && !cancelled) {
-        console.warn('[VĨ LƯƠNG] Không thể đồng bộ thay đổi bán hàng React vào Room Native.');
+    const baseline = nativeBusinessBaselineRef.current;
+    if (!baseline || baseline.uid !== uid) return;
+    if (nativeBusinessSyncBusyRef.current) {
+      nativeBusinessSyncQueuedRef.current = true;
+      return;
+    }
+    nativeBusinessSyncBusyRef.current = true;
+
+    void (async () => {
+      try {
+        let attempts = 0;
+        do {
+          nativeBusinessSyncQueuedRef.current = false;
+          attempts += 1;
+          const current = {
+            orders: ordersRef.current,
+            customers: customersRef.current,
+            inventory: inventoryRef.current,
+          };
+          const beforeOrders = current.orders;
+          const beforeCustomers = current.customers;
+          const beforeInventory = current.inventory;
+          const base = nativeBusinessBaselineRef.current;
+          if (!base || base.uid !== uid) break;
+
+          const delta = {
+            orders: buildNativeBusinessDeltaBucket(base.orders, current.orders),
+            customers: buildNativeBusinessDeltaBucket(base.customers, current.customers),
+            inventory: buildNativeBusinessDeltaBucket(base.inventory, current.inventory),
+          };
+          const hasChanges = Object.values(delta).some((bucket) =>
+            bucket.upserts.length > 0 || bucket.deletes.length > 0
+          );
+          if (!hasChanges) break;
+
+          const result = await nativeApplyBusinessDelta(uid, delta);
+          if (!result) throw new Error('Native Room không nhận được các bản ghi thay đổi.');
+          if (result.applied === false || result.conflict === true) {
+            throw new Error(`XUNG ĐỘT DỮ LIỆU: ${String(result.message || 'Room từ chối cập nhật. Dữ liệu chỉnh sửa vẫn được giữ ở giao diện; cần tải lại dữ liệu mới nhất trước khi lưu lại.')}`);
+          }
+          const authoritative = {
+            orders: normalizeOrderRecords(result.orders),
+            customers: normalizeCustomerRecords(result.customers),
+            inventory: normalizeInventoryRecords(result.inventory),
+          };
+          nativeBusinessBaselineRef.current = { uid, ...authoritative };
+
+          const changedWhileSaving =
+            ordersRef.current !== beforeOrders
+            || customersRef.current !== beforeCustomers
+            || inventoryRef.current !== beforeInventory;
+          if (changedWhileSaving) {
+            nativeBusinessSyncQueuedRef.current = true;
+            continue;
+          }
+
+          ordersRef.current = authoritative.orders;
+          customersRef.current = authoritative.customers;
+          inventoryRef.current = authoritative.inventory;
+          setOrders(authoritative.orders);
+          setCustomers(authoritative.customers);
+          setInventory(authoritative.inventory);
+          saveStorageSafe('vl_orders', authoritative.orders);
+          saveStorageSafe('vl_customers', authoritative.customers);
+          saveStorageSafe('vl_inventory', authoritative.inventory);
+          clearBusinessDeletionMarkers(uid);
+          setBusinessHydrationError('');
+        } while (nativeBusinessSyncQueuedRef.current && attempts < 6);
+
+        if (nativeBusinessSyncQueuedRef.current) {
+          setBusinessHydrationError('Dữ liệu thay đổi liên tục; chưa thể đồng bộ an toàn. Hãy thử lại.');
+        }
+      } catch (error) {
+        console.warn('[VĨ LƯƠNG] Đồng bộ bản ghi React → Native Room bị chặn:', error);
+        const syncErrorMessage = error instanceof Error ? error.message : 'Không thể đồng bộ thay đổi vào Room Native.';
+        setBusinessHydrationError(syncErrorMessage);
+        // A version conflict is an explicit rejected write. Do not replace the
+        // user's just-edited React/local snapshot with the older Room row here.
+        if (syncErrorMessage.includes('XUNG ĐỘT DỮ LIỆU')) return;
+        try {
+          const room = await nativeReadBusinessRecordsFromRoom(uid);
+          if (room?.records) {
+            const authoritative = {
+              orders: normalizeOrderRecords(room.records.vl_orders),
+              customers: normalizeCustomerRecords(room.records.vl_customers),
+              inventory: normalizeInventoryRecords(room.records.vl_inventory),
+            };
+            nativeBusinessBaselineRef.current = { uid, ...authoritative };
+            ordersRef.current = authoritative.orders;
+            customersRef.current = authoritative.customers;
+            inventoryRef.current = authoritative.inventory;
+            setOrders(authoritative.orders);
+            setCustomers(authoritative.customers);
+            setInventory(authoritative.inventory);
+            saveStorageSafe('vl_orders', authoritative.orders);
+            saveStorageSafe('vl_customers', authoritative.customers);
+            saveStorageSafe('vl_inventory', authoritative.inventory);
+          }
+        } catch (readError) {
+          console.warn('[VĨ LƯƠNG] Không đọc lại được Room sau lỗi đồng bộ:', readError);
+        }
+      } finally {
+        nativeBusinessSyncBusyRef.current = false;
       }
-    }).catch((error: unknown) => {
-      if (!cancelled) console.warn('[VĨ LƯƠNG] Đồng bộ dữ liệu bán hàng React thất bại:', error);
-    });
-    return () => {
-      cancelled = true;
-    };
+    })();
   }, [appReady, businessHydrationReady, googleProfile?.uid, orders, customers, inventory]);
   // Native Compose writes business records directly to Room. Refresh React state and
   // localStorage after the overlay closes so legacy screens and Google Drive backups
@@ -1593,103 +1855,76 @@ export default function App() {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (disposed) return;
         if (!room?.records) throw new Error('Không đọc được dữ liệu Room sau khi đóng Native Shell.');
-        const mergeRefreshRows = <T extends { id?: string }>(
-          localRows: unknown,
-          roomRows: unknown,
-          deletedIds: Set<string>,
-          preferLatestLocal: boolean
-        ): T[] => {
-          const merged = new Map<string, T>();
-          const addRows = (source: unknown) => {
-            safeArray<unknown>(source).forEach((candidate, index) => {
-              if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
-              const row = candidate as T;
-              const id = String(row.id || 'row-' + index);
-              if (!deletedIds.has(id)) merged.set(id, row);
-            });
-          };
-          if (preferLatestLocal) {
-            addRows(roomRows);
-            addRows(localRows);
-          } else {
-            addRows(roomRows);
-          }
-          return Array.from(merged.values());
+        const nativeBaseline = nativeSessionBaseline || {
+          orders: normalizeOrderRecords(room.records.vl_orders),
+          customers: normalizeCustomerRecords(room.records.vl_customers),
+          inventory: normalizeInventoryRecords(room.records.vl_inventory),
         };
-        const roomDeletedIds = room.businessDeletedIds;
-        let localDeletedIds = readBusinessDeletionMarkers(uid);
-        const getDeletedSets = (markers: BusinessDeletionMarkers) => ({
-          orders: new Set([...(roomDeletedIds?.orders || []), ...markers.orders]),
-          customers: new Set([...(roomDeletedIds?.customers || []), ...markers.customers]),
-          inventory: new Set([...(roomDeletedIds?.inventory || []), ...markers.inventory]),
-        });
-        let deletedIds = getDeletedSets(localDeletedIds);
-        let nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
-          ordersRef.current, room.records.vl_orders, deletedIds.orders,
-          ordersChangedDuringNativeSession || ordersRef.current !== ordersAtRefreshStart
-        ));
-        let nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
-          customersRef.current, room.records.vl_customers, deletedIds.customers,
-          customersChangedDuringNativeSession || customersRef.current !== customersAtRefreshStart
-        ));
-        let nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
-          inventoryRef.current, room.records.vl_inventory, deletedIds.inventory,
-          inventoryChangedDuringNativeSession || inventoryRef.current !== inventoryAtRefreshStart
-        ));
-
+        let deltaBase = nativeBaseline;
+        let lastResult: Awaited<ReturnType<typeof nativeApplyBusinessDelta>> = null;
         let snapshotStable = false;
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const ordersBeforeSync = ordersRef.current;
-          const customersBeforeSync = customersRef.current;
-          const inventoryBeforeSync = inventoryRef.current;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const before = nativeSessionBaseline ? {
+            orders: ordersRef.current,
+            customers: customersRef.current,
+            inventory: inventoryRef.current,
+          } : {
+            orders: nativeBaseline.orders,
+            customers: nativeBaseline.customers,
+            inventory: nativeBaseline.inventory,
+          };
           const markersBeforeSync = readBusinessDeletionMarkers(uid);
-          const synced = await nativeSyncBusinessRecordsToRoom(uid, {
-            vl_orders: nextOrders,
-            vl_customers: nextCustomers,
-            vl_inventory: nextInventory,
-          }, true);
-          if (!synced) throw new Error('Không thể hợp nhất dữ liệu Native và các dấu xóa còn chờ.');
+          const result = await nativeApplyBusinessDelta(uid, {
+            orders: buildNativeBusinessDeltaBucket(deltaBase.orders, before.orders, markersBeforeSync.orders),
+            customers: buildNativeBusinessDeltaBucket(deltaBase.customers, before.customers, markersBeforeSync.customers),
+            inventory: buildNativeBusinessDeltaBucket(deltaBase.inventory, before.inventory, markersBeforeSync.inventory),
+          });
+          if (!result) throw new Error('Không thể áp dụng thay đổi React vào Room sau khi đóng Native Shell.');
+          if (result.applied === false || result.conflict === true) {
+            throw new Error(`XUNG ĐỘT DỮ LIỆU: ${String(result.message || 'Room từ chối cập nhật. Dữ liệu chỉnh sửa vẫn được giữ ở giao diện; cần tải lại dữ liệu mới nhất trước khi lưu lại.')}`);
+          }
           if (disposed) return;
-          localDeletedIds = readBusinessDeletionMarkers(uid);
-          deletedIds = getDeletedSets(localDeletedIds);
-          const liveOrders = ordersRef.current;
-          const liveCustomers = customersRef.current;
-          const liveInventory = inventoryRef.current;
-          const changedDuringSync =
-            liveOrders !== ordersBeforeSync
-            || liveCustomers !== customersBeforeSync
-            || liveInventory !== inventoryBeforeSync
-            || JSON.stringify(markersBeforeSync) !== JSON.stringify(localDeletedIds);
-          if (!changedDuringSync) {
+          lastResult = result;
+
+          const markersAfterSync = readBusinessDeletionMarkers(uid);
+          const changedDuringSync = nativeSessionBaseline && (
+            ordersRef.current !== before.orders
+            || customersRef.current !== before.customers
+            || inventoryRef.current !== before.inventory
+          );
+          const markersChanged = JSON.stringify(markersBeforeSync) !== JSON.stringify(markersAfterSync);
+          if (!changedDuringSync && !markersChanged) {
             snapshotStable = true;
             break;
           }
-          nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
-            liveOrders, nextOrders, deletedIds.orders, true
-          ));
-          nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
-            liveCustomers, nextCustomers, deletedIds.customers, true
-          ));
-          nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
-            liveInventory, nextInventory, deletedIds.inventory, true
-          ));
+          // The last request is already committed. Only compare newer React edits
+          // against the local arrays captured immediately before that request.
+          deltaBase = before;
         }
-        if (!snapshotStable) {
-          throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể đồng bộ Native an toàn. Hãy thử lại.');
+        if (!snapshotStable || !lastResult) {
+          throw new Error('Dữ liệu bán hàng tiếp tục thay đổi; chưa thể hoàn tất đồng bộ Native an toàn.');
         }
         if (disposed) return;
         if (!clearBusinessDeletionMarkers(uid)) {
           throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
         }
+        const authoritative = {
+          orders: normalizeOrderRecords(lastResult.orders),
+          customers: normalizeCustomerRecords(lastResult.customers),
+          inventory: normalizeInventoryRecords(lastResult.inventory),
+        };
         nativeShellSessionBaselineRef.current = null;
-        setOrders(nextOrders);
-        setCustomers(nextCustomers);
-        setInventory(nextInventory);
-        saveStorageSafe('vl_orders', nextOrders);
-        saveStorageSafe('vl_customers', nextCustomers);
-        saveStorageSafe('vl_inventory', nextInventory);
+        nativeBusinessBaselineRef.current = { uid, ...authoritative };
+        ordersRef.current = authoritative.orders;
+        customersRef.current = authoritative.customers;
+        inventoryRef.current = authoritative.inventory;
+        setOrders(authoritative.orders);
+        setCustomers(authoritative.customers);
+        setInventory(authoritative.inventory);
+        saveStorageSafe('vl_orders', authoritative.orders);
+        saveStorageSafe('vl_customers', authoritative.customers);
+        saveStorageSafe('vl_inventory', authoritative.inventory);
         setBusinessHydrationReady(true);
-        setBusinessHydrationError('');
       } catch (error) {
         if (!disposed) {
           setBusinessHydrationReady(false);
@@ -2419,12 +2654,19 @@ export default function App() {
         : { ...previous, notificationReadingEnabled: enabled });
     };
     void bridge.getQuickSettingsFeatureStates?.().then((state) => {
-      if (active && state && typeof state.notificationReaderEnabled === 'boolean') {
+      if (!active) return;
+      if (state && typeof state.notificationReaderEnabled === 'boolean') {
         applyReaderState(state.notificationReaderEnabled);
       }
-    }).catch(() => {});
+      // Do not push persisted React defaults to Android until the native source
+      // of truth has been read; this prevents startup from overwriting a Tile tap.
+      quickSettingsStateHydratedRef.current = true;
+    }).catch(() => {
+      // Keep native writes disabled when the source of truth could not be read.
+    });
     const listenerRequest = bridge.addListener?.('quickSettingsFeatureStateChanged', (state: any) => {
       if (state && typeof state.notificationReaderEnabled === 'boolean') {
+        quickSettingsStateHydratedRef.current = true;
         applyReaderState(state.notificationReaderEnabled);
       }
     });
@@ -2439,6 +2681,28 @@ export default function App() {
       void stateHandle?.remove().catch(() => {});
     };
   }, [appReady]);
+
+  // App switches and the Notification Reader Quick Settings Tile share one native
+  // persisted state. Compare before writing to avoid event loops and preserve Tile changes.
+  useEffect(() => {
+    if (!appReady || !isNativeAndroid() || !quickSettingsStateHydratedRef.current) return;
+    const bridge = getBridge();
+    if (!bridge?.getQuickSettingsFeatureStates || !bridge?.setNotificationReaderEnabled) return;
+    const getStates = bridge.getQuickSettingsFeatureStates.bind(bridge);
+    const setReaderEnabled = bridge.setNotificationReaderEnabled.bind(bridge);
+    let active = true;
+    void getStates().then((state) => {
+      if (!active || typeof state?.notificationReaderEnabled !== 'boolean') return;
+      const desired = settings.notificationReadingEnabled !== false;
+      if (state.notificationReaderEnabled !== desired) {
+        return setReaderEnabled({ enabled: desired });
+      }
+      return undefined;
+    }).catch((error) => {
+      console.warn('[QuickSettings] Could not reconcile notification-reader switch:', error);
+    });
+    return () => { active = false; };
+  }, [appReady, settings.notificationReadingEnabled]);
 
   // Listen to native Android lockScreenWake, deviceLockState and nativeNotification events ONLY after appReady
   useEffect(() => {
@@ -3156,17 +3420,18 @@ export default function App() {
     if (!appReady) return;
     let unsub = () => {};
     let openTimer: number | null = null;
+    const cancelLoginPrompt = () => {
+      if (openTimer !== null) {
+        window.clearTimeout(openTimer);
+        openTimer = null;
+      }
+    };
     void initFirebaseConfig().catch(() => {});
     try {
       unsub = initGoogleAuth(
         (userProfile, token) => {
-          // Native FirebaseAuth can finish restoring its persisted Google session
-          // after the WebView has mounted. Cancel any pending first-login prompt
-          // as soon as that existing account is recovered.
-          if (openTimer !== null) {
-            window.clearTimeout(openTimer);
-            openTimer = null;
-          }
+          // A restored native Firebase identity always wins over the onboarding timer.
+          cancelLoginPrompt();
           const profile = profileFromFirebaseUser(userProfile);
           setGoogleProfile(profile);
           setGoogleAccessReady(Boolean(token));
@@ -3176,25 +3441,19 @@ export default function App() {
         },
         () => {
           setGoogleAccessReady(Boolean(getGoogleAccessToken()));
+          // Start the login prompt grace period only after initGoogleAuth has
+          // completed its first native account check; listener registration follows.
+          cancelLoginPrompt();
+          openTimer = window.setTimeout(() => {
+            openTimer = null;
+            if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
+              setLoginRestoreModal({ step: 'login' });
+            }
+          }, 6000);
         }
       );
     } catch {
       // Allow running offline seamlessly if Firebase init is skipped/unconfigured
-    }
-
-    try {
-      if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
-        // Re-check at fire time: the native Firebase plugin may still be restoring
-        // the previous user's session when this timer is first scheduled.
-        openTimer = window.setTimeout(() => {
-          openTimer = null;
-          if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
-            setLoginRestoreModal({ step: 'login' });
-          }
-        }, 1800);
-      }
-    } catch {
-      // Ignore storage failure
     }
 
     return () => {
@@ -3203,7 +3462,7 @@ export default function App() {
       } catch {
         // Ignore
       }
-      if (openTimer !== null) window.clearTimeout(openTimer);
+      cancelLoginPrompt();
     };
   }, [appReady]);
 
@@ -3326,17 +3585,18 @@ export default function App() {
 
     // Explicitly supplied backup arrays supersede tombstones. Categories omitted
     // by a partial restore retain their current Room/local rows minus pending deletes.
-    const nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders)
+    let nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders)
       ? snapshot.orders
       : keepNotDeleted<Order>(baseOrders, deleted.orders));
-    const nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers)
+    let nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers)
       ? snapshot.customers
       : keepNotDeleted<Customer>(baseCustomers, deleted.customers));
-    const nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory)
+    let nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory)
       ? snapshot.inventory
       : keepNotDeleted<InventoryItem>(baseInventory, deleted.inventory));
 
-    // Commit to Room before changing localStorage or clearing tombstones.
+    // User-confirmed restore is authoritative. Read the committed Room versions
+    // back before publishing them to React so the next edit carries the right base.
     if (isNativeAndroid() && uid) {
       const synced = await nativeSyncBusinessRecordsToRoom(uid, {
         vl_orders: nextOrders,
@@ -3346,6 +3606,19 @@ export default function App() {
       if (!synced) {
         throw new Error('Không thể đồng bộ bản khôi phục vào Room Native; chưa áp dụng dữ liệu.');
       }
+      const committedRoom = await nativeReadBusinessRecordsFromRoom(uid);
+      if (!committedRoom?.records) {
+        throw new Error('Room đã nhận bản khôi phục nhưng chưa đọc lại được để xác minh phiên bản.');
+      }
+      nextOrders = normalizeOrderRecords(committedRoom.records.vl_orders);
+      nextCustomers = normalizeCustomerRecords(committedRoom.records.vl_customers);
+      nextInventory = normalizeInventoryRecords(committedRoom.records.vl_inventory);
+      nativeBusinessBaselineRef.current = {
+        uid,
+        orders: nextOrders,
+        customers: nextCustomers,
+        inventory: nextInventory,
+      };
     }
 
     const mergedSnapshot = {
@@ -3374,6 +3647,9 @@ export default function App() {
     setOrders(nextOrders);
     setCustomers(nextCustomers);
     setInventory(nextInventory);
+    if (!isNativeAndroid() || !uid) {
+      nativeBusinessBaselineRef.current = null;
+    }
   };
 
   useEffect(() => {
@@ -4635,7 +4911,7 @@ export default function App() {
           lower === 'in'
         ) {
           setPostSaveReview(null);
-          setPreviewOpts({ openBluetooth: true, autoSaveJpg: false });
+          setPreviewOpts({ openBluetooth: false, autoSaveJpg: false });
           setPreviewOrder(targetOrder);
           return;
         }
@@ -5602,6 +5878,36 @@ export default function App() {
           });
         });
     },
+    'invoice:preview': (payload) => {
+      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown; options?: PrintOptionsConfig };
+      if (!item.order || typeof item.order !== 'object') {
+        persistNativeShellActionResult('invoice:preview', { message: 'Đơn hàng không hợp lệ.' });
+        return;
+      }
+      setPreviewOpts({ openBluetooth: false, printOptions: item.options });
+      setPreviewOrder(item.order as Order);
+      persistNativeShellActionResult('invoice:preview', { message: 'Đã mở xem trước hóa đơn đầy đủ.' });
+    },
+    'invoice:exportPdf': (payload) => {
+      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown; options?: PrintOptionsConfig };
+      if (!item.order || typeof item.order !== 'object') {
+        persistNativeShellActionResult('invoice:exportPdf', { message: 'Đơn hàng không hợp lệ.' });
+        return;
+      }
+      setPreviewOpts({ openBluetooth: false, autoSaveJpg: false, autoSavePdf: true, printOptions: item.options });
+      setPreviewOrder(item.order as Order);
+      persistNativeShellActionResult('invoice:exportPdf', { message: 'Đang tạo và lưu PDF hóa đơn theo tùy chọn đã chọn.' });
+    },
+    'invoice:exportJpg': (payload) => {
+      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown; options?: PrintOptionsConfig };
+      if (!item.order || typeof item.order !== 'object') {
+        persistNativeShellActionResult('invoice:exportJpg', { message: 'Đơn hàng không hợp lệ.' });
+        return;
+      }
+      setPreviewOpts({ openBluetooth: false, autoSaveJpg: true, printOptions: item.options });
+      setPreviewOrder(item.order as Order);
+      persistNativeShellActionResult('invoice:exportJpg', { message: 'Đang tạo và lưu JPG hóa đơn theo tùy chọn đã chọn.' });
+    },
     'invoice:savePrintFields': (payload) => {
       if (!payload || typeof payload !== 'object') return;
       try {
@@ -5729,12 +6035,15 @@ export default function App() {
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
             templateId: rawOptions.templateId || 'standard',
+            productImageOverride: rawOptions.productImageOverride,
+            businessLogoUrl: settings.businessLogoUrl || '',
             fields: {
               showWarranty: rawOptions.fields?.showWarranty !== false,
               showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
               showDeposit: rawOptions.fields?.showDeposit !== false,
               showRemaining: rawOptions.fields?.showRemaining !== false,
               showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showBusinessLogo: rawOptions.fields?.showBusinessLogo !== false,
               showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
             },
           };
@@ -5742,8 +6051,8 @@ export default function App() {
           const ip = String(item.printer?.ip || saved?.ip || '').trim();
           const port = Number(item.printer?.port || saved?.port || 9100);
           if (!ip) throw new Error('Chưa lưu địa chỉ IP máy in Wi-Fi.');
-          const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
-          const result = await nativePrintOverWifi({ ip, port, text: lines.join('\n'), copies: options.copies });
+          const payloadBytes = await buildOrderEscPosPayload(order, settings.ownerName || 'Trần Vĩ Lương', options);
+          const result = await nativePrintOverWifi({ ip, port, escPosBase64: escPosPayloadToBase64(payloadBytes), copies: options.copies });
           persistNativeShellActionResult('invoice:printWifi', {
             message: result.printed ? `Đã gửi hóa đơn ${order.orderCode || ''} tới ${ip}:${port}.` : result.error || 'Máy in không nhận lệnh.',
           });
@@ -5770,12 +6079,15 @@ export default function App() {
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
             templateId: rawOptions.templateId || 'standard',
+            productImageOverride: rawOptions.productImageOverride,
+            businessLogoUrl: settings.businessLogoUrl || '',
             fields: {
               showWarranty: rawOptions.fields?.showWarranty !== false,
               showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
               showDeposit: rawOptions.fields?.showDeposit !== false,
               showRemaining: rawOptions.fields?.showRemaining !== false,
               showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showBusinessLogo: rawOptions.fields?.showBusinessLogo !== false,
               showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
             },
           };
@@ -5809,12 +6121,14 @@ export default function App() {
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
             templateId: rawOptions.templateId || 'standard',
+            productImageOverride: rawOptions.productImageOverride,
             fields: {
               showWarranty: rawOptions.fields?.showWarranty !== false,
               showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
               showDeposit: rawOptions.fields?.showDeposit !== false,
               showRemaining: rawOptions.fields?.showRemaining !== false,
               showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showBusinessLogo: rawOptions.fields?.showBusinessLogo !== false,
               showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
             },
           };
@@ -5843,9 +6157,11 @@ export default function App() {
               ? `<img class="${className}" src="${escapeHtml(source)}" alt="${escapeHtml(alt)}">`
               : '';
           const productImageSource = options.includeImage
-            ? safeInvoiceImageSource(order.productImage)
+            ? safeInvoiceImageSource(options.productImageOverride || order.productImage)
             : '';
-          const businessLogoSource = safeInvoiceImageSource(settings.businessLogoUrl);
+          const businessLogoSource = options.fields?.showBusinessLogo !== false
+            ? safeInvoiceImageSource(settings.businessLogoUrl)
+            : '';
           const signatureSource = options.includeSignature
             ? safeInvoiceImageSource(settings.signatureImageUrl)
             : '';
@@ -5864,9 +6180,11 @@ export default function App() {
                 ))
                 .join('')
             : '';
-          const pageSize = options.paperSize === 'A4' || options.paperSize === 'A5'
+          const pageSize = options.paperSize === 'A4' || options.paperSize === 'A5' || options.paperSize === 'A6' || options.paperSize === 'A7'
             ? options.paperSize
-            : `${options.paperSize === '58mm' ? 58 : 80}mm auto`;
+            : options.paperSize === '100x150mm'
+              ? '100mm 150mm'
+              : `${options.paperSize === '58mm' ? 58 : options.paperSize === '110mm' ? 110 : options.paperSize === 'custom' ? options.customWidthMm : 80}mm auto`;
           const invoiceText = lines.map(escapeHtml).join('\n');
           const copiesHtml = Array.from({ length: options.copies === 2 ? 2 : 1 }, (_, index) => `
             <main class="invoice-copy">
@@ -5874,7 +6192,7 @@ export default function App() {
                 ${imageTag(businessLogoSource, settings.businessName || 'Vĩ Lương', 'brand-logo')}
                 <div><h1>${escapeHtml(settings.businessName || 'VĨ LƯƠNG BUSINESS')}</h1>
                 <p>${escapeHtml(templateMeta.headingText)}</p>
-                <p>${escapeHtml(settings.ownerName || 'Trần Vĩ Lương')} · ${escapeHtml(templateMeta.paperBadge)}</p></div>
+              </div>
               </header>
               ${imageTag(productImageSource, order.productName || 'Ảnh máy', 'product-image')}
               ${bankLogoHtml ? `<div class="bank-logos">${bankLogoHtml}</div>` : ''}
@@ -5897,6 +6215,9 @@ export default function App() {
               .template-warranty_handover .invoice-header,.template-tech_service_ticket .invoice-header{border-bottom:3px solid #0d9488}
               .template-minimal_vip .invoice-header{justify-content:center;text-align:center;border-bottom:0}
               .template-thermal_k80 pre,.template-thermal_k58 pre{font-size:9pt;line-height:1.25;border-top:1px dashed var(--invoice-accent);border-bottom:1px dashed var(--invoice-accent);padding:8px}
+              .template-thermal_k58_bold pre,.template-thermal_k58_photo pre{font-size:10.5pt;font-weight:800;line-height:1.35;border-top:2px dashed var(--invoice-accent);border-bottom:2px dashed var(--invoice-accent);padding:8px}
+              .template-thermal_k110_photo pre{font-size:11pt;font-weight:700;line-height:1.4;padding:10px}
+              .template-thermal_k110_photo .product-image{max-width:72mm;max-height:72mm;object-fit:contain;margin:4mm auto}
               .template-shipping_cod_label .invoice-copy{border:2px dashed var(--invoice-accent);padding:6mm}
               .template-deposit_receipt pre,.template-installment_ledger pre{border-left:4px solid var(--invoice-accent);padding:10px}
               .template-showroom_luxury .invoice-header{background:#1e293b;color:#fff;border-bottom:3px solid #d4af37;padding:12px}
@@ -6431,7 +6752,7 @@ export default function App() {
 
   return (
     <div
-      className={`app-canvas theme-${settings.theme} h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden lg:overflow-visible lg:pb-10`}
+      className={`app-canvas theme-${settings.theme} h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden lg:overflow-visible lg:pb-10` }
     >
       {/* Privacy Lock-Screen Scrim: completely shields business orders, customers, revenue & notifications while locked */}
       {isScreenLocked && (
@@ -6583,29 +6904,6 @@ export default function App() {
               </button>
             )}
 
-            {googleProfile?.uid && isNativeAndroid() && (
-              <button type="button" disabled={!businessHydrationReady} title={businessHydrationError || (businessHydrationReady ? 'Mở giao diện Android Native' : 'Đang xác minh và đồng bộ dữ liệu bán hàng…')} onClick={() => {
-                // Pause all React-to-Room snapshot writes before the overlay starts.
-                // Native Compose becomes the active editor until its close event has
-                // refreshed Room back into React and re-enabled hydration.
-                setBusinessHydrationReady(false);
-                void nativeOpenNativeShell(googleProfile.uid, {
-                  vl_orders: orders,
-                  vl_customers: customers,
-                  vl_inventory: inventory,
-                }).then((opened) => {
-                  if (!opened) {
-                    setBusinessHydrationReady(true);
-                    showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: 'Không mở được Native Shell. Kiểm tra phiên Firebase đang đăng nhập.' });
-                  }
-                }).catch((error: unknown) => {
-                  setBusinessHydrationReady(true);
-                  showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: error instanceof Error ? error.message : 'Không mở được Native Shell.' });
-                });
-              }} className="btn-glass-secondary min-h-[38px] px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                {businessHydrationReady ? 'Mở Native Shell' : businessHydrationError ? 'Dữ liệu chưa đồng bộ' : 'Đang đồng bộ…'}
-              </button>
-            )}
             <button
               type="button"
               onClick={() => handleSelectTab('orders')}
@@ -6625,7 +6923,7 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`app-main-scroll-region flex-1 min-h-0 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'app-main-scroll-region-nav-hidden' : ''} ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+        className={`app-main-scroll-region flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
             : settings.weatherAlertEnabled
@@ -6633,13 +6931,7 @@ export default function App() {
               : activeTab === 'assistant'
                 ? 'pt-2 sm:pt-3'
                 : 'pt-2.5 sm:pt-3.5'
-        } ${activeTab === 'web' ? 'lg:py-0' : 'lg:py-7'} ${
-          tabSlideDir === 'left'
-            ? 'tab-slide-left'
-            : tabSlideDir === 'right'
-              ? 'tab-slide-right'
-              : ''
-        } ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
+        } ${activeTab === 'web' ? 'lg:py-0' : 'lg:py-7'} ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
       >
         {/* Part 2: Non-intrusive Top Customer Habit Suggestion */}
         {activeTab === 'overview' &&
@@ -7095,6 +7387,9 @@ export default function App() {
               assistantMediaSafeMode={assistantMediaSafeMode}
               showMiniBrowser={showMiniBrowser}
               onOpenMiniBrowser={(q) => {
+                // A normal Web-tab browser session must show the website itself,
+                // not retain the separate One Play surface from an earlier request.
+                setShowWebMediaPlayer(false);
                 setShowMiniBrowser(true);
                 if (q) {
                   miniBrowserRef.current?.dispatchAction({
@@ -7114,6 +7409,8 @@ export default function App() {
               bottomNavHidden={bottomNavAutoHidden}
               assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
               onUserScroll={handleBottomNavContentScroll}
+              onContentSwipe={handleBottomNavVerticalSwipe}
+              onBrowserFullScreenChange={setWebBrowserFullScreen}
             />
             </MediaPlaybackErrorBoundary>
           </div>
@@ -7268,7 +7565,7 @@ export default function App() {
 
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
-        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
+        className={`vl-bottom-nav lg:hidden z-40 ${webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           // The mobile bar is fixed to the viewport; app-main-scroll-region reserves
           // its exact safe-area-aware height so no tab content or buttons sit underneath it.
@@ -7278,21 +7575,20 @@ export default function App() {
           bottom: 0,
           width: '100%',
           flexShrink: 0,
-          height: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          minHeight: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          padding: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          borderWidth: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          overflow: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
-          transform: keyboardOffset > 100 || bottomNavAutoHidden
+          // Keep the navigation's layout box stable while it hides. Animating
+          // height/padding here resized the main scroll viewport during touch scroll,
+          // which can produce intermittent frame drops on Android WebView.
+          overflow: 'visible',
+          transform: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden
             ? 'translate3d(0, 100%, 0)'
             : 'translate3d(0, 0, 0)',
-          opacity: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
-          visibility: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
-          transition: 'height 180ms ease-out, min-height 180ms ease-out, padding 180ms ease-out, transform 180ms ease-out, opacity 120ms ease-out',
-          willChange: 'height, transform, opacity',
-          pointerEvents: keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
+          opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
+          visibility: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
+          transition: 'transform 180ms ease-out, opacity 120ms ease-out',
+          willChange: 'transform, opacity',
+          pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
         }}
-        aria-hidden={keyboardOffset > 100 || bottomNavAutoHidden || undefined}
+        aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden || undefined}
       >
         <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
@@ -7341,7 +7637,7 @@ export default function App() {
                 aria-current={active ? 'page' : undefined}
                 className={`vl-bottom-nav-item ${active ? 'is-active' : ''}`}
               >
-                <span className="vl-bottom-nav-icon">
+                <span className={`vl-bottom-nav-icon ${active ? `vl-nav-motion vl-nav-motion-${tab.id}` : ''}`}>
                   <Icon3D
                     name={tab.icon}
                     size={34}
@@ -7610,7 +7906,7 @@ export default function App() {
                   stopPostSaveListener();
                   const ord = postSaveReview.order;
                   setPostSaveReview(null);
-                  setPreviewOpts({ openBluetooth: true, autoSaveJpg: false });
+                  setPreviewOpts({ openBluetooth: false, autoSaveJpg: false });
                   setPreviewOrder(ord);
                 }}
                 className="btn-glass-secondary min-h-[40px] px-3.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
@@ -7644,6 +7940,8 @@ export default function App() {
           settings={settings}
           initialOpenBluetooth={previewOpts.openBluetooth}
           autoSaveJpg={previewOpts.autoSaveJpg}
+          autoSavePdf={previewOpts.autoSavePdf}
+          initialPrintOptions={previewOpts.printOptions}
           onClose={() => {
             setPreviewOrder(null);
             setPreviewOpts({});
@@ -7656,6 +7954,7 @@ export default function App() {
       {/* Part 1, 2 & 3: Google Sign-In Onboarding & Full Backup Restore Modal */}
       {loginRestoreModal && (
         <GoogleLoginRestoreModal
+          uid={googleProfile?.uid || ''}
           initialStep={loginRestoreModal.step}
           onClose={() => setLoginRestoreModal(null)}
           onDeferLogin={() => {
@@ -7679,7 +7978,7 @@ export default function App() {
               void flushPendingCalendarReminders();
             }
           }}
-          onApplySnapshot={handleApplyFullRestoreSnapshot}
+          onApplySnapshot={handleRestoreBackupFromSettings}
           onNavigateTab={handleSelectTab}
           onSpeakUrgent={speakUrgent}
         />

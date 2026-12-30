@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Clipboard } from '@capacitor/clipboard';
 import { nativeOpenExternalUrl } from '../utils/capacitorBridge';
+import { showCapsuleNotice } from '../services/toastBus';
 
 export interface ApiKeyCardProps {
   title: string;
@@ -67,9 +68,16 @@ export const ApiKeyCard: React.FC<ApiKeyCardProps> = ({
     setSaving(true);
     try {
       await onSave(draft.trim());
+      const message = draft.trim() ? 'Đã lưu cấu hình API Key vào máy.' : 'Đã xóa API Key khỏi máy.';
       showTempFeedback(draft.trim() ? 'Đã lưu key vào máy ✓' : 'Đã xóa key khỏi máy');
+      showCapsuleNotice({ severity: 'success', title: 'Cấu hình API Key', message });
     } catch (error) {
-      showTempFeedback(error instanceof Error ? error.message : 'Không lưu được API Key.');
+      const message = (error instanceof Error ? error.message : 'Không lưu được API Key.')
+        .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[API Key đã ẩn]')
+        .replace(/(api[_-]?key|token|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[đã ẩn]')
+        .slice(0, 220);
+      showTempFeedback(message);
+      showCapsuleNotice({ severity: 'error', title: 'Lưu API Key thất bại', message });
     } finally {
       setSaving(false);
     }

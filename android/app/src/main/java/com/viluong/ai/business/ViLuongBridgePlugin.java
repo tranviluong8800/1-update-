@@ -14,6 +14,7 @@ import android.bluetooth.BluetoothSocket;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.graphics.Color;
 import android.content.ContentResolver;
 import android.content.ContentProviderOperation;
 import android.content.ContentValues;
@@ -65,9 +66,19 @@ import android.util.Log;
 import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.View;
+import android.view.LayoutInflater;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+import androidx.media3.ui.PlayerView;
+
+import com.google.common.util.concurrent.ListenableFuture;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -197,6 +208,59 @@ public class ViLuongBridgePlugin extends Plugin {
     private final AtomicLong speechSessionSeq = new AtomicLong(0L);
     private volatile boolean isSpeechActive = false;
 
+    // Media3 playback stays in the one NativeMusicPlaybackService ExoPlayer.
+    // The XML-configured PlayerView draws the Media3 video inside the existing React player.
+    private static final int VIDEO_SURFACE_NONE = 0;
+    private static final int VIDEO_SURFACE_MEDIA3 = 1;
+    private static final int VIDEO_SURFACE_YOUTUBE = 2;
+    private FrameLayout nativeVideoSurfaceHost;
+    private PlayerView nativeVideoSurfaceView;
+    private MediaController nativeVideoSurfaceController;
+    private ListenableFuture<MediaController> nativeVideoSurfaceControllerFuture;
+    // A single owner and monotonic request generation prevent two native video
+    // overlays from becoming visible together or an old layout callback
+    // restoring a surface after its player has already been replaced.
+    private volatile int nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+    // Bounds updates and actual player-owner changes are sequenced separately:
+    // resizing the same player must not invalidate its still-pending start call.
+    // Layout requests and player ownership have separate monotonic versions.
+    // A resize must never invalidate a pending start/stop request.
+    private volatile long nativeVideoSurfaceLayoutGeneration = -1L;
+    private volatile long nativeVideoSurfaceOwnerGeneration = -1L;
+    private volatile double nativeYouTubeBoundsX = 0.0;
+    private volatile double nativeYouTubeBoundsY = 0.0;
+    private volatile double nativeYouTubeBoundsWidth = 0.0;
+    private volatile double nativeYouTubeBoundsHeight = 0.0;
+    private volatile double nativeYouTubeBoundsPixelRatio = 1.0;
+    private volatile boolean nativeYouTubeBoundsVisible = false;
+    private volatile double nativeMedia3BoundsX = 0.0;
+    private volatile double nativeMedia3BoundsY = 0.0;
+    private volatile double nativeMedia3BoundsWidth = 0.0;
+    private volatile double nativeMedia3BoundsHeight = 0.0;
+    private volatile double nativeMedia3BoundsPixelRatio = 1.0;
+    private volatile boolean nativeMedia3BoundsVisible = false;
+
+    /** Layout updates are never allowed to claim, release, or stop a player owner. */
+    private boolean acceptNativeVideoSurfaceRequest(long generation, int requestedOwner, boolean visible) {
+        if (generation >= 0L) {
+            if (generation < nativeVideoSurfaceLayoutGeneration) return false;
+            if (generation > nativeVideoSurfaceLayoutGeneration) nativeVideoSurfaceLayoutGeneration = generation;
+        }
+        return true;
+    }
+
+    private void stopNativeYouTubeSurfaceForMedia3() {
+        NativeYouTubePlayerManager youtube = nativeYouTubePlayerManager;
+        nativeYouTubePlayerManager = null;
+        if (youtube != null) youtube.stop();
+        nativeYouTubeBoundsVisible = false;
+        nativeYouTubeBoundsWidth = 0.0;
+        nativeYouTubeBoundsHeight = 0.0;
+        if (nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
+            nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+        }
+    }
+
     public static void setAppInForeground(boolean foreground) {
         appInForeground = foreground;
     }
@@ -286,6 +350,7 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        releaseNativeVideoSurface();
         if (activeInstance == this) {
             activeInstance = null;
             appInForeground = false;
@@ -1169,12 +1234,170 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    private NativeYouTubePlayerManager nativeYouTubePlayerManager;
+
+    @PluginMethod
+    public void startNativeYouTubePlayer(PluginCall call) {
+        Activity activity = getActivity();
+        String videoId = call.getString("videoId", "").trim();
+        boolean autoplay = call.getBoolean("autoplay", true);
+        int volume = Math.max(0, Math.min(100, call.getInt("volume", 100)));
+        boolean muted = call.getBoolean("muted", false);
+        Double playbackRate = call.getDouble("playbackRate", 1.0);
+        float rate = playbackRate == null ? 1.0f : playbackRate.floatValue();
+        double startSeconds = Math.max(0, call.getDouble("startSeconds", 0.0));
+        final long generation = call.getData().optLong("generation", -1L);
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            call.reject("Activity Android không còn hoạt động."); return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
+                    JSObject stale = new JSObject(); stale.put("ok", false); stale.put("stale", true);
+                    stale.put("error", "Phiên video YouTube đã được thay thế."); call.resolve(stale); return;
+                }
+                if (generation > nativeVideoSurfaceOwnerGeneration) nativeVideoSurfaceOwnerGeneration = generation;
+                // YouTube runs in its own WebView rather than the shared Media3
+                // ExoPlayer. Stop the old Media3 queue first so an invisible
+                // direct-video surface cannot keep audio playing underneath it.
+                Intent stopPreviousMedia = new Intent(getContext(), NativeMusicPlaybackService.class);
+                stopPreviousMedia.putExtra("control", "stop");
+                stopPreviousMedia.putExtra("byUser", false);
+                getContext().startService(stopPreviousMedia);
+                nativeVideoSurfaceOwner = VIDEO_SURFACE_YOUTUBE;
+                if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
+                if (nativeYouTubePlayerManager == null) nativeYouTubePlayerManager = new NativeYouTubePlayerManager();
+                NativeYouTubePlayerManager activeManager = nativeYouTubePlayerManager;
+                activeManager.start(activity, videoId, autoplay, volume, muted, rate, startSeconds,
+                    state -> {
+                        JSObject payload = new JSObject();
+                        payload.put("event", state.optString("event", ""));
+                        payload.put("videoId", state.optString("videoId", ""));
+                        payload.put("playerState", state.optInt("playerState", -1));
+                        payload.put("playing", state.optBoolean("playing", false));
+                        payload.put("currentTime", state.optDouble("currentTime", 0.0));
+                        payload.put("duration", state.optDouble("duration", 0.0));
+                        payload.put("playbackRate", state.optDouble("playbackRate", 1.0));
+                        payload.put("playbackRates", state.optJSONArray("playbackRates"));
+                        payload.put("qualityLevels", state.optJSONArray("qualityLevels"));
+                        payload.put("quality", state.optString("quality", "auto"));
+                        payload.put("errorCode", state.optInt("errorCode", 0));
+                        notifyListeners("nativeYouTubeState", payload);
+                    });
+                // TabWeb may measure its video rectangle before this asynchronous
+                // Native WebView exists. Apply the latest pending bounds immediately
+                // after creation so the player cannot remain a hidden 1x1 WebView.
+                if (nativeYouTubeBoundsVisible
+                        && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
+                    activeManager.setBounds(activity,
+                        nativeYouTubeBoundsX, nativeYouTubeBoundsY,
+                        nativeYouTubeBoundsWidth, nativeYouTubeBoundsHeight,
+                        nativeYouTubeBoundsPixelRatio, true);
+                }
+                JSObject result = new JSObject();
+                result.put("ok", true); result.put("player", "YouTube IFrame API"); result.put("surface", "Native Android WebView");
+                call.resolve(result);
+            } catch (Throwable error) {
+                JSObject result = new JSObject(); result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không khởi chạy được YouTube Native WebView." : error.getMessage());
+                call.resolve(result);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void controlNativeYouTubePlayer(PluginCall call) {
+        String action = call.getString("action", "");
+        double value = call.getDouble("value", 0.0);
+        String quality = call.getString("quality", "default");
+        NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
+        if (manager != null) manager.control(action, value, quality);
+        JSObject result = new JSObject(); result.put("ok", manager != null);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void updateNativeYouTubeSurfaceBounds(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            JSObject result = new JSObject(); result.put("ok", false); result.put("error", "Activity Android không còn hoạt động."); call.resolve(result); return;
+        }
+        final long generation = call.getData().optLong("generation", -1L);
+        final double x = call.getDouble("x", 0.0);
+        final double y = call.getDouble("y", 0.0);
+        final double width = call.getDouble("width", 0.0);
+        final double height = call.getDouble("height", 0.0);
+        final double pixelRatio = call.getDouble("pixelRatio",
+            (double) activity.getResources().getDisplayMetrics().density);
+        final boolean visible = call.getBoolean("visible", false);
+        activity.runOnUiThread(() -> {
+            JSObject result = new JSObject();
+            if (!acceptNativeVideoSurfaceRequest(generation, VIDEO_SURFACE_YOUTUBE,
+                visible && width > 0.5 && height > 0.5)) {
+                result.put("ok", true);
+                result.put("stale", true);
+                result.put("visible", false);
+                call.resolve(result);
+                return;
+            }
+            final boolean requestedVisible = visible && width > 0.5 && height > 0.5;
+            final boolean show = requestedVisible
+                && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE;
+            nativeYouTubeBoundsX = x;
+            nativeYouTubeBoundsY = y;
+            nativeYouTubeBoundsWidth = width;
+            nativeYouTubeBoundsHeight = height;
+            nativeYouTubeBoundsPixelRatio = pixelRatio;
+            nativeYouTubeBoundsVisible = requestedVisible;
+            NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
+            if (manager == null) {
+                // Accept and cache a valid layout request while the player WebView
+                // is still being created. startNativeYouTubePlayer applies it later.
+                result.put("ok", true);
+                result.put("pending", requestedVisible);
+                result.put("visible", false);
+                call.resolve(result);
+                return;
+            }
+            manager.setBounds(activity, x, y, width, height, pixelRatio, show);
+            result.put("ok", true);
+            result.put("visible", show);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void stopNativeYouTubePlayer(PluginCall call) {
+        Activity activity = getActivity();
+        final long generation = call.getData().optLong("generation", -1L);
+        Runnable stop = () -> {
+            if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
+                JSObject stale = new JSObject(); stale.put("ok", true); stale.put("stale", true); call.resolve(stale); return;
+            }
+            if (generation > nativeVideoSurfaceOwnerGeneration) nativeVideoSurfaceOwnerGeneration = generation;
+            NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
+            nativeYouTubePlayerManager = null;
+            if (manager != null) manager.stop();
+            if (nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
+                nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+            }
+            nativeYouTubeBoundsVisible = false;
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        };
+        if (activity != null) activity.runOnUiThread(stop);
+        else stop.run();
+    }
+
     @PluginMethod
     public void openNativeVideoPlayer(PluginCall call) {
         String url = call.getString("url", "").trim();
         String title = call.getString("title", "Video");
         String artist = call.getString("artist", "Vĩ Lương Business");
         String mimeType = call.getString("mimeType", "");
+        Activity activity = getActivity();
+        final long generation = call.getData().optLong("generation", -1L);
         try {
             Uri uri = Uri.parse(url);
             String scheme = uri.getScheme();
@@ -1182,29 +1405,249 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.reject("Video phải có URL HTTP/HTTPS trực tiếp (MP4, HLS hoặc DASH).");
                 return;
             }
-            Context context = getContext();
-            Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
-            serviceIntent.setAction("vl.media.START_VIDEO");
-            serviceIntent.putExtra("url", url);
-            serviceIntent.putExtra("title", title);
-            serviceIntent.putExtra("artist", artist);
-            serviceIntent.putExtra("mimeType", mimeType);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
-            else context.startService(serviceIntent);
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                call.reject("Màn hình ứng dụng không còn hoạt động.");
+                return;
+            }
+            activity.runOnUiThread(() -> {
+                try {
+                    if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
+                        JSObject stale = new JSObject(); stale.put("ok", false); stale.put("stale", true);
+                        stale.put("error", "Phiên Media3 đã được thay thế."); call.resolve(stale); return;
+                    }
+                    if (generation > nativeVideoSurfaceOwnerGeneration) nativeVideoSurfaceOwnerGeneration = generation;
+                    nativeVideoSurfaceOwner = VIDEO_SURFACE_MEDIA3;
+                    stopNativeYouTubeSurfaceForMedia3();
+                    if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
+                    Context context = getContext();
+                    Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
+                    serviceIntent.setAction("vl.media.START_VIDEO");
+                    serviceIntent.putExtra("url", url);
+                    serviceIntent.putExtra("title", title);
+                    serviceIntent.putExtra("artist", artist);
+                    serviceIntent.putExtra("mimeType", mimeType);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
+                    else context.startService(serviceIntent);
+                    if (nativeMedia3BoundsVisible) {
+                        applyNativeVideoSurfaceBounds(activity);
+                    }
 
-            Intent activityIntent = new Intent(context, NativeVideoPlayerActivity.class);
-            activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            context.startActivity(activityIntent);
-
-            JSObject result = new JSObject();
-            result.put("ok", true);
-            result.put("player", "Media3");
-            call.resolve(result);
+                    // Keep the existing React/Liquid Glass screen visible. The native
+                    // owner is now Media3; YouTube's separate WebView is stopped/removed.
+                    JSObject result = new JSObject();
+                    result.put("ok", true);
+                    result.put("player", "Media3");
+                    result.put("surface", "React");
+                    call.resolve(result);
+                } catch (Throwable error) {
+                    JSObject result = new JSObject();
+                    result.put("ok", false);
+                    result.put("error", error.getMessage() == null ? "Không mở được trình phát video native." : error.getMessage());
+                    call.resolve(result);
+                }
+            });
         } catch (Throwable error) {
             JSObject result = new JSObject();
             result.put("ok", false);
             result.put("error", error.getMessage() == null ? "Không mở được trình phát video native." : error.getMessage());
             call.resolve(result);
+        }
+    }
+
+    @PluginMethod
+    public void updateNativeVideoSurfaceBounds(PluginCall call) {
+        final double x = call.getDouble("x", 0.0);
+        final double y = call.getDouble("y", 0.0);
+        final double width = call.getDouble("width", 0.0);
+        final double height = call.getDouble("height", 0.0);
+        final boolean visible = call.getBoolean("visible", false);
+        final long generation = call.getData().optLong("generation", -1L);
+        Activity activity = getActivity();
+        final double pixelRatio = activity == null ? 1.0 : call.getDouble("pixelRatio",
+            (double) activity.getResources().getDisplayMetrics().density);
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            JSObject result = new JSObject();
+            result.put("ok", false);
+            result.put("error", "Màn hình ứng dụng không còn hoạt động.");
+            call.resolve(result);
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            JSObject result = new JSObject();
+            final boolean show = visible && width > 0.5 && height > 0.5;
+            try {
+                if (!acceptNativeVideoSurfaceRequest(generation, VIDEO_SURFACE_MEDIA3, show)) {
+                    result.put("ok", true);
+                    result.put("stale", true);
+                    result.put("visible", false);
+                    call.resolve(result);
+                    return;
+                }
+                nativeMedia3BoundsX = x;
+                nativeMedia3BoundsY = y;
+                nativeMedia3BoundsWidth = width;
+                nativeMedia3BoundsHeight = height;
+                nativeMedia3BoundsPixelRatio = pixelRatio;
+                nativeMedia3BoundsVisible = show;
+                if (!show || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3) {
+                    if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
+                    result.put("ok", true);
+                    result.put("pending", show);
+                    result.put("visible", false);
+                    call.resolve(result);
+                    return;
+                }
+                applyNativeVideoSurfaceBounds(activity);
+                result.put("ok", true);
+                result.put("visible", true);
+                call.resolve(result);
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không gắn được bề mặt video Media3." : error.getMessage());
+                call.resolve(result);
+            }
+        });
+    }
+
+    private void applyNativeVideoSurfaceBounds(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3 || !nativeMedia3BoundsVisible) {
+            return;
+        }
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        View content = activity.findViewById(android.R.id.content);
+        if (webView == null || !(content instanceof FrameLayout)) {
+            throw new IllegalStateException("Không tìm thấy vùng hiển thị WebView để gắn Media3.");
+        }
+        FrameLayout host = (FrameLayout) content;
+        ensureNativeVideoSurface(activity, host);
+        // Never expose the native PlayerView's black shutter while its MediaController
+        // connection is still pending. The connection listener reapplies the latest
+        // accepted bounds as soon as the controller is attached.
+        if (nativeVideoSurfaceView == null || nativeVideoSurfaceController == null
+                || nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController) {
+            if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
+            return;
+        }
+        int[] webLocation = new int[2];
+        int[] hostLocation = new int[2];
+        webView.getLocationOnScreen(webLocation);
+        host.getLocationOnScreen(hostLocation);
+        float scale = (float) nativeMedia3BoundsPixelRatio;
+        if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
+            scale = activity.getResources().getDisplayMetrics().density;
+        }
+        // getLocationOnScreen(webLocation) already includes the content host's
+        // padding offset. Subtracting host padding again shifts the native
+        // surface away from the WebView viewport (visible as a black edge after
+        // landscape/inset changes on devices such as HONOR).
+        int left = Math.round(webLocation[0] - hostLocation[0]
+            + (float) nativeMedia3BoundsX * scale);
+        int top = Math.round(webLocation[1] - hostLocation[1]
+            + (float) nativeMedia3BoundsY * scale);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+            Math.max(1, Math.round((float) nativeMedia3BoundsWidth * scale)),
+            Math.max(1, Math.round((float) nativeMedia3BoundsHeight * scale))
+        );
+        params.leftMargin = left;
+        params.topMargin = top;
+        nativeVideoSurfaceView.setLayoutParams(params);
+        nativeVideoSurfaceView.setVisibility(View.VISIBLE);
+        nativeVideoSurfaceView.bringToFront();
+    }
+
+    private void ensureNativeVideoSurface(Activity activity, FrameLayout host) {
+        if (nativeVideoSurfaceView != null && nativeVideoSurfaceView.getParent() == host) {
+            // Reuse a healthy surface or leave an in-flight connection alone.
+            // If the previous MediaController connection completed exceptionally
+            // (or was cancelled), rebuild it instead of merely showing a PlayerView
+            // that has no Player attached.
+            if (nativeVideoSurfaceController != null) {
+                // NativeVideoPlayerActivity temporarily owns the same MediaSession
+                // during system PiP. Reattach the MainActivity surface after PiP exits.
+                if (nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController) {
+                    nativeVideoSurfaceView.setPlayer(nativeVideoSurfaceController);
+                }
+                return;
+            }
+            ListenableFuture<MediaController> pending = nativeVideoSurfaceControllerFuture;
+            if (pending != null && !pending.isDone() && !pending.isCancelled()) return;
+            if (pending != null && !pending.isCancelled()) {
+                try {
+                    MediaController recoveredController = pending.get();
+                    if (recoveredController != null) {
+                        nativeVideoSurfaceController = recoveredController;
+                        nativeVideoSurfaceView.setPlayer(recoveredController);
+                        return;
+                    }
+                } catch (Throwable connectionFailed) {
+                    Log.w(TAG, "Previous Media3 surface connection failed; retrying", connectionFailed);
+                }
+            }
+        }
+        releaseNativeVideoSurface();
+        PlayerView surface = (PlayerView) LayoutInflater.from(activity)
+            .inflate(R.layout.vl_native_media3_surface, host, false);
+        surface.setUseController(false);
+        surface.setClickable(false);
+        surface.setFocusable(false);
+        surface.setFocusableInTouchMode(false);
+        nativeVideoSurfaceHost = host;
+        nativeVideoSurfaceView = surface;
+        host.addView(surface, new FrameLayout.LayoutParams(1, 1));
+        surface.setVisibility(View.INVISIBLE);
+
+        SessionToken token = new SessionToken(activity,
+            new ComponentName(activity, NativeMusicPlaybackService.class));
+        ListenableFuture<MediaController> future =
+            new MediaController.Builder(activity, token).buildAsync();
+        nativeVideoSurfaceControllerFuture = future;
+        future.addListener(() -> {
+            if (nativeVideoSurfaceView != surface || future.isCancelled()) {
+                MediaController.releaseFuture(future);
+                return;
+            }
+            try {
+                MediaController controller = future.get();
+                if (nativeVideoSurfaceView == surface) {
+                    nativeVideoSurfaceController = controller;
+                    surface.setPlayer(controller);
+                    Activity currentActivity = getActivity();
+                    if (currentActivity != null && !currentActivity.isFinishing()
+                            && !currentActivity.isDestroyed()
+                            && nativeVideoSurfaceOwner == VIDEO_SURFACE_MEDIA3
+                            && nativeMedia3BoundsVisible) {
+                        applyNativeVideoSurfaceBounds(currentActivity);
+                    }
+                } else {
+                    MediaController.releaseFuture(future);
+                }
+            } catch (Throwable error) {
+                Log.e(TAG, "Media3 React video surface session connection failed", error);
+                if (nativeVideoSurfaceView == surface) surface.setVisibility(View.GONE);
+            }
+        }, ContextCompat.getMainExecutor(activity));
+    }
+
+    private void releaseNativeVideoSurface() {
+        PlayerView surface = nativeVideoSurfaceView;
+        nativeVideoSurfaceView = null;
+        if (nativeVideoSurfaceOwner == VIDEO_SURFACE_MEDIA3) nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+        nativeVideoSurfaceHost = null;
+        MediaController controller = nativeVideoSurfaceController;
+        nativeVideoSurfaceController = null;
+        if (surface != null) {
+            try { surface.setPlayer(null); } catch (Throwable ignored) {}
+            try {
+                if (surface.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) surface.getParent()).removeView(surface);
+                }
+            } catch (Throwable ignored) {}
+        }
+        ListenableFuture<MediaController> future = nativeVideoSurfaceControllerFuture;
+        nativeVideoSurfaceControllerFuture = null;
+        if (future != null) {
+            try { MediaController.releaseFuture(future); } catch (Throwable ignored) {}
         }
     }
 
@@ -1260,13 +1703,14 @@ public class ViLuongBridgePlugin extends Plugin {
             int index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt("track_index", 0)));
             JSONObject track = queue.optJSONObject(index);
             String channel = prefs.getString("channel", "music");
-            boolean active = track != null && "music".equalsIgnoreCase(channel);
+            boolean active = track != null;
             ret.put("channel", channel);
             ret.put("active", active);
             ret.put("trackId", active ? track.optString("id", "") : "");
             ret.put("title", active ? track.optString("title", "") : "");
             ret.put("artist", active ? track.optString("artist", "") : "");
-            ret.put("audioPreviewUrl", active ? track.optString("audioPreviewUrl", "") : "");
+            ret.put("audioPreviewUrl", active
+                ? track.optString("fullTrackAudioUrl", track.optString("audioPreviewUrl", "")) : "");
             ret.put("playing", active && prefs.getBoolean("is_playing", false));
             ret.put("wantsPlay", active && prefs.getBoolean("wants_play", false));
             ret.put("userPaused", prefs.getBoolean("user_paused", false));
@@ -1276,6 +1720,12 @@ public class ViLuongBridgePlugin extends Plugin {
             ret.put("index", index);
             ret.put("queueJson", queueJson);
             ret.put("volume", prefs.getFloat("volume", 1f));
+            int playbackState = prefs.getInt("playback_state", 0);
+            ret.put("playbackState", playbackState);
+            ret.put("playbackStateName", prefs.getString("playback_state_name", "IDLE"));
+            ret.put("loading", active && playbackState == 2);
+            ret.put("durationMs", Math.max(0L, prefs.getLong("duration_ms", 0L)));
+            ret.put("error", prefs.getString("last_error", ""));
         } catch (Throwable error) {
             ret.put("active", false);
             ret.put("error", "Không đọc được trạng thái nhạc nền: " + error.getMessage());
@@ -2415,7 +2865,7 @@ public class ViLuongBridgePlugin extends Plugin {
             // A one-off calendar date cannot be expressed by ACTION_SET_ALARM.
             // For "tomorrow", show Clock UI so the user can confirm the date rather
             // than silently creating a same-day alarm when the requested time is future.
-            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, dayOffset != 1);
+            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, false);
             int weekday = call.getInt("weekday", 0);
             if (weekday >= 1 && weekday <= 7) {
                 ArrayList<Integer> days = new ArrayList<>();
@@ -2750,16 +3200,15 @@ public class ViLuongBridgePlugin extends Plugin {
             return;
         }
 
-        Uri profileUri = Uri.parse("https://zalo.me/" + phone);
-        Intent zaloIntent = new Intent(Intent.ACTION_VIEW, profileUri);
-        zaloIntent.setPackage("com.zing.zalo");
-        zaloIntent.addCategory(Intent.CATEGORY_BROWSABLE);
-        zaloIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-
         try {
-            // Ưu tiên mở liên kết hồ sơ ngay trong ứng dụng Zalo đã cài.
-            if (zaloIntent.resolveActivity(getContext().getPackageManager()) != null) {
-                getContext().startActivity(zaloIntent);
+            // Ưu tiên deep link của Zalo để mở thẳng cuộc trò chuyện theo số.
+            Uri conversationUri = Uri.parse("zalo://conversation?phone=" + phone);
+            Intent conversationIntent = new Intent(Intent.ACTION_VIEW, conversationUri);
+            conversationIntent.setPackage("com.zing.zalo");
+            conversationIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            conversationIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (conversationIntent.resolveActivity(getContext().getPackageManager()) != null) {
+                getContext().startActivity(conversationIntent);
                 JSObject ret = new JSObject();
                 ret.put("opened", true);
                 ret.put("target", "zalo");
@@ -2767,23 +3216,25 @@ public class ViLuongBridgePlugin extends Plugin {
                 return;
             }
 
-            // Nếu máy chưa cài Zalo hoặc bản Zalo không nhận liên kết hồ sơ,
-            // chuyển liên kết ra trình duyệt hệ thống thay vì làm treo bridge.
-            Intent browserIntent = new Intent(Intent.ACTION_VIEW, profileUri);
-            browserIntent.addCategory(Intent.CATEGORY_BROWSABLE);
-            browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (browserIntent.resolveActivity(getContext().getPackageManager()) != null) {
-                getContext().startActivity(browserIntent);
+            // Một số phiên bản Zalo chỉ nhận universal link; vẫn giới hạn
+            // đích đến đúng package Zalo, tuyệt đối không mở trình duyệt/App Market.
+            Uri profileUri = Uri.parse("https://zalo.me/" + phone);
+            Intent profileIntent = new Intent(Intent.ACTION_VIEW, profileUri);
+            profileIntent.setPackage("com.zing.zalo");
+            profileIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            profileIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (profileIntent.resolveActivity(getContext().getPackageManager()) != null) {
+                getContext().startActivity(profileIntent);
                 JSObject ret = new JSObject();
                 ret.put("opened", true);
-                ret.put("target", "browser");
+                ret.put("target", "zalo");
                 call.resolve(ret);
                 return;
             }
 
             JSObject ret = new JSObject();
             ret.put("opened", false);
-            ret.put("error", "Không tìm thấy Zalo hoặc trình duyệt để mở hồ sơ.");
+            ret.put("error", "Zalo chưa cài hoặc phiên bản Zalo không hỗ trợ mở hồ sơ theo số điện thoại.");
             call.resolve(ret);
         } catch (Exception e) {
             JSObject ret = new JSObject();
@@ -2823,7 +3274,7 @@ public class ViLuongBridgePlugin extends Plugin {
     private static String stripVietnameseHonorifics(String normalized) {
         if (normalized == null || normalized.isEmpty()) return "";
         return normalized
-            .replaceFirst("^(?:anh|chi|em|chu|co|bac|ong|ba|di|cau|mo|thay|ban|khach|so)\\s+", "")
+            .replaceFirst("^(?:ong\\s+chu|chu\\s+ong|anh|chi|em|chu|co|bac|ong|ba|di|cau|mo|thay|ban|khach|so)\\s+", "")
             .trim();
     }
 
@@ -3730,6 +4181,7 @@ public class ViLuongBridgePlugin extends Plugin {
     public void printEscPos(PluginCall call) {
         String address = call.getString("address", "");
         String text = call.getString("text", "");
+        String escPosBase64 = call.getString("escPosBase64", "");
         if (address.trim().isEmpty()) {
             JSObject ret = new JSObject();
             ret.put("printed", false);
@@ -3754,7 +4206,10 @@ public class ViLuongBridgePlugin extends Plugin {
                     socket = device.createRfcommSocketToServiceRecord(SPP_UUID);
                     socket.connect();
                     OutputStream os = socket.getOutputStream();
-                    os.write((text + "\n\n\n").getBytes(StandardCharsets.UTF_8));
+                    byte[] payload = escPosBase64 != null && !escPosBase64.isEmpty()
+                        ? Base64.decode(escPosBase64, Base64.DEFAULT)
+                        : (text + "\n\n\n").getBytes(StandardCharsets.UTF_8);
+                    os.write(payload);
                     os.flush();
                     printed = true;
                 }
@@ -4016,15 +4471,23 @@ public class ViLuongBridgePlugin extends Plugin {
                             return;
                         }
                         PrintAttributes.MediaSize mediaSize = PrintAttributes.MediaSize.ISO_A4;
+                        boolean thermalPaper = "58mm".equalsIgnoreCase(paperSize)
+                            || "80mm".equalsIgnoreCase(paperSize);
                         if ("A5".equalsIgnoreCase(paperSize)) {
                             mediaSize = PrintAttributes.MediaSize.ISO_A5;
-                        } else if ("58mm".equalsIgnoreCase(paperSize) || "80mm".equalsIgnoreCase(paperSize)) {
-                            mediaSize = PrintAttributes.MediaSize.ISO_A6;
+                        } else if ("58mm".equalsIgnoreCase(paperSize)) {
+                            // Android PrintAttributes dimensions use thousandths of an inch.
+                            // Keep the roll width instead of incorrectly mapping it to A6.
+                            mediaSize = new PrintAttributes.MediaSize("VILUONG_THERMAL_58", "58 mm", 2283, 11811);
+                        } else if ("80mm".equalsIgnoreCase(paperSize)) {
+                            mediaSize = new PrintAttributes.MediaSize("VILUONG_THERMAL_80", "80 mm", 3150, 11811);
                         }
-                        if ("landscape".equalsIgnoreCase(orientation)) {
-                            mediaSize = mediaSize.asLandscape();
-                        } else {
-                            mediaSize = mediaSize.asPortrait();
+                        if (!thermalPaper) {
+                            if ("landscape".equalsIgnoreCase(orientation)) {
+                                mediaSize = mediaSize.asLandscape();
+                            } else {
+                                mediaSize = mediaSize.asPortrait();
+                            }
                         }
                         PrintAttributes attrs = new PrintAttributes.Builder()
                             .setMediaSize(mediaSize)
@@ -4044,6 +4507,119 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.resolve(ret);
             }
         });
+    }
+
+    @PluginMethod
+    public void getBrowserDownloadHistory(PluginCall call) {
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            JSONArray output = new JSONArray();
+            try {
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                NativeBrowserStateEntity row = database.browserStateDao().get(getBrowserStorageUid(), "downloads");
+                if (row != null) {
+                    String payload = row.payloadJson == null ? "" : row.payloadJson;
+                    if (payload.isEmpty() && row.payloadIv != null && !row.payloadIv.isEmpty()
+                        && row.payloadCiphertext != null && !row.payloadCiphertext.isEmpty()) {
+                        payload = NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+                    }
+                    JSONArray stored = payload.isEmpty() ? new JSONArray() : new JSONArray(payload);
+                    DownloadManager manager = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+                    for (int i = 0; i < stored.length(); i++) {
+                        JSONObject item = stored.optJSONObject(i);
+                        if (item == null) continue;
+                        long id = item.optLong("downloadId", -1);
+                        if (manager != null && id > 0) {
+                            try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+                                if (cursor != null && cursor.moveToFirst()) {
+                                    int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                                    int reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                                    long total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                                    long downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                                    String state = status == DownloadManager.STATUS_SUCCESSFUL ? "completed"
+                                        : status == DownloadManager.STATUS_FAILED ? "failed"
+                                        : status == DownloadManager.STATUS_PAUSED ? "paused"
+                                        : status == DownloadManager.STATUS_RUNNING ? "running" : "pending";
+                                    item.put("status", state);
+                                    item.put("reason", reason);
+                                    item.put("totalBytes", total);
+                                    item.put("downloadedBytes", downloaded);
+                                    item.put("progress", total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100f / total))) : 0);
+                                    String localUri = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
+                                    item.put("localUri", localUri == null ? "" : localUri);
+                                } else {
+                                    item.put("status", "missing");
+                                }
+                            } catch (Throwable ignored) {
+                                item.put("status", "unknown");
+                            }
+                        }
+                        output.put(item);
+                    }
+                }
+                result.put("ok", true);
+                result.put("itemsJson", output.toString());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("itemsJson", "[]");
+                result.put("error", error.getMessage() == null ? "Không đọc được lịch sử tải xuống." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void sendMediaUrlToExternalDownloader(PluginCall call) {
+        String rawUrl = call.getString("url", "").trim();
+        String mediaType = call.getString("mediaType", "video").trim().toLowerCase(Locale.ROOT);
+        JSObject ret = new JSObject();
+        try {
+            Uri parsed = Uri.parse(rawUrl);
+            String scheme = parsed.getScheme() == null ? "" : parsed.getScheme().toLowerCase(Locale.ROOT);
+            String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase(Locale.ROOT);
+            if (rawUrl.isEmpty() || rawUrl.length() > 4096
+                || !("https".equals(scheme) || "http".equals(scheme)) || host.isEmpty()
+                || !("audio".equals(mediaType) || "video".equals(mediaType))) {
+                ret.put("opened", false);
+                ret.put("error", "Liên kết hoặc loại tải không hợp lệ.");
+                call.resolve(ret);
+                return;
+            }
+            boolean youtubeHost = host.equals("youtube.com") || host.endsWith(".youtube.com")
+                || host.equals("youtu.be") || host.endsWith(".youtu.be")
+                || host.equals("googlevideo.com") || host.endsWith(".googlevideo.com");
+            if (youtubeHost) {
+                ret.put("opened", false);
+                ret.put("error", "Với YouTube, hãy phát hoặc tải ngoại tuyến bằng ứng dụng YouTube chính thức. Ứng dụng không trích xuất luồng tải YouTube.");
+                call.resolve(ret);
+                return;
+            }
+
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("text/*");
+            shareIntent.putExtra(Intent.EXTRA_TEXT, rawUrl);
+            shareIntent.putExtra("TYPE", mediaType);
+            shareIntent.putExtra("BACKGROUND", false);
+
+            // Prefer the official YTDLnis package. If it is absent, let Android
+            // offer compatible downloader apps without breaking the browser.
+            Intent ytdlnisIntent = new Intent(shareIntent);
+            ytdlnisIntent.setPackage("com.deniscerri.ytdl");
+            try {
+                getActivity().startActivity(ytdlnisIntent);
+                ret.put("opened", true);
+                ret.put("target", "ytdlnis");
+            } catch (ActivityNotFoundException missingYtdlnis) {
+                getActivity().startActivity(Intent.createChooser(shareIntent, "Chọn ứng dụng tải video/nhạc"));
+                ret.put("opened", true);
+                ret.put("target", "chooser");
+            }
+        } catch (Exception error) {
+            ret.put("opened", false);
+            ret.put("error", error.getMessage() == null
+                ? "Không mở được ứng dụng tải ngoài." : error.getMessage());
+        }
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -4098,6 +4674,7 @@ public class ViLuongBridgePlugin extends Plugin {
             request.setDescription("Đang tải media về thư mục Download/ViLuongAI");
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + safeName);
             long downloadId = manager.enqueue(request);
+            EmbeddedBrowserManager.recordBrowserDownload(getContext(), downloadId, rawUrl, safeName, mediaType);
             ret.put("started", true); ret.put("downloadId", downloadId); ret.put("fileName", safeName);
             call.resolve(ret);
         } catch (Exception error) {
@@ -4271,6 +4848,7 @@ public class ViLuongBridgePlugin extends Plugin {
         final String fileName = call.getString("fileName", "viluong_export_" + System.currentTimeMillis() + ".png");
         final String base64 = call.getString("base64", "");
         final String mimeType = call.getString("mimeType", "application/octet-stream");
+        final String collection = call.getString("collection", "downloads");
         if (base64 == null || base64.trim().isEmpty()) {
             JSObject ret = new JSObject();
             ret.put("saved", false);
@@ -4279,6 +4857,7 @@ public class ViLuongBridgePlugin extends Plugin {
             return;
         }
         BG_IO_EXECUTOR.execute(() -> {
+            Uri insertedUri = null;
             try {
                 String cleanBase64 = base64.contains(",") ? base64.substring(base64.indexOf(",") + 1) : base64;
                 byte[] bytes = Base64.decode(cleanBase64, Base64.DEFAULT);
@@ -4287,18 +4866,35 @@ public class ViLuongBridgePlugin extends Plugin {
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentValues values = new ContentValues();
-                    values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ViLuongAI");
-                    Uri uri = ctx.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    Uri collectionUri;
+                    if ("images".equalsIgnoreCase(collection)) {
+                        values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                        values.put(MediaStore.Images.Media.MIME_TYPE, mimeType);
+                        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ViLuongBusiness");
+                        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                        collectionUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                    } else {
+                        values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                        values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
+                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ViLuongAI");
+                        collectionUri = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    }
+                    Uri uri = ctx.getContentResolver().insert(collectionUri, values);
+                    insertedUri = uri;
                     if (uri != null) {
                         try (OutputStream os = ctx.getContentResolver().openOutputStream(uri)) {
-                            if (os != null) {
-                                os.write(bytes);
-                                os.flush();
-                            }
+                            if (os == null) throw new IllegalStateException("Không mở được tệp đích để ghi.");
+                            os.write(bytes);
+                            os.flush();
                         }
-                        savedPath = "Download/ViLuongAI/" + fileName;
+                        if ("images".equalsIgnoreCase(collection)) {
+                            ContentValues ready = new ContentValues();
+                            ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+                            ctx.getContentResolver().update(uri, ready, null, null);
+                            savedPath = "Pictures/ViLuongBusiness/" + fileName;
+                        } else {
+                            savedPath = "Download/ViLuongAI/" + fileName;
+                        }
                     }
                 }
                 if (savedPath.isEmpty()) {
@@ -4317,6 +4913,9 @@ public class ViLuongBridgePlugin extends Plugin {
                 ret.put("path", savedPath);
                 call.resolve(ret);
             } catch (Exception e) {
+                if (insertedUri != null) {
+                    try { getContext().getContentResolver().delete(insertedUri, null, null); } catch (Exception ignored) {}
+                }
                 JSObject ret = new JSObject();
                 ret.put("saved", false);
                 ret.put("error", e.getMessage() != null ? e.getMessage() : "Không thể lưu tệp vào bộ nhớ máy.");
@@ -6417,6 +7016,36 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
+    /** NativeVideoPlayerActivity temporarily owns the shared Media3 output. */
+    public static void emitNativeVideoActivityActive(boolean active) {
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst == null) return;
+        Activity activity = inst.getActivity();
+        if (active && activity != null) {
+            Runnable suspend = () -> {
+                PlayerView surface = inst.nativeVideoSurfaceView;
+                if (surface == null) return;
+                try {
+                    surface.setVisibility(View.GONE);
+                    surface.setPlayer(null);
+                } catch (Throwable error) {
+                    Log.w(TAG, "Could not detach MainActivity Media3 surface for native video Activity", error);
+                }
+                if (inst.nativeVideoSurfaceOwner == VIDEO_SURFACE_MEDIA3) {
+                    inst.nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+                }
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) suspend.run();
+            else activity.runOnUiThread(suspend);
+        }
+        try {
+            JSObject data = new JSObject();
+            data.put("active", active);
+            inst.notifyListeners("nativeVideoActivityActive", data);
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void emitEmbeddedBrowserEvent(JSObject payload) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null && payload != null) {
@@ -6439,11 +7068,42 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void enterVideoPictureInPicture(PluginCall call) {
         Activity activity = getActivity();
-        boolean entered = activity instanceof MainActivity
-            && ((MainActivity) activity).enterVideoPictureInPicture();
+        boolean useNativeMedia3 = Boolean.TRUE.equals(call.getBoolean("nativeMedia3", false));
+        boolean entered = false;
+        String error = null;
+        try {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                error = "Màn hình ứng dụng không còn hoạt động.";
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                error = "Thiết bị cần Android 8.0 trở lên để dùng PiP.";
+            } else if (useNativeMedia3) {
+                Intent playerIntent = new Intent(activity, NativeVideoPlayerActivity.class);
+                playerIntent.putExtra(NativeVideoPlayerActivity.EXTRA_ENTER_PIP_ON_CONNECT, true);
+                playerIntent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                activity.startActivity(playerIntent);
+                // Only one PlayerView may own the shared Media3 video output.
+                // The PiP Activity attaches its own controller surface; detach the
+                // MainActivity TextureView until that Activity finishes.
+                if (nativeVideoSurfaceView != null) {
+                    nativeVideoSurfaceView.setVisibility(View.GONE);
+                    nativeVideoSurfaceView.setPlayer(null);
+                }
+                if (nativeVideoSurfaceOwner == VIDEO_SURFACE_MEDIA3) {
+                    nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+                }
+                entered = true; // Native Activity enters PiP after attaching to the shared Media3 session.
+            } else {
+                entered = activity instanceof MainActivity
+                    && ((MainActivity) activity).enterVideoPictureInPicture();
+            }
+        } catch (Throwable failure) {
+            error = failure.getMessage() == null
+                ? "Không thể mở cửa sổ video nổi." : failure.getMessage();
+        }
         JSObject ret = new JSObject();
         ret.put("entered", entered);
-        if (!entered) ret.put("error", "Thiết bị hoặc phiên Android hiện tại không hỗ trợ PiP video.");
+        if (!entered) ret.put("error", error == null
+            ? "Thiết bị hoặc phiên Android hiện tại không hỗ trợ PiP video." : error);
         call.resolve(ret);
     }
 
@@ -6472,9 +7132,12 @@ public class ViLuongBridgePlugin extends Plugin {
         Activity activity = getActivity();
         JSObject ret = new JSObject();
         if (activity instanceof MainActivity) {
-            ((MainActivity) activity).setVideoOrientationMode(mode);
-            ret.put("ok", true);
-            ret.put("mode", "landscape".equalsIgnoreCase(mode) ? "landscape" : "auto");
+            ((MainActivity) activity).setVideoOrientationMode(mode, () -> {
+                ret.put("ok", true);
+                ret.put("mode", "landscape".equalsIgnoreCase(mode) ? "landscape" : "auto");
+                call.resolve(ret);
+            });
+            return;
         } else {
             ret.put("ok", false);
             ret.put("error", "MainActivity không khả dụng.");
@@ -6500,21 +7163,333 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
         Activity activity = getActivity();
         if (activity instanceof MainActivity) {
-            ((MainActivity) activity).setImmersiveVideoMode(enabled);
-            JSObject ret = new JSObject(); ret.put("ok", true); ret.put("enabled", enabled); call.resolve(ret);
+            ((MainActivity) activity).setImmersiveVideoMode(enabled, () -> {
+                JSObject ret = new JSObject(); ret.put("ok", true); ret.put("enabled", enabled); call.resolve(ret);
+            });
         } else {
             JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", "MainActivity không khả dụng."); call.resolve(ret);
         }
     }
 
+    private String getBrowserStorageUid() {
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            if (user != null) {
+                String uid = (String) user.getClass().getMethod("getUid").invoke(user);
+                if (uid != null && !uid.trim().isEmpty()) return uid.trim();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not resolve Firebase UID for browser storage; using device-local scope.", error);
+        }
+        return "device_local";
+    }
+
+    private boolean isAllowedBrowserStateKey(String key) {
+        return "history".equals(key) || "bookmarks".equals(key) || "tabs".equals(key)
+            || "custom_sources".equals(key) || "settings".equals(key) || "downloads".equals(key)
+            || "search_cache".equals(key) || "ai_commands".equals(key) || "visits".equals(key);
+    }
+
+    @PluginMethod
+    public void getBrowserState(PluginCall call) {
+        String key = call.getString("stateKey", "").trim();
+        if (!isAllowedBrowserStateKey(key)) { call.reject("Loại dữ liệu trình duyệt không hợp lệ."); return; }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                NativeBrowserStateEntity row = database.browserStateDao().get(getBrowserStorageUid(), key);
+                if (row == null) {
+                    result.put("found", false);
+                    result.put("payloadJson", "");
+                    result.put("updatedAt", 0);
+                } else {
+                    String payload = row.payloadJson == null ? "" : row.payloadJson;
+                    if (payload.isEmpty() && row.payloadIv != null && !row.payloadIv.isEmpty()
+                        && row.payloadCiphertext != null && !row.payloadCiphertext.isEmpty()) {
+                        payload = NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+                    } else if ((row.payloadIv == null || row.payloadIv.isEmpty())
+                        != (row.payloadCiphertext == null || row.payloadCiphertext.isEmpty())) {
+                        throw new IllegalStateException("Metadata mã hóa dữ liệu trình duyệt không đầy đủ; dữ liệu được giữ nguyên.");
+                    }
+                    result.put("found", !payload.isEmpty());
+                    result.put("payloadJson", payload);
+                    result.put("updatedAt", row.updatedAt);
+                }
+            } catch (Throwable error) {
+                result.put("found", false);
+                result.put("payloadJson", "");
+                result.put("error", error.getMessage() == null ? "Không đọc được dữ liệu trình duyệt trong Room." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void saveBrowserState(PluginCall call) {
+        String key = call.getString("stateKey", "").trim();
+        String payload = call.getString("payloadJson", "");
+        if (!isAllowedBrowserStateKey(key)) { call.reject("Loại dữ liệu trình duyệt không hợp lệ."); return; }
+        if (payload == null || payload.isEmpty() || payload.length() > 2 * 1024 * 1024) {
+            call.reject("Dữ liệu trình duyệt trống hoặc vượt giới hạn 2 MB.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                boolean allowKeyInitialization = !database.hasEncryptedPayloadRows();
+                String[] encrypted = NativePayloadCipher.encryptForStore(payload, allowKeyInitialization);
+                if (encrypted == null || encrypted.length != 2) throw new IllegalStateException("Không mã hóa được dữ liệu trình duyệt.");
+                NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                row.uid = getBrowserStorageUid();
+                row.stateKey = key;
+                row.payloadJson = "";
+                row.payloadIv = encrypted[0];
+                row.payloadCiphertext = encrypted[1];
+                row.updatedAt = System.currentTimeMillis();
+                database.browserStateDao().upsert(row);
+                result.put("ok", true);
+                result.put("updatedAt", row.updatedAt);
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không lưu được dữ liệu trình duyệt vào Room." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void deleteBrowserState(PluginCall call) {
+        String key = call.getString("stateKey", "").trim();
+        if (!isAllowedBrowserStateKey(key)) { call.reject("Loại dữ liệu trình duyệt không hợp lệ."); return; }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                int deleted = NativeBusinessDatabase.getInstance(getContext())
+                    .browserStateDao().delete(getBrowserStorageUid(), key);
+                result.put("ok", true);
+                result.put("deleted", deleted > 0);
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không xóa được dữ liệu trình duyệt." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void syncBrowserBookmarks(PluginCall call) {
+        String bookmarksJson = call.getString("bookmarksJson", "[]");
+        if (bookmarksJson == null || bookmarksJson.length() > 512 * 1024) {
+            call.reject("Danh sách dấu trang vượt giới hạn lưu trữ.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray incoming = new JSONArray(bookmarksJson);
+                JSONArray safe = new JSONArray();
+                java.util.HashSet<String> urls = new java.util.HashSet<>();
+                for (int i = 0; i < incoming.length() && safe.length() < 100; i++) {
+                    JSONObject item = incoming.optJSONObject(i);
+                    if (item == null) continue;
+                    String url = item.optString("url", "").trim();
+                    if (!(url.startsWith("https://") || url.startsWith("http://")) || url.length() > 4096 || !urls.add(url)) continue;
+                    JSONObject row = new JSONObject();
+                    row.put("id", item.optString("id", "bookmark-" + i));
+                    row.put("title", item.optString("title", ""));
+                    row.put("url", url);
+                    safe.put(row);
+                }
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                String[] encrypted = NativePayloadCipher.encryptForStore(safe.toString(), !database.hasEncryptedPayloadRows());
+                NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                row.uid = getBrowserStorageUid(); row.stateKey = "bookmarks"; row.payloadJson = "";
+                row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1]; row.updatedAt = System.currentTimeMillis();
+                database.browserStateDao().upsert(row);
+                result.put("ok", true); result.put("count", safe.length());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không đồng bộ được dấu trang native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void syncBrowserCustomSources(PluginCall call) {
+        String sourcesJson = call.getString("sourcesJson", "[]");
+        if (sourcesJson == null || sourcesJson.length() > 512 * 1024) {
+            call.reject("Danh sách nguồn tìm kiếm vượt giới hạn lưu trữ.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray incoming = new JSONArray(sourcesJson);
+                JSONArray safe = new JSONArray();
+                java.util.HashSet<String> ids = new java.util.HashSet<>();
+                for (int i = 0; i < incoming.length() && safe.length() < 50; i++) {
+                    JSONObject item = incoming.optJSONObject(i);
+                    if (item == null) continue;
+                    String id = item.optString("id", "").trim();
+                    String name = item.optString("name", "").trim();
+                    String domain = item.optString("domain", "").trim();
+                    String template = item.optString("searchUrlTemplate", "").trim();
+                    if (!id.startsWith("custom:") || id.length() > 100 || !ids.add(id)
+                        || name.length() < 2 || name.length() > 80
+                        || domain.isEmpty() || domain.length() > 255
+                        || !(template.startsWith("https://") || template.startsWith("http://"))
+                        || !template.contains("{query}") || template.length() > 4096) continue;
+                    JSONObject row = new JSONObject();
+                    row.put("id", id); row.put("name", name); row.put("domain", domain);
+                    row.put("searchUrlTemplate", template);
+                    if (item.has("packageName")) row.put("packageName", item.optString("packageName", ""));
+                    row.put("enabled", item.optBoolean("enabled", true));
+                    row.put("builtin", item.optBoolean("builtin", false));
+                    safe.put(row);
+                }
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                String[] encrypted = NativePayloadCipher.encryptForStore(safe.toString(), !database.hasEncryptedPayloadRows());
+                NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                row.uid = getBrowserStorageUid(); row.stateKey = "custom_sources"; row.payloadJson = "";
+                row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1]; row.updatedAt = System.currentTimeMillis();
+                database.browserStateDao().upsert(row);
+                result.put("ok", true); result.put("count", safe.length());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không đồng bộ được nguồn tìm kiếm native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void syncBrowserTabs(PluginCall call) {
+        String tabsJson = call.getString("tabsJson", "[]");
+        String requestedActiveId = call.getString("activeTabId", "");
+        if (tabsJson == null || tabsJson.length() > 1024 * 1024) {
+            call.reject("Trạng thái các tab trình duyệt vượt giới hạn lưu trữ.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray incoming = new JSONArray(tabsJson);
+                JSONArray safeTabs = new JSONArray();
+                java.util.HashSet<String> ids = new java.util.HashSet<>();
+                for (int i = 0; i < incoming.length() && safeTabs.length() < 6; i++) {
+                    JSONObject tab = incoming.optJSONObject(i);
+                    if (tab == null) continue;
+                    String id = tab.optString("id", "").trim();
+                    if (id.isEmpty() || !ids.add(id)) continue;
+                    if (!tab.has("navStack") || !(tab.opt("navStack") instanceof JSONArray)) continue;
+                    tab.remove("loadingSearch");
+                    tab.remove("searchError");
+                    safeTabs.put(tab);
+                }
+                String activeId = requestedActiveId == null ? "" : requestedActiveId.trim();
+                boolean activeFound = false;
+                for (int i = 0; i < safeTabs.length(); i++) {
+                    if (activeId.equals(safeTabs.getJSONObject(i).optString("id", ""))) { activeFound = true; break; }
+                }
+                if (!activeFound && safeTabs.length() > 0) activeId = safeTabs.getJSONObject(0).optString("id", "");
+                JSONObject payload = new JSONObject();
+                payload.put("activeTabId", activeId);
+                payload.put("tabs", safeTabs);
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                String[] encrypted = NativePayloadCipher.encryptForStore(
+                    payload.toString(), !database.hasEncryptedPayloadRows()
+                );
+                NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                row.uid = getBrowserStorageUid();
+                row.stateKey = "tabs";
+                row.payloadJson = "";
+                row.payloadIv = encrypted[0];
+                row.payloadCiphertext = encrypted[1];
+                row.updatedAt = System.currentTimeMillis();
+                database.browserStateDao().upsert(row);
+                result.put("ok", true);
+                result.put("activeTabId", activeId);
+                result.put("tabCount", safeTabs.length());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không đồng bộ được trạng thái tab native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void filterBrowserResults(PluginCall call) {
+        String resultsJson = call.getString("resultsJson", "[]");
+        String filtersJson = call.getString("filtersJson", "{}");
+        if (resultsJson == null || resultsJson.length() > 1024 * 1024) {
+            call.reject("Danh sách kết quả tìm kiếm vượt giới hạn xử lý.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray input = new JSONArray(resultsJson);
+                JSONObject filters = new JSONObject(filtersJson == null ? "{}" : filtersJson);
+                JSONArray output = NativeBrowserSearchEngine.filterAndSort(input, filters);
+                result.put("ok", true);
+                result.put("resultsJson", output.toString());
+                result.put("count", output.length());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("resultsJson", resultsJson);
+                result.put("error", error.getMessage() == null ? "Không lọc được kết quả tìm kiếm native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void resolveAssistantBrowserCommand(PluginCall call) {
+        String rawText = call.getString("rawText", "");
+        boolean browserOpen = Boolean.TRUE.equals(call.getBoolean("browserOpen", false));
+        String currentQuery = call.getString("currentQuery", "");
+        String currentSource = call.getString("currentSource", "all");
+        String customSourcesJson = call.getString("customSourcesJson", "[]");
+        if (rawText == null || rawText.trim().isEmpty() || rawText.length() > 4000) {
+            JSObject result = new JSObject();
+            result.put("handled", false);
+            result.put("actionJson", "");
+            call.resolve(result);
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray customSources = new JSONArray(customSourcesJson == null ? "[]" : customSourcesJson);
+                JSONObject action = NativeBrowserCommandRouter.resolve(
+                    rawText, browserOpen, currentQuery, currentSource, customSources
+                );
+                result.put("handled", action != null);
+                result.put("actionJson", action == null ? "" : action.toString());
+            } catch (Throwable error) {
+                result.put("handled", false);
+                result.put("actionJson", "");
+                result.put("error", error.getMessage() == null ? "Không phân tích được lệnh trình duyệt native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
     @PluginMethod
     public void openEmbeddedBrowser(PluginCall call) {
         String url = call.getString("url", "");
-        int x = call.getInt("x", 0);
-        int y = call.getInt("y", 0);
-        int width = call.getInt("width", 0);
-        int height = call.getInt("height", 0);
-        boolean opened = EmbeddedBrowserManager.getInstance().open(getActivity(), url, x, y, width, height);
+        double x = call.getDouble("x", 0.0);
+        double y = call.getDouble("y", 0.0);
+        double width = call.getDouble("width", 0.0);
+        double height = call.getDouble("height", 0.0);
+        double pixelRatio = call.getDouble("pixelRatio", (double) getContext().getResources().getDisplayMetrics().density);
+        boolean opened = EmbeddedBrowserManager.getInstance().open(getActivity(), url, x, y, width, height, pixelRatio);
         JSObject ret = new JSObject();
         ret.put("opened", opened);
         call.resolve(ret);
@@ -6522,14 +7497,25 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void setEmbeddedBrowserBounds(PluginCall call) {
-        int x = call.getInt("x", 0);
-        int y = call.getInt("y", 0);
-        int width = call.getInt("width", 0);
-        int height = call.getInt("height", 0);
+        double x = call.getDouble("x", 0.0);
+        double y = call.getDouble("y", 0.0);
+        double width = call.getDouble("width", 0.0);
+        double height = call.getDouble("height", 0.0);
+        double pixelRatio = call.getDouble("pixelRatio", (double) getContext().getResources().getDisplayMetrics().density);
         boolean visible = Boolean.TRUE.equals(call.getBoolean("visible", true));
-        EmbeddedBrowserManager.getInstance().setBounds(x, y, width, height, visible);
+        EmbeddedBrowserManager.getInstance().setBounds(getActivity(), x, y, width, height, pixelRatio, visible);
         JSObject ret = new JSObject();
         ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setEmbeddedBrowserFullscreen(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        EmbeddedBrowserManager.getInstance().setBrowserFullscreenMode(enabled);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("enabled", enabled);
         call.resolve(ret);
     }
 
@@ -6633,6 +7619,46 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void translateEmbeddedBrowserPage(PluginCall call) {
+        String expectedUrl = call.getString("url", "").trim();
+        if (expectedUrl.isEmpty() || expectedUrl.length() > 4096) {
+            call.reject("Địa chỉ trang cần dịch không hợp lệ.");
+            return;
+        }
+        EmbeddedBrowserManager.getInstance().translateNativeShellPage(expectedUrl, message -> {
+            JSObject result = new JSObject();
+            String safeMessage = message == null ? "Không nhận được kết quả dịch trang." : message;
+            result.put("ok", safeMessage.startsWith("Đã dịch "));
+            result.put("message", safeMessage);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void restoreEmbeddedBrowserTranslation(PluginCall call) {
+        String expectedUrl = call.getString("url", "").trim();
+        EmbeddedBrowserManager.getInstance().restoreNativeShellPageTranslation(
+            expectedUrl.isEmpty() ? null : expectedUrl,
+            message -> {
+                JSObject result = new JSObject();
+                String safeMessage = message == null ? "Không có bản dịch cần khôi phục." : message;
+                result.put("ok", safeMessage.equals("Đã khôi phục nội dung gốc.")
+                    || safeMessage.equals("Không có bản dịch cần khôi phục."));
+                result.put("message", safeMessage);
+                call.resolve(result);
+            }
+        );
+    }
+
+    @PluginMethod
+    public void cancelEmbeddedBrowserTranslation(PluginCall call) {
+        EmbeddedBrowserManager.getInstance().cancelNativeShellPageTranslation();
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void evaluateEmbeddedBrowserJavaScript(PluginCall call) {
         String script = call.getString("script", "");
         if (script == null || script.trim().isEmpty() || script.length() > 120000) {
@@ -6659,6 +7685,14 @@ public class ViLuongBridgePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("ok", true);
         ret.put("enabled", enabled);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopEmbeddedBrowserLoading(PluginCall call) {
+        EmbeddedBrowserManager.getInstance().stopLoading();
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
         call.resolve(ret);
     }
 

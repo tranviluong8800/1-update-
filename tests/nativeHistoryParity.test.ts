@@ -40,6 +40,16 @@ assert.ok(app.includes("'history:createOrderFromSuggestion': (payload) =>"), 'Th
 assert.ok(screen.includes('sendHistoryAction("history:saveReminderFromSuggestion"'), 'Native reminders must use the existing App handler.');
 assert.ok(screen.includes('fun updateSuggestionStatus(suggestionId: String, status: String, deferReason: String? = null)'), 'Native History must update suggestion state immediately after user actions and retain an optional defer reason.');
 assert.ok(screen.includes('row.copy(subheading = status, raw = updatedRaw)'), 'Native History must update both the visible status and the saved detail payload.');
+assert.ok(screen.includes('fun persistHistoryRows(recordKey: String, rows: List<NativeHistoryRow>)'), 'Native History mutations must have a dedicated Room persistence path.');
+assert.ok(screen.includes('NativePayloadCipher.encryptForStore('), 'Native History snapshots must be encrypted before persistence.');
+assert.ok(screen.includes('!database.hasEncryptedPayloadRows()'), 'History writes may initialize a Room key only when no encrypted Room payload exists.');
+assert.ok(screen.includes('this.uid = uid') && screen.includes('this.recordKey = recordKey'), 'History snapshots must remain partitioned by the active Firebase UID and exact storage key.');
+assert.ok(screen.includes('this.payloadJson = ""') && screen.includes('this.payloadIv = encrypted[0]') && screen.includes('this.payloadCiphertext = encrypted[1]'), 'History writes must not store notification content in the plaintext payload column.');
+assert.ok(screen.includes('database.runInTransaction { dao.insertRecords(listOf(record)) }'), 'History snapshots must commit atomically through the existing Room records table.');
+assert.ok(screen.includes('persistHistoryRows("vl_proactive_notifs_v1", updatedSuggestions)'), 'Ordered/deferred/dismissed/reminded statuses must persist to the Room suggestions snapshot.');
+assert.ok(screen.includes('persistHistoryRows("vl_notification_logs", emptyList())'), 'Clearing History must persist an empty Room notification-log snapshot.');
+assert.ok(screen.includes('persistHistoryRows("vl_proactive_notifs_v1", emptyList())'), 'Clearing suggestions must persist an empty Room suggestions snapshot.');
+assert.ok(screen.includes('historyWriteError') && screen.includes('Tải lại dữ liệu đã lưu'), 'A failed Room write must be visible and allow reloading the last committed state.');
 assert.ok(screen.includes('deferReason: String? = null'), 'Native defer must preserve the existing defer-reason field.');
 assert.ok(screen.includes('updatedRaw.put("deferReason", deferReason)'), 'Native History detail must show the same defer reason as React.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred", "Người dùng chọn nhắc lại sau")'), 'Native defer must retain the existing user-selected reason.');
@@ -85,4 +95,8 @@ assert.ok(detail.includes('if (group == "bank_transfer" || group == "deposit_deb
 assert.ok(web.includes('Xem thông báo gốc'), 'Native detail action must match the React history detail feature.');
 assert.ok(web.includes('sug.group === \'bank_transfer\' || sug.group === \'deposit_debt\''), 'Native quick order condition must match React suggestion groups.');
 
-console.log('Native History detail, state and Native order routing parity: 59 assertions passed.');
+assert.ok(screen.includes('NativeDriveSyncScheduler.requestSync(context.applicationContext)'), 'A committed Native History update must enqueue the existing Drive backup worker.');
+assert.ok(screen.indexOf('database.runInTransaction { dao.insertRecords(listOf(record)) }') < screen.indexOf('NativeDriveSyncScheduler.requestSync(context.applicationContext)'), 'History backup must be scheduled only after the Room transaction commits.');
+assert.ok(screen.includes('NativePayloadCipher.encryptForStore('), 'History backup scheduling must not bypass encrypted Room persistence.');
+
+console.log('Native History detail, encrypted Room state and Native order routing parity: 72 assertions passed.');

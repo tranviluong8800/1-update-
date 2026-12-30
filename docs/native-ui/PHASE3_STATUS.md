@@ -319,3 +319,14 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Không thêm SpeechRecognizer, TTS engine hoặc queue mới; Notification Reader vẫn chỉ đọc thông báo, tách biệt Assistant Work.
 - Regression `nativeOverviewNavigationParity.test.ts` xác nhận đường gọi Native trực tiếp, không phụ thuộc WebView event, và vẫn dùng AudioCoordinator hiện tại.
 - Nút cập nhật thời tiết vẫn gọi forecast pipeline hiện hữu qua WebView event vì native widget chỉ chiếu snapshot đã xác minh; chưa tự tạo weather client/API thứ hai.
+
+
+## Rà soát tiếp Giai đoạn 3 — 28-12-2026
+
+- HEAD được rà soát: `545e78ad47ffdb2745b71524ab90cd4c522a56db` trên `fix/video-player`.
+- Đối chiếu lại `DATA_COVERAGE_AUDIT.md`: phần Native Settings restore phục hồi `classification` và `clearedHabitKeys` đã có trong `handleApplyFullRestoreSnapshot()`; `tests/nativeSettingsRestoreContract.test.ts` đã khóa thứ tự Room-read → Room-write → Room-read-back → cập nhật localStorage/React và kiểm tra partial restore. Không cần tạo bản vá trùng lặp cho lỗi đã được xử lý.
+- Native Settings restore hiện hợp nhất bản sao partial với Room hiện tại, tôn trọng deletion markers, đồng bộ Room trước, đọc lại dữ liệu đã commit rồi mới áp dụng React state. Cần kiểm thử lỗi thực tế tại từng điểm ghi/đọc và restore trên thiết bị.
+- Các workflow mới nhất tại HEAD này: Native Data Guard #1762, Build Android APK #2482, Media3 Emulator #89 đều đang `queued` tại thời điểm rà soát; chưa được tính PASS.
+- **Cổng còn mở của Giai đoạn 3:** cài mới/nâng cấp trên HONOR; khôi phục Google Drive trên máy sạch và chuyển thiết bị; kiểm thử UID A/B; Keystore mất/invalidated; OAuth account-switch/expiry; quyền nền, mic/TTS/Notification Listener; tile/widget; 20 mẫu hóa đơn và máy in thực; Media3 sau process death; forensic dữ liệu localStorage/LevelDB/archive cũ.
+- Không có thiết bị HONOR/ADB trong phiên rà soát này, vì vậy không ghi nhận kiểm thử vật lý hoặc nghiệm thu runtime.
+- Giữ nguyên MainActivity/Capacitor/WebView song song; không thay launcher, không đổi package, không xóa đường lui React. Giai đoạn 3 vẫn **IN PROGRESS**.

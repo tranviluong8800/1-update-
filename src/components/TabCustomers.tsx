@@ -136,6 +136,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   const [confirmDeleteCustomerId, setConfirmDeleteCustomerId] = useState<string | null>(null);
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
   const [customerEditDraft, setCustomerEditDraft] = useState({ name: '', phone: '', address: '' });
+  const [customerPrintPreview, setCustomerPrintPreview] = useState<{ title: string; html: string } | null>(null);
   const customerHoldTriggeredRef = useRef(false);
 
   useEffect(() => {
@@ -359,45 +360,51 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
       showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: 'Không tìm thấy khách hàng đang mở.' });
       return;
     }
-    if (isNativeAndroid()) {
-      const panel = document.querySelector('.customer-detail-print-panel');
-      if (!(panel instanceof HTMLElement)) {
-        showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: 'Không tìm thấy nội dung hồ sơ để in.' });
-        return;
-      }
-      const clone = panel.cloneNode(true) as HTMLElement;
-      const sourceNodes = [panel, ...Array.from(panel.querySelectorAll<HTMLElement>('*'))];
-      const cloneNodes = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('*'))];
-      sourceNodes.forEach((source, index) => {
-        const target = cloneNodes[index];
-        if (!target) return;
-        const computed = window.getComputedStyle(source);
-        for (let i = 0; i < computed.length; i += 1) {
-          const property = computed.item(i);
-          target.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
-        }
-      });
-      clone.querySelectorAll('button, input, textarea, select').forEach((node) => node.remove());
-      clone.querySelectorAll<HTMLElement>('.vl-customer-detail-scroll').forEach((node) => {
-        node.style.maxHeight = 'none';
-        node.style.height = 'auto';
-        node.style.overflow = 'visible';
-      });
-      clone.style.width = '100%';
-      clone.style.maxWidth = 'none';
-      clone.style.maxHeight = 'none';
-      clone.style.height = 'auto';
-      clone.style.overflow = 'visible';
-      clone.style.border = '0';
-      clone.style.borderRadius = '0';
-      const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@page{size:A4;margin:12mm}html,body{margin:0;padding:0;background:#fff;color:#111;font-family:Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}*{box-sizing:border-box}img{max-width:100%;height:auto;object-fit:contain}button{display:none!important}</style></head><body>' + clone.outerHTML + '</body></html>';
-      const result = await nativePrintWithAndroidPrintManager({ title: 'Ho_so_khach_hang_' + customer.name.replace(/[^a-zA-Z0-9_-]+/g, '_'), html, paperSize: 'A4', orientation: 'portrait' });
-      if (!result.started) {
-        showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: result.error || 'Không mở được trình in Android.' });
-      }
+    const panel = document.querySelector('.customer-detail-print-panel');
+    if (!(panel instanceof HTMLElement)) {
+      showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: 'Không tìm thấy nội dung hồ sơ để xem trước.' });
       return;
     }
-    window.print();
+    const clone = panel.cloneNode(true) as HTMLElement;
+    const sourceNodes = [panel, ...Array.from(panel.querySelectorAll<HTMLElement>('*'))];
+    const cloneNodes = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('*'))];
+    sourceNodes.forEach((source, index) => {
+      const target = cloneNodes[index];
+      if (!target) return;
+      const computed = window.getComputedStyle(source);
+      for (let i = 0; i < computed.length; i += 1) {
+        const property = computed.item(i);
+        target.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
+      }
+    });
+    clone.querySelectorAll('button, input, textarea, select').forEach((node) => node.remove());
+    clone.querySelectorAll<HTMLElement>('.vl-customer-detail-scroll').forEach((node) => {
+      node.style.maxHeight = 'none'; node.style.height = 'auto'; node.style.overflow = 'visible';
+    });
+    clone.style.width = '100%'; clone.style.maxWidth = 'none'; clone.style.maxHeight = 'none';
+    clone.style.height = 'auto'; clone.style.overflow = 'visible'; clone.style.border = '0'; clone.style.borderRadius = '0';
+    const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@page{size:A4;margin:12mm}html,body{margin:0;padding:0;background:#fff;color:#111;font-family:Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}*{box-sizing:border-box}img{max-width:100%;height:auto;object-fit:contain}button{display:none!important}</style></head><body>' + clone.outerHTML + '</body></html>';
+    setCustomerPrintPreview({ title: 'Ho_so_khach_hang_' + customer.name.replace(/[^a-zA-Z0-9_-]+/g, '_'), html });
+  };
+
+  const confirmPrintCustomerProfile = async () => {
+    if (!customerPrintPreview) return;
+    if (isNativeAndroid()) {
+      const result = await nativePrintWithAndroidPrintManager({ title: customerPrintPreview.title, html: customerPrintPreview.html, paperSize: 'A4', orientation: 'portrait' });
+      if (!result.started) {
+        showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: result.error || 'Không mở được trình in Android.' });
+        return;
+      }
+      setCustomerPrintPreview(null);
+      return;
+    }
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: 'Trình duyệt đã chặn cửa sổ in.' });
+      return;
+    }
+    printWindow.document.open(); printWindow.document.write(customerPrintPreview.html); printWindow.document.close();
+    printWindow.focus(); printWindow.print(); setCustomerPrintPreview(null);
   };
 
   const pendingEditUpdatesCount = customerReminders.filter(
@@ -976,6 +983,21 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
           </div>,
           document.body
         )}
+      {customerPrintPreview && (
+        <div className="fixed inset-0 z-[90] flex flex-col bg-slate-950/80 p-3 sm:p-5" role="dialog" aria-modal="true" aria-label="Xem trước hồ sơ khách hàng">
+          <div className="mx-auto flex h-full w-full max-w-4xl min-h-0 flex-col overflow-hidden rounded-2xl border border-white/30 bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+              <div className="min-w-0"><p className="text-sm font-extrabold text-slate-900">Xem trước hồ sơ khách hàng</p><p className="truncate text-[11px] text-slate-500">{customerPrintPreview.title}</p></div>
+              <button type="button" onClick={() => setCustomerPrintPreview(null)} className="btn-glass-secondary min-h-[38px] rounded-xl px-3 text-xs font-bold">Đóng</button>
+            </div>
+            <iframe title="Bản xem trước hồ sơ khách hàng" srcDoc={customerPrintPreview.html} className="min-h-0 flex-1 w-full bg-white" />
+            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white p-3">
+              <button type="button" onClick={() => setCustomerPrintPreview(null)} className="btn-glass-secondary min-h-[42px] rounded-xl px-4 text-sm font-bold">Quay lại</button>
+              <button type="button" onClick={() => void confirmPrintCustomerProfile()} className="btn-glass-3d min-h-[42px] rounded-xl px-5 text-sm font-extrabold">In hồ sơ</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

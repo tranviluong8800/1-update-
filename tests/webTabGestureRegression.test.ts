@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { extractBrowserSearchQueryFromUrl, isProductSearchIntent } from '../src/utils/browserActionEngine';
+const app = readFileSync('src/App.tsx', 'utf8');
+const browser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
+const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
+const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const audioManager = readFileSync('src/services/audioTaskManager.ts', 'utf8');
+const audioCoordinator = readFileSync('android/app/src/main/java/com/viluong/ai/business/AudioCoordinator.java', 'utf8');
+const bridgePlugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
+const capacitorBridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+assert.match(app, /const hideBottomNav = \(\) => \{\s*clearBottomNavIdleTimer\(\);\s*setBottomNavAutoHidden\(true\);\s*\}/,
+  'An upward gesture must be able to hide the seven-tab bar on every tab, including Web.');
+assert.match(app, /const showBottomNav = \(\) => \{\s*clearBottomNavIdleTimer\(\);\s*setBottomNavAutoHidden\(false\);\s*\}/,
+  'A downward gesture must reveal the seven-tab bar and keep it visible until the next upward gesture.');
+assert.match(app, /if \(activeTabRef\.current === 'web'\) return;/,
+  'The timed reveal used on other tabs must not auto-hide the bar while browsing Web.');
+assert.match(app, /vl-native-web-tab-swipe/, 'React must receive native WebView horizontal swipe events.');
+assert.match(app, /handleSelectTab\(tabs\[nextIndex\]\.id\)/, 'Native swipes must use the existing seven-tab router.');
+assert.match(browser, /Math\.abs\(dx\) >= 96f \* density\s*&& Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.6f/, 'Native browser tab swipes must require a deliberate 96dp horizontal gesture.');
+assert.match(browser, /final float edgeZone = 76f \* density/, 'The left safe rail remains reserved for browser Back.');
+assert.match(browser, /final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard\s*&& tabSwipeStartX <= width - edgeGuard/,
+  'Native WebView tab swipes must work across the content width outside Android system edges.');
+assert.match(browser, /if \(leftSafeRail && dx > 0f\)/, 'A left-edge rightward swipe must remain browser Back.');
+assert.match(browser, /else if \(!browserFullscreenMode\)/, 'Native WebView must not switch app tabs while browser fullscreen is active.');
+assert.match(browser, /dispatchBrowserEdgeBack\(\)/, 'Native browser must send safe-edge Back gestures to React.');
+assert.match(browser, /dispatchAppTabSwipe\(dx\)/, 'Native WebView must forward horizontal swipes to the existing app-tab router.');
+assert.match(browser, /dispatchBrowserVerticalSwipe\(dy < 0f \? "up" : "down"\)/,
+  'Native WebView must forward upward and downward touch gestures to control the seven-tab bar.');
+assert.match(miniBrowser, /payload\.event === 'browser_vertical_swipe'[\s\S]*?onContentSwipeRef\.current\?\.\(payload\.direction\)/,
+  'The native WebView vertical direction must be delivered to the app navigation controller.');
+assert.match(miniBrowser, /payload\.event === 'tab_swipe'[\s\S]*?vl-native-web-tab-swipe/,
+  'The native WebView horizontal direction must continue to reach the app-tab router.');
+assert.match(app, /TAB_SWIPE_THRESHOLD_PX = 96/, 'React tab paging must require a 96px swipe.');
+assert.match(app, /const inSafeGestureArea = touch\.clientX >= SYSTEM_EDGE_GUARD_PX\s*&& touch\.clientX <= viewportWidth - SYSTEM_EDGE_GUARD_PX/,
+  'React tab paging must work across the content area while preserving Android outer system gesture edges.');
+assert.doesNotMatch(app, /TAB_SWIPE_EDGE_ZONE_PX|!inLeftSafeRail && !inRightSafeRail/,
+  'App tab paging must not be restricted to two narrow edge rails.');
+assert.match(app, /activeTabRef\.current === 'web' && webBrowserFullScreen/, 'The app-level pager must be disabled in Web fullscreen.');
+assert.match(bridgePlugin, /setEmbeddedBrowserFullscreen/, 'Native bridge must accept Web fullscreen gesture ownership.');
+assert.match(capacitorBridge, /nativeSetEmbeddedBrowserFullscreen/, 'React must synchronize Web fullscreen state to native.');
+assert.match(miniBrowser, /payload\.event === 'browser_edge_back'/, 'Native left-edge Back must reach the browser controller.');
+assert.match(miniBrowser, /nativeSetEmbeddedBrowserFullscreen\(browserFullScreen\)/, 'Browser fullscreen state must disable native tab paging.');
+assert.match(browser, /window\.__vlCanSwitchTab\(/, 'The webpage must decide whether it retains horizontal swipes.');
+assert.match(browser, /st\.overflowX==='auto'\|\|st\.overflowX==='scroll'/, 'Horizontal scroll containers must retain available swipes.');
+assert.match(browser, /dx<0&&n\.scrollLeft<max-3/, 'A carousel that can still scroll left must retain the swipe.');
+assert.match(browser, /dx>0&&n\.scrollLeft>3/, 'A carousel that can still scroll right must retain the swipe.');
+
+assert.match(miniBrowser, /aria-label="Xóa nội dung tìm kiếm"/, 'Address bar must expose a clear-text X control.');
+assert.match(miniBrowser, /inputValue: ''/, 'Clear control must empty the input without closing the page.');
+assert.ok(miniBrowser.includes('type="submit" aria-label="Tìm kiếm"'), 'Address bar must provide an explicit search submit control.');
+assert.match(miniBrowser, /<Search className="h-4 w-4" \/>/, 'Search submit control must show a magnifier icon.');
+assert.doesNotMatch(miniBrowser, /rounded-lg px-1\.5 py-1 text-\[10px\].*Kết quả/, 'Old Kết quả shortcut must be removed.');
+assert.match(miniBrowser, /Tìm kiếm bằng giọng nói/, 'Web address bar must expose a dedicated voice-search control.');
+assert.match(miniBrowser, /audioTaskManager\.tryAcquireSpeechSession\('web-search'\)/, 'Web voice search must acquire the shared speech-session lock.');
+assert.match(assistant, /audioTaskManager\.tryAcquireSpeechSession\('assistant'\)/, 'Assistant voice recognition must use the same exclusive speech-session lock.');
+assert.match(audioManager, /speechSessionOwner: 'assistant' \| 'web-search' \| null/, 'Audio manager must track the exclusive speech-session owner.');
+assert.match(miniBrowser, /Native AudioCoordinator is the single microphone arbiter/, 'Web voice search must defer mic arbitration to the native single-owner coordinator.');
+assert.match(audioCoordinator, /if \(isNotificationAudioBlockingMicrophone\(\)\)[\s\S]*?notificationTtsWaitRetries \+ 1/, 'Native Web voice recognition must wait for notification TTS and its echo cooldown before opening the mic.');
+assert.match(audioCoordinator, /if \(nativeTtsSpeaking\) \{\s*stopCurrentUtteranceOnlyOnMain\(\);/, 'Native Web voice recognition must stop assistant TTS before capturing speech.');
+assert.match(miniBrowser, /addressInputRef\.current\?\.blur\(\); setKeyboardInputFocused\(false\); runSearch\(activeTab\.inputValue, \{ source: 'web' \}\);/, 'Submitting an address-bar search must dismiss the keyboard and route to ordinary Web rather than inherit a previous custom-source filter.');
+assert.match(miniBrowser, /!compactChrome && showProductSearchControls && !showHistory/, 'Marketplace category row must be hidden unless a product-search intent is detected.');
+assert.match(miniBrowser, /!compactChrome && showProductSearchControls && \(/, 'Price/sort filters must be hidden unless a product-search intent is detected.');
+assert.match(miniBrowser, /setDismissedProductControlsQuery\(activeTab\.query\)/, 'Users must be able to dismiss marketplace controls for the current query.');
+assert.equal(isProductSearchIntent('giày dép'), true, 'A direct shoe/product query must show marketplace controls.');
+assert.equal(isProductSearchIntent('gợi ý nơi bán giày dép'), true, 'Assistant seller suggestions must show marketplace controls.');
+assert.equal(isProductSearchIntent('máy ép đế giày'), true, 'Shoe-factory machinery queries must show marketplace controls.');
+assert.equal(isProductSearchIntent('tin tức ngành giày dép'), false, 'News about the footwear industry must not show shopping controls.');
+assert.equal(isProductSearchIntent('hướng dẫn làm túi xách'), false, 'Tutorial queries must not show shopping controls.');
+assert.equal(isProductSearchIntent('YouTube'), false, 'General website/video searches must not show shopping controls.');
+assert.equal(
+  extractBrowserSearchQueryFromUrl('https://www.google.com/search?q=site%3Azalo.me+YouTube'),
+  'site:zalo.me YouTube',
+  'A Google query typed inside the native WebView must update the active browser query.'
+);
+assert.equal(
+  extractBrowserSearchQueryFromUrl('https://www.youtube.com/results?search_query=gi%C3%A0y+d%C3%A9p'),
+  'giày dép',
+  'A YouTube results page must expose its latest search term.'
+);
+assert.equal(
+  extractBrowserSearchQueryFromUrl('https://www.youtube.com/watch?v=abcdefghijk'),
+  null,
+  'Opening a video result must not replace the prior search query with an empty value.'
+);
+assert.match(miniBrowser, /extractBrowserSearchQueryFromUrl\(payload\.url\)/, 'Native page navigation must refresh the query used for product-control visibility.');
+
+assert.match(activity, /installBrowserBackConfirmation/, 'MainActivity must install AndroidX Back dispatcher handling.');
+assert.match(activity, /new AlertDialog\.Builder\(MainActivity\.this\)/, 'System Back on Web must ask before closing.');
+assert.match(activity, /setPositiveButton\("Đóng trình duyệt"/, 'Confirmation must expose close-browser action.');
+assert.match(activity, /setNegativeButton\("Ở lại"/, 'Confirmation must allow staying on the page.');
+assert.match(browser, /isBrowserSurfaceVisible\(\)/, 'Confirmation must only appear while browser is visible.');
+assert.match(browser, /hideForSystemBack\(\)/, 'Confirmed Back must hide browser without destroying it.');
+assert.match(activity, /vl-native-web-close-request/, 'MainActivity must notify the React Web tab after confirmation.');
+assert.match(miniBrowser, /vl-native-web-close-request/, 'React Web tab must handle native close event.');
+assert.match(miniBrowser, /pageUrl: null, videoId: null/, 'Close must return to Web content without clearing tab history.');
+assert.doesNotMatch(activity, /goBackSyncState\(\)\) \{\s*return;/, 'System Back must not navigate browser history instead of asking to close.');
+
+
+assert.match(manifest, /enableOnBackInvokedCallback="true"/, 'Android predictive Back callbacks must be enabled for the app Activity.');
+assert.match(browser, /System edge-Back is handled separately by MainActivity/, 'Toolbar navigation must be distinct from system edge-Back close confirmation.');
+assert.match(browser, /return can;/, 'Native toolbar Back must report actual page navigation so React history can be used as fallback.');
+
+console.log('Web tab browser Back confirmation regression contract: 35 assertions passed.');

@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.os.Bundle;
@@ -16,6 +17,7 @@ import android.util.TypedValue;
 import android.util.Rational;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.GestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
@@ -55,6 +57,7 @@ import java.util.Locale;
  * NativeMusicPlaybackService and is shared with background music playback.
  */
 public final class NativeVideoPlayerActivity extends Activity {
+    public static final String EXTRA_ENTER_PIP_ON_CONNECT = "vl_enter_pip_on_connect";
     private static final long CONTROLS_HIDE_MS = 3500L;
     private static final long LONG_PRESS_MS = 480L;
     private static final float FALLBACK_SEEK_SECONDS = 240f;
@@ -76,6 +79,9 @@ public final class NativeVideoPlayerActivity extends Activity {
     private AudioManager audioManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int touchSlop;
+    private GestureDetector gestureDetector;
+    private float downPlaybackSpeed = 1f;
+    private boolean suppressNextTap = false;
     private boolean controlsVisible = true;
     private boolean scrubbing = false;
     private boolean immersive = true;
@@ -103,6 +109,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         } catch (Throwable error) {
             android.util.Log.w("VLNativeVideo", "2x speed unavailable", error);
         }
+        suppressNextTap = true;
         if (speedBadge != null) speedBadge.setVisibility(View.VISIBLE);
         showGestureHint("Giữ để phát nhanh 2×");
     };
@@ -126,10 +133,41 @@ public final class NativeVideoPlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
         touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDoubleTap(MotionEvent event) {
+                if (controller == null || !controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+                    return true;
+                }
+                long current = Math.max(0L, controller.getCurrentPosition());
+                long duration = safeDuration();
+                long offset = event.getX() < root.getWidth() / 2f ? -10_000L : 10_000L;
+                long target = Math.max(0L, current + offset);
+                if (duration > 0L) target = Math.min(duration, target);
+                controller.seekTo(target);
+                showGestureHint(offset < 0L ? "Lùi 10 giây" : "Tiến 10 giây");
+                setControlsVisible(true);
+                return true;
+            }
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                if (suppressNextTap) {
+                    suppressNextTap = false;
+                    return true;
+                }
+                if (gestureMode == 0 && !longPressActive) setControlsVisible(!controlsVisible);
+                return true;
+            }
+        });
+        gestureDetector.setIsLongpressEnabled(false);
+        // Ensure hardware volume buttons adjust the active Media3 music stream on
+        // vendor ROMs that otherwise attach them to the notification/ring stream.
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         initialScreenBrightness = getWindow().getAttributes().screenBrightness;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         buildPlayerUi();
+        // A video opened from Android (Gallery/Files) arrives with a URI read grant.
+        // Start the one shared Media3 service with that URI before binding the player UI.
+        startIncomingVideoPlayback(getIntent());
         refreshPictureInPictureParams();
         connectSession();
         enterImmersiveMode();
@@ -162,8 +200,11 @@ public final class NativeVideoPlayerActivity extends Activity {
         root.addView(speedBadge, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
         gestureHint = label("", 17);
-        gestureHint.setPadding(dp(18), dp(10), dp(18), dp(10));
+        gestureHint.setGravity(Gravity.CENTER);
+        gestureHint.setPadding(dp(22), dp(14), dp(22), dp(14));
+        gestureHint.setMinWidth(dp(176));
         gestureHint.setBackground(panelBackground());
+        gestureHint.setElevation(dp(12));
         gestureHint.setVisibility(View.GONE);
         root.addView(gestureHint, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
@@ -263,8 +304,105 @@ public final class NativeVideoPlayerActivity extends Activity {
         quality.setOnClickListener(v -> showQualityMenu());
         row.addView(quality);
 
+        TextView tracks = button("Âm thanh / phụ đề");
+        tracks.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tracks.setOnClickListener(v -> showAudioSubtitleMenu());
+        row.addView(tracks);
+
         bottomPanel.addView(row, new LinearLayout.LayoutParams(-1, -2));
         root.addView(bottomPanel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+    }
+
+    private void startIncomingVideoPlayback(@Nullable Intent incoming) {
+        if (incoming == null) return;
+        String action = incoming.getAction();
+        if (!Intent.ACTION_VIEW.equals(action)
+                && !Intent.ACTION_SEND.equals(action)
+                && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            return;
+        }
+
+        Uri videoUri = incoming.getData();
+        if (videoUri == null && Intent.ACTION_SEND.equals(action)) {
+            try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    videoUri = incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+                } else {
+                    //noinspection deprecation
+                    videoUri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (videoUri == null && incoming.getClipData() != null
+                && incoming.getClipData().getItemCount() > 0) {
+            videoUri = incoming.getClipData().getItemAt(0).getUri();
+        }
+        if (videoUri == null) {
+            android.util.Log.w("VLNativeVideo", "External video intent did not contain a URI.");
+            return;
+        }
+
+        String scheme = videoUri.getScheme();
+        if (!("content".equalsIgnoreCase(scheme)
+                || "file".equalsIgnoreCase(scheme)
+                || "http".equalsIgnoreCase(scheme)
+                || "https".equalsIgnoreCase(scheme))) {
+            android.util.Log.w("VLNativeVideo", "Rejected unsupported video URI scheme: " + scheme);
+            showGestureHint("Định dạng video không được hỗ trợ");
+            return;
+        }
+
+        int grantFlags = incoming.getFlags()
+                & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        if ((incoming.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0
+                && (grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+                && "content".equalsIgnoreCase(scheme)) {
+            try {
+                getContentResolver().takePersistableUriPermission(videoUri, grantFlags);
+            } catch (SecurityException | IllegalArgumentException ignored) {
+                // Many Gallery/File providers issue a temporary URI grant only.
+                // The same app UID can still read it for this playback session.
+            }
+        }
+
+        String mimeType = incoming.getType();
+        if (mimeType == null || mimeType.trim().isEmpty()) {
+            try {
+                mimeType = getContentResolver().getType(videoUri);
+            } catch (Throwable ignored) {
+            }
+        }
+        String title = videoUri.getLastPathSegment();
+        if (title == null || title.trim().isEmpty()) title = "Video";
+
+        Intent serviceIntent = new Intent(this, NativeMusicPlaybackService.class);
+        serviceIntent.setAction(NativeMusicPlaybackService.ACTION_START_VIDEO);
+        serviceIntent.putExtra("uri", videoUri.toString());
+        serviceIntent.putExtra("title", title);
+        if (mimeType != null && !mimeType.trim().isEmpty()) {
+            serviceIntent.putExtra("mimeType", mimeType.trim());
+        }
+        if ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+            serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
+            }
+            android.util.Log.i("VLNativeVideo", "Forwarded external video URI to the shared Media3 service.");
+        } catch (Throwable error) {
+            android.util.Log.e("VLNativeVideo", "Could not start Media3 for external video URI.", error);
+            showGestureHint("Không mở được video bằng Media3");
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        startIncomingVideoPlayback(intent);
     }
 
     private void connectSession() {
@@ -289,6 +427,9 @@ public final class NativeVideoPlayerActivity extends Activity {
                 refreshPictureInPictureParams();
                 updateProgress();
                 scheduleHideControls();
+                if (getIntent().getBooleanExtra(EXTRA_ENTER_PIP_ON_CONNECT, false)) {
+                    handler.postDelayed(this::enterRequestedPictureInPicture, 250L);
+                }
             } catch (Throwable error) {
                 android.util.Log.e("VLNativeVideo", "Media3 session connection failed", error);
                 showGestureHint("Không kết nối được Media3");
@@ -297,6 +438,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private boolean onGesture(View view, MotionEvent event) {
+        if (gestureDetector != null) gestureDetector.onTouchEvent(event);
         float x = event.getX();
         float y = event.getY();
         switch (event.getActionMasked()) {
@@ -306,6 +448,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                 gestureMode = 0;
                 longPressActive = false;
                 downPositionMs = controller == null ? 0L : Math.max(0L, controller.getCurrentPosition());
+                downPlaybackSpeed = controller == null ? 1f : controller.getPlaybackParameters().speed;
                 previewPositionMs = downPositionMs;
                 float brightness = getWindow().getAttributes().screenBrightness;
                 downBrightness = brightness < 0f ? 0.5f : brightness;
@@ -331,17 +474,21 @@ public final class NativeVideoPlayerActivity extends Activity {
                     previewPositionMs = clamp(downPositionMs
                         + (long) (dx / Math.max(1f, view.getWidth()) * scale),
                         0L, duration > 0L ? duration : Long.MAX_VALUE);
-                    showGestureHint((dx >= 0 ? "+ " : "− ") + formatTime(previewPositionMs));
+                    long deltaSeconds = Math.round((previewPositionMs - downPositionMs) / 1000f);
+                    String deltaLabel = (deltaSeconds >= 0 ? "+" : "−")
+                        + Math.abs(deltaSeconds) + " giây";
+                    showGestureHint("⏩  " + deltaLabel + "\\n" + formatTime(previewPositionMs)
+                        + " / " + formatTime(duration > 0L ? duration : previewPositionMs));
                 } else if (gestureMode == 2) {
                     float value = clampFloat(downBrightness - dy / Math.max(1f, view.getHeight()), 0.03f, 1f);
                     setWindowBrightness(value);
-                    showGestureHint("Độ sáng " + Math.round(value * 100f) + "%");
+                    showGestureHint("☀  ĐỘ SÁNG\\n" + Math.round(value * 100f) + "%");
                 } else if (gestureMode == 3 && audioManager != null) {
                     int max = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
                     int value = Math.round(downVolume - dy / Math.max(1f, view.getHeight()) * max);
                     value = Math.max(0, Math.min(max, value));
                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
-                    showGestureHint("Âm lượng " + Math.round(value * 100f / max) + "%");
+                    showGestureHint("🔊  ÂM LƯỢNG\\n" + Math.round(value * 100f / max) + "%");
                 }
                 return true;
             }
@@ -352,7 +499,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                     try {
                         if (controller != null
                             && controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
-                            controller.setPlaybackSpeed(1f);
+                            controller.setPlaybackSpeed(downPlaybackSpeed);
                         }
                     } catch (Throwable ignored) {}
                     speedBadge.setVisibility(View.GONE);
@@ -363,9 +510,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                 }
                 if (gestureMode == 1 && event.getActionMasked() == MotionEvent.ACTION_UP && controller != null) {
                     controller.seekTo(previewPositionMs);
-                    showGestureHint("Đã tua đến " + formatTime(previewPositionMs));
-                } else if (gestureMode == 0) {
-                    setControlsVisible(!controlsVisible);
+                    showGestureHint("⏩  ĐÃ TUA ĐẾN\\n" + formatTime(previewPositionMs));
                 }
                 gestureMode = 0;
                 handler.postDelayed(() -> gestureHint.setVisibility(View.GONE), 900L);
@@ -447,6 +592,76 @@ public final class NativeVideoPlayerActivity extends Activity {
                 setControlsVisible(true);
             })
             .setNegativeButton("Hủy", null).show();
+    }
+
+    private void showAudioSubtitleMenu() {
+        if (controller == null) return;
+        new AlertDialog.Builder(this)
+            .setTitle("Âm thanh và phụ đề")
+            .setItems(new String[]{"Chọn âm thanh", "Chọn phụ đề"}, (dialog, which) -> {
+                if (which == 0) showTrackTypeMenu(C.TRACK_TYPE_AUDIO, "Chọn âm thanh");
+                else showTrackTypeMenu(C.TRACK_TYPE_TEXT, "Chọn phụ đề");
+            })
+            .setNegativeButton("Đóng", null)
+            .show();
+    }
+
+    private void showTrackTypeMenu(int trackType, String title) {
+        if (controller == null) return;
+        List<TrackChoice> choices = new ArrayList<>();
+        for (Tracks.Group group : controller.getCurrentTracks().getGroups()) {
+            if (group.getType() != trackType) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSupported(i)) continue;
+                Format format = group.getTrackFormat(i);
+                String label = format.label;
+                if (label == null || label.trim().isEmpty()) label = format.language;
+                if (label == null || label.trim().isEmpty()) {
+                    label = (trackType == C.TRACK_TYPE_AUDIO ? "Âm thanh " : "Phụ đề ") + (choices.size() + 1);
+                }
+                if (trackType == C.TRACK_TYPE_AUDIO && format.channelCount > 0) {
+                    label += " · " + format.channelCount + " kênh";
+                }
+                if (group.isTrackSelected(i)) label += " · Đang chọn";
+                choices.add(new TrackChoice(group, i, label));
+            }
+        }
+        if (choices.isEmpty()) {
+            new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(trackType == C.TRACK_TYPE_AUDIO
+                    ? "Nguồn video không cung cấp lựa chọn âm thanh riêng."
+                    : "Nguồn video không có phụ đề tích hợp. Bạn vẫn có thể dùng phụ đề ngoài nếu nguồn hỗ trợ.")
+                .setPositiveButton("Đóng", null)
+                .show();
+            return;
+        }
+
+        boolean subtitles = trackType == C.TRACK_TYPE_TEXT;
+        String[] labels = new String[choices.size() + 1];
+        labels[0] = subtitles ? "Tắt phụ đề" : "Tự động";
+        for (int i = 0; i < choices.size(); i++) labels[i + 1] = choices.get(i).label;
+
+        new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(labels, (dialog, which) -> {
+                if (controller == null) return;
+                androidx.media3.common.TrackSelectionParameters.Builder builder =
+                    controller.getTrackSelectionParameters().buildUpon()
+                        .clearOverridesOfType(trackType)
+                        .setTrackTypeDisabled(trackType, subtitles && which == 0);
+                if (which > 0) {
+                    TrackChoice selected = choices.get(which - 1);
+                    builder.setTrackTypeDisabled(trackType, false);
+                    builder.addOverride(new TrackSelectionOverride(
+                        selected.group.getMediaTrackGroup(), Collections.singletonList(selected.trackIndex)
+                    ));
+                }
+                controller.setTrackSelectionParameters(builder.build());
+                setControlsVisible(true);
+            })
+            .setNegativeButton("Hủy", null)
+            .show();
     }
 
     private void toggleResizeMode(TextView button) {
@@ -534,6 +749,25 @@ public final class NativeVideoPlayerActivity extends Activity {
         stopAndClose();
     }
 
+    private int pipLaunchAttempts = 0;
+
+    private void enterRequestedPictureInPicture() {
+        if (isFinishing() || isDestroyed() || isInPictureInPictureMode()) return;
+        if (controller == null || !controller.isPlaying()) {
+            if (++pipLaunchAttempts < 20) handler.postDelayed(this::enterRequestedPictureInPicture, 250L);
+            else showGestureHint("Video chưa sẵn sàng để phát nổi");
+            return;
+        }
+        try {
+            refreshPictureInPictureParams();
+            boolean entered = enterPictureInPictureMode(buildPictureInPictureParams());
+            if (!entered) showGestureHint("HONOR chưa cho phép mở PiP lúc này");
+        } catch (Throwable error) {
+            android.util.Log.e("VLNativeVideo", "Requested Media3 PiP failed", error);
+            showGestureHint("Không mở được cửa sổ Media3 nổi");
+        }
+    }
+
     private PictureInPictureParams buildPictureInPictureParams() {
         PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
             .setAspectRatio(new Rational(16, 9));
@@ -571,6 +805,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     @Override public void onPictureInPictureModeChanged(
             boolean inPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig);
+        ViLuongBridgePlugin.emitVideoPipModeChanged(inPictureInPictureMode);
         if (inPictureInPictureMode) {
             setControlsVisible(false);
             if (gestureLayer != null) gestureLayer.setVisibility(View.GONE);
@@ -581,8 +816,24 @@ public final class NativeVideoPlayerActivity extends Activity {
         }
     }
 
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // HONOR/MagicOS can restore system bars when the Activity regains focus
+        // after a video surface/rotation transition. Reapply only while immersive
+        // mode is enabled; explicit user exit remains respected.
+        if (hasFocus && immersive && root != null) {
+            handler.removeCallbacks(reapplyImmersiveMode);
+            handler.postDelayed(reapplyImmersiveMode, 120L);
+        }
+    }
+
+    private final Runnable reapplyImmersiveMode = this::enterImmersiveMode;
+
     @Override protected void onStart() {
         super.onStart();
+        // This Activity owns the shared Media3 output while visible. Detach the
+        // MainActivity TextureView before attaching this Activity's PlayerView.
+        ViLuongBridgePlugin.emitNativeVideoActivityActive(true);
         // Reattach the Activity surface when returning from background. The
         // Media3 service retains ownership of playback while the surface is absent.
         if (playerView != null && controller != null && !isInPictureInPictureMode()) {
@@ -619,6 +870,10 @@ public final class NativeVideoPlayerActivity extends Activity {
         WindowManager.LayoutParams params = getWindow().getAttributes();
         params.screenBrightness = initialScreenBrightness;
         getWindow().setAttributes(params);
+        // Notify TabWeb to restore the MainActivity Media3 TextureView after this
+        // Activity relinquishes the shared MediaSession output (including PiP close).
+        ViLuongBridgePlugin.emitVideoPipModeChanged(false);
+        ViLuongBridgePlugin.emitNativeVideoActivityActive(false);
         super.onDestroy();
     }
 
@@ -647,10 +902,12 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private GradientDrawable panelBackground() {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0xCC121722);
-        shape.setCornerRadius(dp(14));
-        shape.setStroke(dp(1), 0x554F6F92);
+        GradientDrawable shape = new GradientDrawable(
+            GradientDrawable.Orientation.BL_TR,
+            new int[]{0xE62D55A4, 0xE65B3CBF}
+        );
+        shape.setCornerRadius(dp(16));
+        shape.setStroke(dp(1), 0x77FFFFFF);
         return shape;
     }
 

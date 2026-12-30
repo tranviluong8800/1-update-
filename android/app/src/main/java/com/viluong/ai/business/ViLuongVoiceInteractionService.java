@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.PowerManager;
+import android.os.Bundle;
 import android.service.voice.VoiceInteractionService;
 import android.util.Log;
 
@@ -21,6 +22,34 @@ import android.util.Log;
 public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     private static final String TAG = "ViLuongVoiceInteract";
     private static volatile boolean serviceConnected = false;
+    private static volatile ViLuongVoiceInteractionService activeInstance;
+
+    /**
+     * Route a lock-screen wake from the background microphone worker through
+     * Android's active VoiceInteractionSession. This avoids a blocked
+     * background startActivity() while preserving the existing bubble session
+     * and single microphone owner.
+     */
+    public static boolean showLockScreenWakeSession(
+        String remainder,
+        long sessionId
+    ) {
+        ViLuongVoiceInteractionService service = activeInstance;
+        if (service == null || !serviceConnected) return false;
+        try {
+            Bundle args = new Bundle();
+            args.putBoolean("vl_native_wake_session_handoff", true);
+            args.putLong(MainActivity.EXTRA_WAKE_SESSION_ID, sessionId);
+            args.putString(MainActivity.EXTRA_ASSISTANT_TRIGGER, "wake_word");
+            args.putString(MainActivity.EXTRA_WAKE_REMAINDER, remainder == null ? "" : remainder.trim());
+            service.showSession(args, 0);
+            Log.i(TAG, "LOCK_SCREEN_WAKE_SESSION_REQUESTED session=" + sessionId);
+            return true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not request system lock-screen voice session", error);
+            return false;
+        }
+    }
 
     public static boolean isServiceConnected() {
         return serviceConnected;
@@ -30,6 +59,7 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     public void onReady() {
         super.onReady();
         serviceConnected = true;
+        activeInstance = this;
         Log.i(TAG, "VoiceInteractionService ready as Android Digital Assistant");
 
         // Keep existing NotificationListenerService bound cleanly without touching mic or TTS queues.
@@ -43,15 +73,24 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         try {
             AiForegroundService.loadConfig(this);
             boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            // Keep the wake microphone independent from the lock-screen bubble preference.
             boolean assistantNeedsService = hasMic
-                && AiForegroundService.isBackgroundAssistantToggleActive()
-                && AiForegroundService.lockScreenAssistantEnabled;
+                && AiForegroundService.isBackgroundAssistantToggleActive();
             boolean notificationReaderNeedsService = NotificationReaderService.isReaderEnabled(this)
                 && NotificationReaderService.isNotificationAccessGranted(this);
             boolean shouldRun = assistantNeedsService || notificationReaderNeedsService;
             if (shouldRun) {
                 Intent svc = new Intent(this, AiForegroundService.class);
-                svc.setAction(AiForegroundService.ACTION_KEEP_NOTIF_ALIVE);
+                if (assistantNeedsService) {
+                    // onReady() is invoked by Android for the currently selected VoiceInteractionService.
+                    // Use this system-authorized path only when the assistant mic is enabled, so
+                    // Android 14+ can grant the microphone FGS while-in-use exemption.
+                    svc.setAction(AiForegroundService.ACTION_START_MIC_FROM_VOICE_INTERACTION);
+                    svc.putExtra("vl_voice_wake_start_bubble", false);
+                } else {
+                    // Notification reading remains independent and must never start the mic.
+                    svc.setAction(AiForegroundService.ACTION_KEEP_NOTIF_ALIVE);
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(svc);
                 } else {
@@ -66,6 +105,7 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     @Override
     public void onShutdown() {
         serviceConnected = false;
+        if (activeInstance == this) activeInstance = null;
         super.onShutdown();
     }
 
@@ -79,6 +119,12 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     @SuppressWarnings("deprecation")
     public static void launchAssistantUi(Context context, String triggerSource, String remainder) {
         if (context == null) return;
+        // Load persisted switches before evaluating a cold-start keyguard launch.
+        // Static defaults are not authoritative after Android recreates this process.
+        AiForegroundService.loadConfig(context);
+        if (!AiForegroundService.assistantMasterEnabled) {
+            return;
+        }
         KeyguardManager km = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         boolean locked = km != null && km.isKeyguardLocked();
 
@@ -98,15 +144,15 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         } catch (Exception ignored) {
         }
 
-        AiForegroundService.loadConfig(context);
-        AiForegroundService.startMicForegroundFromVoiceInteraction(context);
-        AiForegroundService.setWakeListenerPaused(true);
         boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(context);
         String cleanRem = remainder != null ? remainder.trim() : "";
         String cleanTrig = (triggerSource != null && !triggerSource.isEmpty()) ? triggerSource : "system_assist";
-        long sessionId = hasOverlay
-            ? FloatingBubbleService.startWakeSession(context, cleanRem, locked, cleanTrig)
-            : 0L;
+        AiForegroundService.setWakeListenerPaused(true);
+        boolean micServiceQueued = AiForegroundService.startMicForegroundFromVoiceInteraction(
+            context, cleanRem, locked, cleanTrig, hasOverlay
+        );
+        if (!micServiceQueued) hasOverlay = false;
+        long sessionId = 0L;
 
         Intent wakeIntent = new Intent(context, MainActivity.class);
         wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);

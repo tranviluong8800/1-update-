@@ -5,9 +5,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.Locale;
 import java.util.UUID;
@@ -42,13 +44,35 @@ public final class NativeSalesRepository {
     private List<JSONObject> read(String uid, String type) throws Exception {
         List<JSONObject> out = new ArrayList<>();
         if ("orders".equals(type)) {
-            for (NativeOrderEntity row : dao.getOrders(uid)) out.add(payload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+            for (NativeOrderEntity row : dao.getOrders(uid)) {
+                JSONObject value = payload(row.payloadIv, row.payloadCiphertext, row.payloadJson);
+                ensureVersionBaseline(value);
+                out.add(value);
+            }
         } else if ("customers".equals(type)) {
-            for (NativeCustomerEntity row : dao.getCustomers(uid)) out.add(payload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+            for (NativeCustomerEntity row : dao.getCustomers(uid)) {
+                JSONObject value = payload(row.payloadIv, row.payloadCiphertext, row.payloadJson);
+                ensureVersionBaseline(value);
+                out.add(value);
+            }
         } else {
-            for (NativeInventoryEntity row : dao.getInventory(uid)) out.add(payload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+            for (NativeInventoryEntity row : dao.getInventory(uid)) {
+                JSONObject value = payload(row.payloadIv, row.payloadCiphertext, row.payloadJson);
+                ensureVersionBaseline(value);
+                out.add(value);
+            }
         }
         return out;
+    }
+
+    /**
+     * Legacy Room rows are exposed as revision 1 until their first Native write.
+     * The first edit is then committed as revision 2, so another device that
+     * still holds the legacy revision cannot overwrite it silently.
+     */
+    private void ensureVersionBaseline(JSONObject value) throws Exception {
+        if (!value.has("version")) value.put("version", 1L);
+        if (!value.has("baseVersion")) value.put("baseVersion", value.optLong("version", 1L));
     }
 
     private JSONObject payload(String iv, String cipher, String legacy) throws Exception {
@@ -58,6 +82,19 @@ public final class NativeSalesRepository {
 
     public synchronized void saveOrder(String uid, JSONObject order) throws Exception {
         String id = required(order, "id");
+        String customerName = order.optString("customerName", "").trim();
+        String phone = order.optString("phone", "").trim();
+        String productName = order.optString("productName", "").trim();
+        int requestedQuantity = order.optInt("quantity", 1);
+        if (customerName.isEmpty() || productName.isEmpty()) {
+            throw new IllegalArgumentException("Đơn hàng cần có tên khách hàng và tên máy.");
+        }
+        if (!NativeCustomerPhoneMatcher.isValidVietnameseNumber(phone)) {
+            throw new IllegalArgumentException("Số điện thoại trong đơn hàng chưa hợp lệ.");
+        }
+        if (requestedQuantity < 1 || requestedQuantity > 999999) {
+            throw new IllegalArgumentException("Số lượng đơn hàng phải từ 1 đến 999999.");
+        }
         List<JSONObject> orders = orders(uid);
         List<JSONObject> customers = customers(uid);
         List<JSONObject> inventory = inventory(uid);
@@ -113,10 +150,32 @@ public final class NativeSalesRepository {
         adjustStock(inventory, oldInventoryId, oldQuantity);
         adjustStock(inventory, inventoryId, -quantity);
         order.put("stockDeducted", !inventoryId.isEmpty());
+        NativePaymentLedger.recalculateRemaining(order);
         replace(orders, order);
         if (previous != null) recalculateCustomer(customers, orders, previous, false);
         recalculateCustomer(customers, orders, order, true);
         persist(uid, orders, customers, inventory);
+    }
+
+    /** Record a separate receipt against the remaining order balance. */
+    public synchronized JSONObject recordPayment(String uid, String orderId, JSONObject receipt) throws Exception {
+        if (uid == null || uid.trim().isEmpty()) throw new IllegalArgumentException("Thiếu UID tài khoản.");
+        if (orderId == null || orderId.trim().isEmpty()) throw new IllegalArgumentException("Thiếu mã đơn hàng.");
+        if (receipt == null) throw new IllegalArgumentException("Thiếu thông tin khoản thu.");
+        List<JSONObject> orders = orders(uid);
+        List<JSONObject> customers = customers(uid);
+        List<JSONObject> inventory = inventory(uid);
+        JSONObject order = find(orders, orderId.trim());
+        if (order == null) throw new IllegalStateException("Không tìm thấy đơn hàng cần thu tiền.");
+        NativePaymentLedger.apply(order, receipt);
+        recalculateCustomer(customers, orders, order, false);
+        persist(uid, orders, customers, inventory);
+        return new JSONObject(order.toString());
+    }
+
+    public synchronized void deleteOrder(String uid, String id, long expectedVersion) throws Exception {
+        assertExpectedDeleteVersion(uid, "orders", id, expectedVersion);
+        deleteOrder(uid, id);
     }
 
     public synchronized void deleteOrder(String uid, String id) throws Exception {
@@ -150,7 +209,12 @@ public final class NativeSalesRepository {
 
     public synchronized void saveCustomer(String uid, JSONObject customer) throws Exception {
         String id = required(customer, "id");
+        String customerName = customer.optString("name", "").trim();
+        if (customerName.isEmpty()) throw new IllegalArgumentException("Thiếu tên khách hàng.");
         String newPhone = customer.optString("phone", "").trim();
+        if (newPhone.isEmpty() || !NativeCustomerPhoneMatcher.isValidVietnameseNumber(newPhone)) {
+            throw new IllegalArgumentException("Số điện thoại khách hàng chưa hợp lệ.");
+        }
         List<JSONObject> customers = customers(uid);
         List<JSONObject> orders = orders(uid);
         JSONObject saved = find(customers, id);
@@ -185,6 +249,11 @@ public final class NativeSalesRepository {
         persist(uid, orders, customers, inventory(uid));
     }
 
+    public synchronized void deleteCustomer(String uid, String id, long expectedVersion) throws Exception {
+        assertExpectedDeleteVersion(uid, "customers", id, expectedVersion);
+        deleteCustomer(uid, id);
+    }
+
     public synchronized void deleteCustomer(String uid, String id) throws Exception {
         List<JSONObject> customers = customers(uid);
         List<JSONObject> orders = orders(uid);
@@ -216,9 +285,22 @@ public final class NativeSalesRepository {
 
     public synchronized void saveInventory(String uid, JSONObject item) throws Exception {
         required(item, "id");
+        String name = item.optString("name", "").trim();
+        double price = item.optDouble("price", Double.NaN);
+        double stock = item.optDouble("stock", Double.NaN);
+        if (name.isEmpty()) throw new IllegalArgumentException("Thiếu tên sản phẩm trong kho.");
+        if (!Double.isFinite(price) || price < 0.0) throw new IllegalArgumentException("Giá sản phẩm không hợp lệ.");
+        if (!Double.isFinite(stock) || stock < 0.0 || stock > 999999.0) {
+            throw new IllegalArgumentException("Số lượng tồn kho phải từ 0 đến 999999.");
+        }
         List<JSONObject> inventory = inventory(uid);
         replace(inventory, item);
         persist(uid, orders(uid), customers(uid), inventory);
+    }
+
+    public synchronized void deleteInventory(String uid, String id, long expectedVersion) throws Exception {
+        assertExpectedDeleteVersion(uid, "inventory", id, expectedVersion);
+        deleteInventory(uid, id);
     }
 
     public synchronized void deleteInventory(String uid, String id) throws Exception {
@@ -481,10 +563,14 @@ public final class NativeSalesRepository {
 
     private void persist(String uid, List<JSONObject> orders, List<JSONObject> customers, List<JSONObject> inventory) throws Exception {
         boolean allowKeyInitialization = !db.hasEncryptedPayloadRows();
+        Map<String, JSONObject> previousOrders = indexById(read(uid, "orders"));
+        Map<String, JSONObject> previousCustomers = indexById(read(uid, "customers"));
+        Map<String, JSONObject> previousInventory = indexById(read(uid, "inventory"));
         List<NativeOrderEntity> orderRows = new ArrayList<>();
         List<NativeCustomerEntity> customerRows = new ArrayList<>();
         List<NativeInventoryEntity> inventoryRows = new ArrayList<>();
         for (JSONObject value : orders) {
+            applyRevisionMetadata(uid, "orders", value, previousOrders.get(value.optString("id", "")));
             NativeOrderEntity row = new NativeOrderEntity();
             row.uid=uid; row.id=required(value,"id"); row.orderCode=value.optString("orderCode",""); row.productName=value.optString("productName",""); row.totalPrice=value.optDouble("totalPrice",0);
             row.depositAmount=value.optDouble("depositAmount",0); row.remainingAmount=value.optDouble("remainingAmount",0); row.status=value.optString("status","");
@@ -495,6 +581,7 @@ public final class NativeSalesRepository {
             row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; orderRows.add(row);
         }
         for (JSONObject value : customers) {
+            applyRevisionMetadata(uid, "customers", value, previousCustomers.get(value.optString("id", "")));
             NativeCustomerEntity row = new NativeCustomerEntity();
             row.uid=uid; row.id=required(value,"id"); row.totalSpent=value.optDouble("totalSpent",0); row.totalDebt=value.optDouble("totalDebt",0);
             row.orderCount=value.optInt("orderCount",0); String[] enc=NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
@@ -504,6 +591,7 @@ public final class NativeSalesRepository {
             row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; customerRows.add(row);
         }
         for (JSONObject value : inventory) {
+            applyRevisionMetadata(uid, "inventory", value, previousInventory.get(value.optString("id", "")));
             NativeInventoryEntity row = new NativeInventoryEntity();
             row.uid=uid; row.id=required(value,"id"); row.name=value.optString("name",""); row.price=value.optDouble("price",0);
             row.stock=value.optDouble("stock",0); row.createdAt=value.optString("createdAt",""); String[] enc=NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
@@ -530,6 +618,109 @@ public final class NativeSalesRepository {
             dao.clearInventory(uid); dao.insertInventory(inventoryRows);
             dao.insertRecords(rawRows);
         });
+        try { NativeDriveSyncScheduler.requestSync(NativeBusinessDatabase.applicationContext()); }
+        catch (Throwable error) { android.util.Log.w("ViLuongDriveSync", "Room save completed; background backup enqueue deferred.", error); }
+    }
+
+    private Map<String, JSONObject> indexById(List<JSONObject> rows) {
+        Map<String, JSONObject> indexed = new HashMap<>();
+        for (JSONObject row : rows) {
+            String id = row.optString("id", "").trim();
+            if (!id.isEmpty()) indexed.put(id, row);
+        }
+        return indexed;
+    }
+
+    private void applyRevisionMetadata(String uid, String type, JSONObject incoming, JSONObject current) throws Exception {
+        String id = required(incoming, "id");
+        long currentVersion = current == null ? 0L : Math.max(1L, current.optLong("version", 1L));
+        boolean same = current != null && sameBusinessPayload(current, incoming);
+        boolean explicitBaseline = incoming.has("baseVersion") || incoming.has("version");
+        long expectedVersion = incoming.has("baseVersion")
+            ? incoming.optLong("baseVersion", -1L)
+            : incoming.optLong("version", -1L);
+
+        if (current != null && !same) {
+            boolean missingBaselineOnVersionedRecord = currentVersion > 1L && !explicitBaseline;
+            boolean staleBaseline = explicitBaseline && expectedVersion != currentVersion;
+            if (missingBaselineOnVersionedRecord || staleBaseline) {
+                String reason = missingBaselineOnVersionedRecord
+                    ? "missing_base_version"
+                    : "base_version_mismatch";
+                persistVersionConflict(uid, type, id, reason, current, incoming);
+                throw new IllegalStateException(
+                    "XUNG ĐỘT DỮ LIỆU: " + type + " " + id
+                        + " đã được thiết bị khác cập nhật. Đã giữ nguyên bản mới nhất trong Room; hãy đồng bộ lại rồi thử lại."
+                );
+            }
+        }
+
+        long nextVersion = current == null ? 1L : (same ? currentVersion : currentVersion + 1L);
+        incoming.put("version", nextVersion);
+        incoming.put("baseVersion", nextVersion);
+        if (same) {
+            if (current.has("updatedAt")) incoming.put("updatedAt", current.opt("updatedAt"));
+            else incoming.remove("updatedAt");
+            if (current.has("updatedBy")) incoming.put("updatedBy", current.opt("updatedBy"));
+            else incoming.remove("updatedBy");
+        } else {
+            incoming.put("updatedAt", System.currentTimeMillis());
+        }
+    }
+
+    private boolean sameBusinessPayload(JSONObject leftValue, JSONObject rightValue) {
+        try {
+            JSONObject left = new JSONObject(leftValue.toString());
+            JSONObject right = new JSONObject(rightValue.toString());
+            for (String key : new String[] {"baseVersion", "version", "updatedAt", "updatedBy"}) {
+                left.remove(key);
+                right.remove(key);
+            }
+            return NativeJsonComparator.areEqual(left, right);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void persistVersionConflict(String uid, String type, String id, String reason,
+                                        JSONObject current, JSONObject incoming) throws Exception {
+        JSONArray conflicts = new JSONArray();
+        String existing = readRawRecord(uid, "vl_data_conflicts");
+        if (existing != null) {
+            NativeBusinessRecordGuard.requireArrayJsonText(existing, "vl_data_conflicts");
+            conflicts = new JSONArray(existing);
+        }
+        JSONObject conflict = new JSONObject();
+        conflict.put("conflictId", UUID.randomUUID().toString());
+        conflict.put("uid", uid);
+        conflict.put("type", type);
+        conflict.put("recordId", id);
+        conflict.put("reason", reason);
+        conflict.put("localRecord", current);
+        conflict.put("incomingRecord", incoming);
+        conflict.put("detectedAt", System.currentTimeMillis());
+        conflict.put("status", "pending");
+        conflicts.put(conflict);
+        boolean allowKeyInitialization = !db.hasEncryptedPayloadRows();
+        dao.insertRecords(java.util.Collections.singletonList(
+            raw(uid, "vl_data_conflicts", conflicts.toString(), allowKeyInitialization)
+        ));
+    }
+
+    private void assertExpectedDeleteVersion(String uid, String type, String id, long expectedVersion) throws Exception {
+        if (expectedVersion < 0L) return;
+        List<JSONObject> rows = read(uid, type);
+        JSONObject current = find(rows, id);
+        if (current == null) return;
+        long currentVersion = Math.max(1L, current.optLong("version", 1L));
+        if (expectedVersion != currentVersion) {
+            JSONObject requested = new JSONObject().put("id", id).put("baseVersion", expectedVersion);
+            persistVersionConflict(uid, type, id, "delete_base_version_mismatch", current, requested);
+            throw new IllegalStateException(
+                "XUNG ĐỘT DỮ LIỆU: " + type + " " + id
+                    + " đã được thiết bị khác cập nhật. Không xóa bản mới hơn."
+            );
+        }
     }
 
     private void appendDeletionSnapshot(String uid, List<NativeRecordEntity> rawRows,

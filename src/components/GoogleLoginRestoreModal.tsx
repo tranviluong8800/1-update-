@@ -7,12 +7,16 @@ import {
   getLocalBackupFiles,
   listDriveBackups,
   LocalDatabaseSnapshot,
-  overwriteLocalDatabase,
   parseBackupSnapshotText,
   PHONE_BACKUP_DIR,
 } from '../services/googleDriveSync';
 import { GoogleUserProfile, LocalBackupFileEntry, TabId } from '../types/app';
 import { formatVND } from '../utils/format';
+import {
+  checkNativeSnapshotConflicts,
+  getNativeDataConflicts,
+  resolveNativeDataConflict,
+} from '../services/nativeDataMigration';
 import { Icon3D } from './Icon3D';
 
 export type OnboardingRestoreStep =
@@ -33,16 +37,18 @@ interface RestoredSummary {
 }
 
 interface GoogleLoginRestoreModalProps {
+  uid: string;
   initialStep: OnboardingRestoreStep;
   onClose: () => void;
   onDeferLogin: () => void;
   onSignedIn: (profile: GoogleUserProfile) => void;
-  onApplySnapshot: (snapshot: LocalDatabaseSnapshot) => void;
+  onApplySnapshot: (snapshot: LocalDatabaseSnapshot) => void | Promise<void>;
   onNavigateTab: (tab: TabId) => void;
   onSpeakUrgent: (text: string) => void;
 }
 
 export const GoogleLoginRestoreModal: React.FC<GoogleLoginRestoreModalProps> = ({
+  uid,
   initialStep,
   onClose,
   onDeferLogin,
@@ -60,6 +66,8 @@ export const GoogleLoginRestoreModal: React.FC<GoogleLoginRestoreModalProps> = (
   );
   const [progress, setProgress] = useState(0);
   const [summary, setSummary] = useState<RestoredSummary | null>(null);
+  const [nativeConflicts, setNativeConflicts] = useState<Array<Record<string, unknown>>>([]);
+  const [resolvingConflictId, setResolvingConflictId] = useState<string | null>(null);
 
   const scanAvailableBackups = async () => {
     setStep('checking');
@@ -132,10 +140,23 @@ export const GoogleLoginRestoreModal: React.FC<GoogleLoginRestoreModalProps> = (
 
     try {
       const snapshot = await loader();
+      // On Android, compare the incoming restore against the encrypted Room copy
+      // before changing localStorage. A stale backup must never silently win.
+      const conflictCheck = await checkNativeSnapshotConflicts(snapshot, uid);
+      if (!conflictCheck.safeToRestore) {
+        setNativeConflicts(conflictCheck.conflicts);
+        throw new Error(
+          `Phát hiện ${conflictCheck.conflictCount} bản ghi bị xung đột. Chọn giữ dữ liệu trên máy hoặc chấp nhận bản sao lưu cho từng bản ghi trước khi tiếp tục.`
+        );
+      }
+      setNativeConflicts([]);
       setProgress(95);
-      const applied = overwriteLocalDatabase(snapshot);
-      onApplySnapshot(applied);
+      // The parent owns the complete restore transaction: Native Room first,
+      // read-back verification, then WebView storage and React state. Do not
+      // report success until that asynchronous commit path has completed.
+      await onApplySnapshot(snapshot);
 
+      const applied = snapshot;
       const totalRevenue = applied.orders.reduce((s, o) => s + (o.totalPrice || 0), 0);
       const result: RestoredSummary = {
         ordersCount: applied.orders.length,
@@ -158,6 +179,36 @@ export const GoogleLoginRestoreModal: React.FC<GoogleLoginRestoreModalProps> = (
     } finally {
       window.clearTimeout(timer1);
       window.clearTimeout(timer2);
+    }
+  };
+
+  const handleResolveNativeConflict = async (
+    conflictId: string,
+    resolution: 'keep_local' | 'accept_incoming'
+  ) => {
+    if (!uid || !conflictId) {
+      setErrorMsg('Không xác định được tài khoản hoặc mã xung đột.');
+      return;
+    }
+    setResolvingConflictId(conflictId);
+    try {
+      await resolveNativeDataConflict(uid, conflictId, resolution);
+      const latest = await getNativeDataConflicts(uid);
+      setNativeConflicts(latest.pending);
+      if (resolution === 'keep_local') {
+        setErrorMsg('Đã giữ dữ liệu hiện tại trên thiết bị. Không khôi phục bản sao lưu này.');
+        if (latest.pending.length === 0) onClose();
+      } else {
+        setErrorMsg(
+          latest.pending.length === 0
+            ? 'Đã chấp nhận các bản ghi từ bản sao lưu. Bấm khôi phục lại để hoàn tất.'
+            : `Còn ${latest.pending.length} xung đột chưa xử lý.`
+        );
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không xử lý được xung đột dữ liệu.');
+    } finally {
+      setResolvingConflictId(null);
     }
   };
 
@@ -314,6 +365,40 @@ export const GoogleLoginRestoreModal: React.FC<GoogleLoginRestoreModalProps> = (
               <p className="text-xs font-bold text-rose-600 bg-rose-500/15 px-3 py-2 rounded-xl border border-rose-300/70">
                 {errorMsg}
               </p>
+            )}
+
+            {nativeConflicts.length > 0 && (
+              <div className="max-h-56 overflow-y-auto space-y-2 rounded-xl border border-amber-400/60 bg-amber-500/10 p-3">
+                <p className="text-xs font-extrabold">Xung đột dữ liệu cần xử lý</p>
+                {nativeConflicts.map((conflict) => {
+                  const conflictId = String(conflict.conflictId ?? '');
+                  const recordId = String(conflict.recordId ?? '');
+                  const type = String(conflict.type ?? 'bản ghi');
+                  return (
+                    <div key={conflictId} className="rounded-lg bg-white/50 dark:bg-slate-900/40 p-2.5 space-y-2">
+                      <p className="text-xs font-bold">{type} · {recordId}</p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={resolvingConflictId !== null}
+                          onClick={() => void handleResolveNativeConflict(conflictId, 'keep_local')}
+                          className="btn-glass-secondary min-h-[36px] flex-1 px-2 text-[11px] font-bold disabled:opacity-50"
+                        >
+                          Giữ dữ liệu trên máy
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resolvingConflictId !== null}
+                          onClick={() => void handleResolveNativeConflict(conflictId, 'accept_incoming')}
+                          className="btn-glass-3d min-h-[36px] flex-1 px-2 text-[11px] font-bold disabled:opacity-50"
+                        >
+                          Nhận bản sao lưu
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
 
             <div className="flex flex-col gap-2.5 pt-1">

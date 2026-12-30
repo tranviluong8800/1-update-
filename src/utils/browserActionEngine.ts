@@ -1,4 +1,5 @@
 import { stripAccentsLower } from './assistantEngine';
+import { isNativeAndroid } from './capacitorBridge';
 
 export type BuiltInSearchSourceId =
   | 'all'
@@ -279,6 +280,14 @@ export const DEFAULT_CUSTOM_SOURCES: CustomBrowserSource[] = [
     name: 'Zalo',
     domain: 'zalo.me',
     searchUrlTemplate: 'https://www.google.com/search?q=site%3Azalo.me+{query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:google-shopping',
+    name: 'Google Shopping',
+    domain: 'www.google.com',
+    searchUrlTemplate: 'https://www.google.com/search?tbm=shop&q={query}',
     enabled: false,
     builtin: true,
   },
@@ -579,6 +588,38 @@ export function isKnownIframeBlockedUrl(url: string): boolean {
   );
 }
 
+export function extractBrowserSearchQueryFromUrl(rawUrl: string): string | null {
+  try {
+    const url = new URL(rawUrl);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    const path = url.pathname.toLowerCase();
+    if ((host === 'google.com' || host === 'news.google.com') && path === '/search') {
+      return url.searchParams.get('q') ?? '';
+    }
+    if ((host === 'youtube.com' || host === 'm.youtube.com') && path === '/results') {
+      return url.searchParams.get('search_query') ?? '';
+    }
+    if (host === 'shopee.vn' && path.includes('/search')) {
+      return url.searchParams.get('keyword') ?? url.searchParams.get('q') ?? '';
+    }
+    if (host === 'lazada.vn' && (path.includes('/catalog') || path.includes('/search'))) {
+      return url.searchParams.get('q') ?? '';
+    }
+    if (host === 'tiktok.com' && path.includes('/search')) {
+      return url.searchParams.get('q') ?? '';
+    }
+    if (host === 'tiki.vn' && path.includes('/search')) {
+      return url.searchParams.get('q') ?? '';
+    }
+    if (host === 'sendo.vn' && (path.includes('/tim-kiem') || path.includes('/search'))) {
+      return url.searchParams.get('q') ?? url.searchParams.get('query') ?? '';
+    }
+  } catch {
+    // A URL that cannot be parsed is not a recognized search-results page.
+  }
+  return null;
+}
+
 export function extractYouTubeVideoId(url: string): string | null {
   try {
     const parsed = new URL(url);
@@ -810,7 +851,7 @@ export function loadBrowserHistory(): BrowserHistoryEntry[] {
 }
 
 export function saveBrowserHistory(items: BrowserHistoryEntry[]): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isNativeAndroid()) return;
   try {
     window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, MAX_HISTORY_ITEMS)));
   } catch {
@@ -841,7 +882,7 @@ export function appendBrowserHistory(
 }
 
 export function clearBrowserHistoryStorage(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isNativeAndroid()) return;
   try {
     window.localStorage.removeItem(HISTORY_STORAGE_KEY);
   } catch {
@@ -882,7 +923,7 @@ export function loadCustomBrowserSources(): CustomBrowserSource[] {
 }
 
 export function saveCustomBrowserSources(sources: CustomBrowserSource[]): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isNativeAndroid()) return;
   try {
     window.localStorage.setItem(CUSTOM_SOURCES_STORAGE_KEY, JSON.stringify(sources));
   } catch {
@@ -1511,6 +1552,50 @@ export function isInformationalWebQuery(rawQuery: string): boolean {
     return false;
   }
   return INFORMATIONAL_WEB_KEYWORDS.some((kw) => q.includes(kw));
+}
+
+const PRODUCT_CATEGORY_KEYWORDS = [
+  'giay dep', 'giay', 'tui xach', 'balo', 'ba lo', 'vali',
+  'may moc', 'may ep', 'may may', 'may cat', 'may dap', 'may dong',
+  'may go', 'may chan', 'may chat', 'may lang da', 'may gap nep', 'may dan', 'may mai', 'may cha', 'may dinh', 'may be', 'may chong', 'may in', 'may hut',
+  'may nen khi', 'may lam giay', 'may lam tui', 'may lam de',
+  'thiet bi', 'phu kien', 'vat tu', 'de giay', 'khuon giay',
+  'da pu', 'da microfiber', 'da cong nghiep', 'keo dan', 'day keo',
+  'khoa tui', 'day deo', 'vai lot', 'phu lieu',
+  'dien thoai', 'iphone', 'samsung', 'laptop', 'may tinh',
+  'may giat', 'tu lanh', 'may lanh', 'camera', 'xe may', 'o to',
+  'ban ghe', 'noi that', 'san pham',
+];
+
+const PRODUCT_INFORMATION_ONLY_KEYWORDS = [
+  'tin tuc', 'thoi su', 'diem tin', 'ban tin', 'bao chi', 'news',
+  'lich su', 'la gi', 'nghia la gi', 'huong dan', 'cach lam',
+  'cach su dung', 'nguyen nhan', 'tai sao', 'quy trinh san xuat',
+  'phan tich nganh', 'du bao nganh',
+];
+
+const EXPLICIT_PRODUCT_PURCHASE_KEYWORDS = [
+  'mua', 'tim mua', 'dat mua', 'dat hang', 'noi ban', 'cho ban',
+  'ban o dau', 'mua o dau', 'cua hang', 'nha cung cap', 'bao gia',
+  'gia ban', 'gia si', 'mua si', 'san pham', 'shop', 'shopee',
+  'lazada', 'tiktok shop', 'tiki', 'sendo', 'so sanh gia',
+];
+
+/**
+ * Shows marketplace/filter controls only for product discovery or purchase intent.
+ * News, tutorials and general information about an industry must stay on plain Web.
+ */
+export function isProductSearchIntent(rawQuery: string): boolean {
+  const q = stripAccentsLower(rawQuery || '').replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!q) return false;
+
+  const hasKeyword = (keyword: string) => (` ${q} `).includes(` ${keyword} `);
+  const hasProductCategory = PRODUCT_CATEGORY_KEYWORDS.some(hasKeyword);
+  const hasExplicitPurchaseIntent = EXPLICIT_PRODUCT_PURCHASE_KEYWORDS.some(hasKeyword);
+  const isInformationOnly = PRODUCT_INFORMATION_ONLY_KEYWORDS.some(hasKeyword);
+
+  if (isInformationOnly && !hasExplicitPurchaseIntent) return false;
+  return hasProductCategory;
 }
 
 export function shouldAutoSpeakBrowserResult(rawText: string): boolean {

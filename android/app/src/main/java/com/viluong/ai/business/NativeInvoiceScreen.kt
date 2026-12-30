@@ -2,6 +2,9 @@ package com.viluong.ai.business
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,8 +31,11 @@ private val nativeInvoiceTemplateOptions = listOf(
     NativeInvoiceTemplateOption("warranty_handover", "Mẫu 4 · Bàn giao & bảo hành"),
     NativeInvoiceTemplateOption("minimal_vip", "Mẫu 5 · Tối giản VIP"),
     NativeInvoiceTemplateOption("thermal_k58", "Mẫu 6 · Bill nhiệt K58"),
-    NativeInvoiceTemplateOption("corporate_vat", "Mẫu 7 · Doanh nghiệp"),
-    NativeInvoiceTemplateOption("a5_compact", "Mẫu 8 · Phiếu A5"),
+    NativeInvoiceTemplateOption("thermal_k58_bold", "Mẫu 7 · K58 chữ đậm rõ"),
+    NativeInvoiceTemplateOption("thermal_k58_photo", "Mẫu 8 · K58 có hình máy"),
+    NativeInvoiceTemplateOption("thermal_k110_photo", "Mẫu 9 · K110 hình máy lớn"),
+    NativeInvoiceTemplateOption("corporate_vat", "Mẫu 10 · Doanh nghiệp"),
+    NativeInvoiceTemplateOption("a5_compact", "Mẫu 11 · Phiếu A5"),
     NativeInvoiceTemplateOption("shipping_cod_label", "Mẫu 9 · Tem giao COD"),
     NativeInvoiceTemplateOption("deposit_receipt", "Mẫu 10 · Biên nhận cọc"),
     NativeInvoiceTemplateOption("installment_ledger", "Mẫu 11 · Công nợ / trả góp"),
@@ -41,7 +47,7 @@ private val nativeInvoiceTemplateOptions = listOf(
     NativeInvoiceTemplateOption("two_copy_carbon", "Mẫu 17 · Hóa đơn 2 liên"),
     NativeInvoiceTemplateOption("dark_monochrome", "Mẫu 18 · Đen trắng"),
     NativeInvoiceTemplateOption("gift_vip_care", "Mẫu 19 · Tri ân VIP"),
-    NativeInvoiceTemplateOption("bilingual_en_vi", "Mẫu 20 · Song ngữ Việt - Anh")
+    NativeInvoiceTemplateOption("bilingual_en_vi", "Mẫu 23 · Song ngữ Việt - Anh")
 )
 
 private fun nativeInvoiceMoney(value: Double): String =
@@ -68,9 +74,11 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     var showDeposit by remember { mutableStateOf(true) }
     var showRemaining by remember { mutableStateOf(true) }
     var showSalesHeader by remember { mutableStateOf(true) }
+    var showBusinessLogo by remember { mutableStateOf(true) }
     var showFragileNotice by remember { mutableStateOf(true) }
     var includeSignature by remember { mutableStateOf(true) }
     var includeImage by remember { mutableStateOf(true) }
+    var productImageOverride by remember { mutableStateOf("") }
     var includeBankLogo by remember { mutableStateOf(true) }
     var wifiPrinterName by remember { mutableStateOf("") }
     var wifiPrinterIp by remember { mutableStateOf("") }
@@ -80,6 +88,25 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     var printStatus by remember { mutableStateOf("") }
     var templateMenuOpen by remember { mutableStateOf(false) }
     var lastResultToken by remember { mutableStateOf("") }
+    val productImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            executor.execute {
+                try {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Không đọc được ảnh đã chọn.")
+                    val mimeType = context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+                    val encoded = "data:$mimeType;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    main.post {
+                        productImageOverride = encoded
+                        includeImage = true
+                        printStatus = "Đã chọn ảnh máy thay thế cho đơn này."
+                    }
+                } catch (failure: Exception) {
+                    main.post { printStatus = failure.message ?: "Không đọc được ảnh đã chọn." }
+                }
+            }
+        }
+    }
 
     fun loadOrders() {
         loading = true
@@ -119,6 +146,13 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
         loadOrders()
         readNativeWebStorage(activity, "vl_invoice_template_v1") { raw ->
             templateId = raw.ifBlank { "standard" }
+            paperSize = when (templateId) {
+                "thermal_k58", "thermal_k58_bold", "thermal_k58_photo" -> "58mm"
+                "thermal_k80" -> "80mm"
+                "thermal_k110_photo" -> "110mm"
+                "a5_compact" -> "A5"
+                else -> "A4"
+            }
         }
         readNativeWebStorage(activity, "vl_invoice_fields_v1") { raw ->
             val saved = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
@@ -127,6 +161,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             showDeposit = saved.optBoolean("showDeposit", true)
             showRemaining = saved.optBoolean("showRemaining", true)
             showSalesHeader = saved.optBoolean("showSalesHeader", true)
+            showBusinessLogo = saved.optBoolean("showBusinessLogo", true)
             showFragileNotice = saved.optBoolean("showFragileNotice", true)
         }
         readNativeWebStorage(activity, "vl_invoice_media_options_v1") { raw ->
@@ -202,13 +237,15 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             .put("showDeposit", showDeposit)
             .put("showRemaining", showRemaining)
             .put("showSalesHeader", showSalesHeader)
+            .put("showBusinessLogo", showBusinessLogo)
             .put("showFragileNotice", showFragileNotice)
         val options = JSONObject()
             .put("templateId", templateId)
             .put("paperSize", paperSize)
-            .put("customWidthMm", if (paperSize == "58mm") 58 else 80)
+            .put("customWidthMm", when (paperSize) { "58mm" -> 58; "110mm" -> 110; else -> 80 })
             .put("copies", copies)
             .put("includeImage", includeImage)
+            .put("productImageOverride", productImageOverride)
             .put("includeSignature", includeSignature)
             .put("includeBankLogo", includeBankLogo)
             .put("fields", fields)
@@ -223,7 +260,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                 .put("options", options)
                 .put("printer", printer)
         )
-        printStatus = "Đang gửi lệnh in..."
+        printStatus = if (action == "invoice:preview") "Đang mở xem trước hóa đơn..." else "Đang gửi lệnh in..."
     }
 
     fun saveFields() {
@@ -233,12 +270,13 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             .put("showDeposit", showDeposit)
             .put("showRemaining", showRemaining)
             .put("showSalesHeader", showSalesHeader)
+            .put("showBusinessLogo", showBusinessLogo)
             .put("showFragileNotice", showFragileNotice)
         sendInvoiceAction("invoice:savePrintFields", fields)
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 15.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 15.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -306,6 +344,13 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 nativeInvoiceTemplateOptions.forEach { template ->
                                     DropdownMenuItem(text = { Text(template.label) }, onClick = {
                                         templateId = template.id
+                                        paperSize = when (template.id) {
+                                            "thermal_k58", "thermal_k58_bold", "thermal_k58_photo" -> "58mm"
+                                            "thermal_k80" -> "80mm"
+                                            "thermal_k110_photo" -> "110mm"
+                                            "a5_compact" -> "A5"
+                                            else -> paperSize
+                                        }
                                         templateMenuOpen = false
                                         sendInvoiceAction("settings:saveInvoiceTemplate", JSONObject().put("templateId", template.id))
                                     })
@@ -313,8 +358,17 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                             }
                             Text("Khổ giấy", color = TextMuted, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                listOf("58mm", "80mm", "A4", "A5").forEach { size ->
-                                    FilterChip(selected = paperSize == size, onClick = { paperSize = size }, label = { Text(size) })
+                                listOf("58mm", "80mm", "110mm", "A4", "A5", "A6", "A7").forEach { size ->
+                                    FilterChip(selected = paperSize == size, onClick = {
+                                        paperSize = size
+                                        templateId = when (size) {
+                                            "58mm" -> "thermal_k58_bold"
+                                            "80mm" -> "thermal_k80"
+                                            "110mm" -> "thermal_k110_photo"
+                                            "A5" -> "a5_compact"
+                                            else -> "standard"
+                                        }
+                                    }, label = { Text(size) })
                                 }
                             }
                             Text("Số liên", color = TextMuted, fontSize = 11.sp)
@@ -344,6 +398,10 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 Switch(showSalesHeader, onCheckedChange = { showSalesHeader = it; saveFields() })
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Logo Business", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
+                                Switch(showBusinessLogo, onCheckedChange = { showBusinessLogo = it; saveFields() })
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Cảnh báo hàng dễ vỡ", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
                                 Switch(showFragileNotice, onCheckedChange = { showFragileNotice = it; saveFields() })
                             }
@@ -360,6 +418,16 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                         .put("includeBankLogo", includeBankLogo))
                                 })
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(onClick = { productImagePicker.launch("image/*") }) {
+                                    Text("Chọn ảnh máy khác")
+                                }
+                                if (productImageOverride.isNotBlank()) {
+                                    OutlinedButton(onClick = { productImageOverride = "" }) {
+                                        Text("Dùng ảnh trong đơn")
+                                    }
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Logo ngân hàng", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
                                 Switch(includeBankLogo, onCheckedChange = {
@@ -369,8 +437,17 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                         .put("includeBankLogo", includeBankLogo))
                                 })
                             }
-                            Text("Ảnh máy và logo áp dụng với Android Print Manager. Máy in nhiệt Bluetooth/Wi-Fi dùng ESC/POS chữ.", color = TextMuted, fontSize = 10.sp)
-                            Text("XEM TRƯỚC", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Ảnh máy áp dụng với Android Print Manager và mẫu ESC/POS có ảnh (K58/K110), tùy khả năng máy in.", color = TextMuted, fontSize = 10.sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("XEM TRƯỚC", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                OutlinedButton(onClick = { printSelected("invoice:preview") }) {
+                                    Text("Xem trước phiếu đầy đủ")
+                                }
+                            }
                             Text("Mã đơn: ${selected.optString("orderCode")}", color = TextPrimary, fontSize = 12.sp)
                             Text("Khách: ${selected.optString("customerName")} · ${selected.optString("phone")}", color = TextMuted, fontSize = 11.sp)
                             Text("Máy: ${selected.optString("productName")}", color = TextMuted, fontSize = 11.sp)
@@ -484,6 +561,12 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                             }
                             OutlinedButton(onClick = { printSelected("invoice:printAndroid") }, modifier = Modifier.fillMaxWidth()) {
                                 Text("In qua Android Print Manager")
+                            }
+                            OutlinedButton(onClick = { printSelected("invoice:exportPdf") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Xuất hóa đơn PDF")
+                            }
+                            OutlinedButton(onClick = { printSelected("invoice:exportJpg") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Lưu hóa đơn JPG")
                             }
                             if (printStatus.isNotBlank()) Text(printStatus, color = GlassCyan, fontSize = 11.sp)
                         }

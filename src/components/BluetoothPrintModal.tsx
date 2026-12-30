@@ -1,15 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Order, SavedWifiPrinter } from '../types/app';
 import {
-  buildOrderLinesForEscPos,
+  buildOrderEscPosPayload,
+  escPosPayloadToBase64,
   checkBluetoothAvailability,
   clearSavedBluetoothPrinter,
   connectToBluetoothPrinter,
   DEFAULT_PRINT_FIELDS,
   getSavedBluetoothPrinter,
   getSavedWifiPrinter,
-  INVOICE_TEMPLATES,
-  InvoiceTemplateId,
   isWebBluetoothSupported,
   openSystemBluetoothSettings,
   printOrderViaBluetooth,
@@ -18,7 +17,6 @@ import {
   PrintPaperSize,
   requestEnableSystemBluetooth,
   SavedBluetoothPrinter,
-  saveInvoiceTemplateId,
   savePrintFields,
   saveWifiPrinter,
   scanNearbyPrinters,
@@ -27,6 +25,7 @@ import {
 import { Icon3D } from './Icon3D';
 import { LiquidToggle } from './LiquidControls';
 import { audioTaskManager } from '../services/audioTaskManager';
+import { showCapsuleNotice } from '../services/toastBus';
 import {
   createUnifiedSpeechRecCtor,
   isNativeAndroid,
@@ -40,6 +39,7 @@ interface BluetoothPrintModalProps {
   order: Order;
   ownerName: string;
   printOptions: PrintOptionsConfig;
+  businessLogoUrl?: string;
   defaultWifiPrinter?: SavedWifiPrinter | null;
   speakPrompts?: boolean;
   onChangePrintOptions: (next: PrintOptionsConfig) => void;
@@ -71,6 +71,12 @@ const PAPER_CHOICES: Array<{
     aspectClass: 'w-9 h-11',
   },
   {
+    id: '110mm',
+    title: 'Khổ 110mm',
+    desc: 'Phiếu rộng, phù hợp máy hỗ trợ in ảnh lớn',
+    aspectClass: 'w-11 h-11',
+  },
+  {
     id: 'A4',
     title: 'Khổ A4',
     desc: 'In đầy đủ như hình mẫu, có hình ảnh JPG, có chữ ký, có logo',
@@ -81,6 +87,18 @@ const PAPER_CHOICES: Array<{
     title: 'Khổ A5',
     desc: 'In nửa tờ A4, gọn',
     aspectClass: 'w-9 h-10',
+  },
+  {
+    id: 'A6',
+    title: 'Khổ A6',
+    desc: 'Phiếu nhỏ gọn 105 × 148 mm',
+    aspectClass: 'w-8 h-10',
+  },
+  {
+    id: 'A7',
+    title: 'Khổ A7',
+    desc: 'Phiếu mini 74 × 105 mm',
+    aspectClass: 'w-7 h-9',
   },
   {
     id: '100x150mm',
@@ -101,6 +119,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
   order,
   ownerName,
   printOptions,
+  businessLogoUrl = '',
   defaultWifiPrinter,
   speakPrompts = true,
   onChangePrintOptions,
@@ -122,7 +141,6 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [printing, setPrinting] = useState(false);
   const [listeningBtAnswer, setListeningBtAnswer] = useState(false);
-  const [templateCatFilter, setTemplateCatFilter] = useState<string>('all');
 
   // Wi-Fi / LAN ESC/POS RAW TCP (Port 9100) state
   const [wifiIp, setWifiIp] = useState(() => defaultWifiPrinter?.ip || getSavedWifiPrinter()?.ip || '');
@@ -253,14 +271,14 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     }
     setPrinting(true);
     setErrorMsg('');
-    const lines = buildOrderLinesForEscPos(order, ownerName, printOptions);
-    const singleCopy = lines.join('\n');
-    const payload =
-      printOptions.copies === 2 ? `${singleCopy}\n--- LIEN 2 ---\n${singleCopy}` : singleCopy;
+    const payload = await buildOrderEscPosPayload(order, ownerName, {
+      ...printOptions,
+      businessLogoUrl,
+    });
     const res = await nativePrintOverWifi({
       ip: cleanIp,
       port: wifiPort || 9100,
-      text: payload,
+      escPosBase64: escPosPayloadToBase64(payload),
       copies: printOptions.copies,
     });
     setPrinting(false);
@@ -274,10 +292,13 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
       };
       saveWifiPrinter(saved);
       setStatusMsg(`Đã gửi lệnh in qua Wi-Fi (${cleanIp}:${wifiPort}) ✓`);
+      showCapsuleNotice({ severity: 'success', title: 'Gửi lệnh in thành công', message: `Đã gửi ${printOptions.copies} bản qua Wi-Fi tới ${cleanIp}.` });
       if (speakPrompts) onSpeakAction('Đã gửi lệnh in qua Wi-Fi thành công rồi anh');
     } else {
       setStatusMsg('');
-      setErrorMsg(res.error || 'Chưa gửi được lệnh in qua Wi-Fi. Kiểm tra IP và cổng 9100.');
+      const message = res.error || 'Chưa gửi được lệnh in qua Wi-Fi. Kiểm tra IP và cổng 9100.';
+      setErrorMsg(message);
+      showCapsuleNotice({ severity: 'error', title: 'In Wi-Fi thất bại', message });
     }
   };
 
@@ -456,12 +477,14 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
       printer: connectedPrinter,
       order,
       ownerName,
-      options: printOptions,
+      options: { ...printOptions, businessLogoUrl },
     });
     setPrinting(false);
 
     if (!result.ok) {
-      setErrorMsg(result.message || 'Em không tìm thấy máy in, anh kiểm tra máy in đã bật chưa?');
+      const message = result.message || 'Em không tìm thấy máy in, anh kiểm tra máy in đã bật chưa?';
+      setErrorMsg(message);
+      showCapsuleNotice({ severity: 'error', title: 'In Bluetooth thất bại', message });
       onSpeakAction('Em không tìm thấy máy in, anh kiểm tra máy in đã bật chưa?');
       if (result.reason === 'NO_PRINTER') {
         setConnectedPrinter(null);
@@ -471,6 +494,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     }
 
     setStatusMsg(`${result.message} ✓`);
+    showCapsuleNotice({ severity: 'success', title: 'In Bluetooth thành công', message: result.message || 'Đã gửi lệnh in qua Bluetooth.' });
     if (speakPrompts) {
       onSpeakAction('Đã in xong rồi anh');
     }
@@ -522,7 +546,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                       ? 'Bước IN 1 — Bật Bluetooth'
                       : step === 2
                         ? 'Bước IN 2 — Quét tìm máy in'
-                        : 'Bước IN 3 — Chọn mẫu, khổ in & Tùy chọn'}
+                        : 'Đã kết nối — sẵn sàng in'}
                 </p>
               </div>
             </div>
@@ -575,11 +599,10 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
           </div>
 
           {transportTab === 'bluetooth' && (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {[
                 { n: 1 as PrintStep, label: '1. Bluetooth' },
                 { n: 2 as PrintStep, label: '2. Máy in' },
-                { n: 3 as PrintStep, label: '3. Mẫu & Khổ in' },
               ].map((item) => (
                 <button
                   key={item.n}
@@ -802,17 +825,10 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                 )}
               </div>
 
-              <div className="pt-1 border-t border-white/40 flex flex-wrap gap-2 justify-between items-center">
+              <div className="pt-1 border-t border-white/40">
                 <span className="text-[11px] app-text-muted">
                   Hỗ trợ: {SUPPORTED_THERMAL_BRANDS.join(', ')}...
                 </span>
-                <button
-                  type="button"
-                  onClick={handleDeclineBluetooth}
-                  className="text-xs font-extrabold text-purple-700 dark:text-purple-300 underline cursor-pointer"
-                >
-                  Chưa có máy in? Chọn Lưu PDF / JPG →
-                </button>
               </div>
             </div>
           )}
@@ -953,80 +969,6 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                 </div>
               )}
 
-              {/* Selectable 20 Invoice Templates */}
-              <div className="app-card-muted p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold">
-                    Mẫu phiếu in ({INVOICE_TEMPLATES.length} mẫu):
-                  </span>
-                  <span className="text-[11px] font-bold app-text-muted">
-                    {INVOICE_TEMPLATES.find(
-                      (t) => t.id === (printOptions.templateId || 'standard')
-                    )?.shortLabel || 'Chuẩn Vĩ Lương'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                  {[
-                    { id: 'all', label: 'Tất cả (20)' },
-                    { id: 'Phổ thông', label: 'Phổ thông' },
-                    { id: 'Nhiệt K58/K80', label: 'Nhiệt K58/K80' },
-                    { id: 'Vận chuyển & Cọc', label: 'Vận chuyển & Cọc' },
-                    { id: 'Doanh nghiệp & VIP', label: 'Doanh nghiệp & VIP' },
-                  ].map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setTemplateCatFilter(cat.id)}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap border cursor-pointer ${
-                        templateCatFilter === cat.id
-                          ? 'bg-violet-600 text-white border-violet-500'
-                          : 'bg-white/50 dark:bg-white/10 border-white/60'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
-                  {INVOICE_TEMPLATES.filter(
-                    (tpl) => templateCatFilter === 'all' || tpl.category === templateCatFilter
-                  ).map((tpl) => {
-                    const activeTpl = (printOptions.templateId || 'standard') === tpl.id;
-                    return (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        onClick={() => {
-                          saveInvoiceTemplateId(tpl.id as InvoiceTemplateId);
-                          onChangePrintOptions({ ...printOptions, templateId: tpl.id });
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                          activeTpl
-                            ? 'bg-gradient-to-r from-indigo-500/20 via-purple-500/20 to-pink-500/20 border-white ring-2 ring-purple-400/60 shadow-sm'
-                            : 'bg-white/45 dark:bg-white/10 border-white/60 hover:bg-white/65'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full shrink-0"
-                              style={{ backgroundColor: tpl.accentHex }}
-                            />
-                            <p className="text-xs font-extrabold truncate">{tpl.name}</p>
-                          </div>
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-black/10 dark:bg-white/15 shrink-0">
-                            {tpl.paperBadge}
-                          </span>
-                        </div>
-                        <p className="text-[11px] app-text-muted leading-snug mt-0.5 line-clamp-2">
-                          {tpl.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {/* 6 Checkboxes: Selectable Printable Lines */}
               {(() => {
                 const activeFields: PrintFieldsSelection = {
@@ -1043,6 +985,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                   { key: 'showDeposit', label: 'Tiền cọc' },
                   { key: 'showRemaining', label: 'Thanh toán' },
                   { key: 'showSalesHeader', label: 'Phiếu bán hàng' },
+                  { key: 'showBusinessLogo', label: 'Logo' },
                   { key: 'showFragileNotice', label: 'LƯU Ý: HÀNG DỄ VỠ!!! XIN NHẸ TAY' },
                 ];
                 return (
@@ -1059,6 +1002,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                               showDeposit: true,
                               showRemaining: true,
                               showSalesHeader: true,
+                              showBusinessLogo: true,
                               showFragileNotice: true,
                             })
                           }
@@ -1075,6 +1019,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                               showDeposit: false,
                               showRemaining: false,
                               showSalesHeader: false,
+                              showBusinessLogo: false,
                               showFragileNotice: false,
                             })
                           }
@@ -1117,7 +1062,11 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                       key={paper.id}
                       type="button"
                       onClick={() =>
-                        onChangePrintOptions({ ...printOptions, paperSize: paper.id })
+                        onChangePrintOptions({
+                          ...printOptions,
+                          paperSize: paper.id,
+                          ...(paper.id === '110mm' ? { customWidthMm: 110 } : {}),
+                        })
                       }
                       className={`p-3 rounded-2xl border text-left flex items-center gap-3 cursor-pointer transition-all duration-300 ${
                         active

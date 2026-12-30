@@ -185,6 +185,15 @@ public class FloatingBubbleService extends Service {
                 if (service.rootLayout != null) {
                     service.rootLayout.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
                 }
+                // A hidden translucent overlay must not keep invalidating its custom
+                // Canvas while video fullscreen is rendering underneath it.
+                if (service.orbView != null) {
+                    if (hidden) service.orbView.stopAnimationLoop();
+                    else if (service.rootLayout != null
+                        && service.rootLayout.getVisibility() == View.VISIBLE) {
+                        service.orbView.startAnimationLoop();
+                    }
+                }
                 if (service.trashDropTarget != null) {
                     service.trashDropTarget.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
                 }
@@ -1971,7 +1980,8 @@ public class FloatingBubbleService extends Service {
             rootLayout.setScaleY(1f);
 
             if (orbView != null) {
-                orbView.startAnimationLoop();
+                if (hiddenForMediaFullscreen) orbView.stopAnimationLoop();
+                else orbView.startAnimationLoop();
             }
 
             return;
@@ -2311,7 +2321,9 @@ public class FloatingBubbleService extends Service {
             layoutParams = params;
             overlayAttached = true;
 
-            orb.startAnimationLoop();
+            if (!hiddenForMediaFullscreen) {
+                orb.startAnimationLoop();
+            }
 
             root.animate()
                 .alpha(1f)
@@ -2815,6 +2827,8 @@ public class FloatingBubbleService extends Service {
                 smoothLevel +=
                     (targetLevel - smoothLevel) * 0.28f;
 
+                // Preserve the original full-rate Liquid Glass animation. Do not
+                // throttle its gradients, reflections, rings, electric arcs or pulse.
                 invalidate();
             });
 

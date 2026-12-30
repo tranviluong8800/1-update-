@@ -5,6 +5,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -22,6 +23,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.HttpAuthHandler;
 import android.webkit.SslErrorHandler;
@@ -37,6 +39,10 @@ import android.webkit.WebBackForwardList;
 import android.webkit.WebViewClient;
 import android.webkit.URLUtil;
 import android.widget.FrameLayout;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSObject;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
@@ -46,6 +52,9 @@ import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Locale;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.TimeZone;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
@@ -112,6 +121,11 @@ public final class EmbeddedBrowserManager {
     private static final int MAX_NATIVE_SHELL_SAVED_STATE_BYTES = 384 * 1024;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static final ExecutorService BROWSER_HISTORY_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final Object BROWSER_HISTORY_LOCK = new Object();
+    // Keep mobile pages comfortably readable while showing slightly more content by default.
+    private static final int DEFAULT_BROWSER_INITIAL_SCALE_PERCENT = 100;
+    private static final int DEFAULT_BROWSER_TEXT_ZOOM_PERCENT = 110;
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
     private WebView webView;
     private volatile NativeShellBrowserListener nativeShellBrowserListener;
@@ -124,6 +138,13 @@ public final class EmbeddedBrowserManager {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private FrameLayout fullscreenContainer;
+    private int previousCustomViewRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    private boolean customViewRequestedOrientationSaved = false;
+    private int previousFullscreenContentPaddingLeft = -1;
+    private int previousFullscreenContentPaddingTop = -1;
+    private int previousFullscreenContentPaddingRight = -1;
+    private int previousFullscreenContentPaddingBottom = -1;
+    private int previousFullscreenCutoutMode = -1;
     private String currentUrl = "";
     private String currentTitle = "";
     // Invalidates queued translations as soon as the active document navigates.
@@ -154,6 +175,7 @@ public final class EmbeddedBrowserManager {
     private float tabSwipeStartY = 0f;
     private boolean tabSwipeTracking = false;
     private boolean tabSwipeDispatched = false;
+    private volatile boolean browserFullscreenMode = false;
     private Window unifiedFullscreenWindow;
     private Drawable previousDecorBackground;
     private Drawable previousContentBackground;
@@ -161,8 +183,35 @@ public final class EmbeddedBrowserManager {
     private int previousStatusBarColor;
     private int previousNavigationBarColor;
     private boolean unifiedFullscreenStateSaved = false;
+    private boolean previousSystemBarsVisible = true;
+    private int previousSystemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT;
 
     private EmbeddedBrowserManager() {
+    }
+
+    public void setBrowserFullscreenMode(boolean enabled) {
+        mainHandler.post(() -> {
+            browserFullscreenMode = enabled;
+            tabSwipeTracking = false;
+            tabSwipeDispatched = false;
+        });
+    }
+
+    private void dispatchBrowserEdgeBack() {
+        if (!isVisible) return;
+        JSObject payload = new JSObject();
+        payload.put("event", "browser_edge_back");
+        payload.put("visible", true);
+        emitEventPayload(payload);
+    }
+
+    private void dispatchBrowserVerticalSwipe(String direction) {
+        if (!isVisible || browserFullscreenMode) return;
+        JSObject payload = new JSObject();
+        payload.put("event", "browser_vertical_swipe");
+        payload.put("direction", direction);
+        payload.put("visible", true);
+        emitEventPayload(payload);
     }
 
     /**
@@ -288,34 +337,6 @@ public final class EmbeddedBrowserManager {
         ViLuongBridgePlugin.emitEmbeddedBrowserEvent(payload);
     }
 
-    /**
-     * Search result pages (Google Search/News and YouTube results) contain many
-     * horizontally scrollable chips/carousels. Their generic overflow containers
-     * must not swallow the app-level tab gesture. These pages are navigation results,
-     * so a deliberate full-width horizontal swipe belongs to the app tab pager.
-     */
-    private boolean isSearchResultsPage() {
-        try {
-            Uri uri = Uri.parse(currentUrl == null ? "" : currentUrl);
-            String host = uri.getHost();
-            String path = uri.getPath();
-            if (host == null) return false;
-            host = host.toLowerCase(Locale.ROOT);
-            path = path == null ? "" : path.toLowerCase(Locale.ROOT);
-            boolean googleHost = host.equals("google.com")
-                || host.endsWith(".google.com")
-                || host.equals("google.com.vn")
-                || host.endsWith(".google.com.vn")
-                || host.equals("news.google.com");
-            if (googleHost && (path.equals("/search") || path.startsWith("/search/"))) return true;
-            return (host.equals("youtube.com") || host.endsWith(".youtube.com")
-                || host.equals("m.youtube.com"))
-                && (path.equals("/results") || path.startsWith("/results/"));
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
     private void dispatchAppTabSwipe(float dx) {
         if (!isVisible || Math.abs(dx) < 1f) return;
         JSObject payload = new JSObject();
@@ -364,6 +385,128 @@ public final class EmbeddedBrowserManager {
         }
         return liveUrl == null || liveUrl.isEmpty() || "about:blank".equals(liveUrl)
             || callbackUrl.equals(liveUrl);
+    }
+
+    private static String resolveBrowserHistoryUid() {
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            if (user != null) {
+                String uid = (String) user.getClass().getMethod("getUid").invoke(user);
+                if (uid != null && !uid.trim().isEmpty()) return uid.trim();
+            }
+        } catch (Throwable ignored) { }
+        return "device_local";
+    }
+
+    private static void persistBrowserVisit(Activity activity, String url, String title) {
+        if (activity == null || url == null || url.trim().isEmpty()
+            || !(url.startsWith("https://") || url.startsWith("http://"))) return;
+        android.content.Context appContext = activity.getApplicationContext();
+        final String safeUrl = url.trim();
+        final String safeTitle = title == null ? "" : title.trim();
+        BROWSER_HISTORY_EXECUTOR.execute(() -> {
+            synchronized (BROWSER_HISTORY_LOCK) {
+                try {
+                    NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(appContext);
+                    String uid = resolveBrowserHistoryUid();
+                    NativeBrowserStateEntity existing = database.browserStateDao().get(uid, "visits");
+                    JSONArray oldItems = new JSONArray();
+                    if (existing != null) {
+                        String payload = existing.payloadJson == null ? "" : existing.payloadJson;
+                        if (payload.isEmpty() && existing.payloadIv != null && !existing.payloadIv.isEmpty()
+                            && existing.payloadCiphertext != null && !existing.payloadCiphertext.isEmpty()) {
+                            payload = NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
+                        } else if ((existing.payloadIv == null || existing.payloadIv.isEmpty())
+                            != (existing.payloadCiphertext == null || existing.payloadCiphertext.isEmpty())) {
+                            return;
+                        }
+                        if (!payload.isEmpty()) oldItems = new JSONArray(payload);
+                    }
+                    long now = System.currentTimeMillis();
+                    SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+                    iso.setTimeZone(TimeZone.getTimeZone("UTC"));
+                    String query = safeTitle.isEmpty() ? Uri.parse(safeUrl).getHost() : safeTitle;
+                    JSONObject visit = new JSONObject();
+                    visit.put("id", "visit-" + now);
+                    visit.put("query", query == null ? safeUrl : query);
+                    visit.put("source", "web");
+                    visit.put("url", safeUrl);
+                    visit.put("title", safeTitle.isEmpty() ? query : safeTitle);
+                    visit.put("timestamp", iso.format(new Date(now)));
+                    JSONArray next = new JSONArray();
+                    next.put(visit);
+                    for (int i = 0; i < oldItems.length() && next.length() < 500; i++) {
+                        JSONObject item = oldItems.optJSONObject(i);
+                        if (item != null && !safeUrl.equals(item.optString("url", ""))) next.put(item);
+                    }
+                    String[] encrypted = NativePayloadCipher.encryptForStore(
+                        next.toString(), !database.hasEncryptedPayloadRows()
+                    );
+                    NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                    row.uid = uid;
+                    row.stateKey = "visits";
+                    row.payloadJson = "";
+                    row.payloadIv = encrypted[0];
+                    row.payloadCiphertext = encrypted[1];
+                    row.updatedAt = now;
+                    database.browserStateDao().upsert(row);
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not persist encrypted browser visit history.", error);
+                }
+            }
+        });
+    }
+
+    public static void recordBrowserDownload(android.content.Context context, long downloadId, String url, String fileName, String mimeType) {
+        if (context == null || downloadId <= 0) return;
+        android.content.Context appContext = context.getApplicationContext();
+        final String safeUrl = url == null ? "" : url;
+        final String safeName = fileName == null ? "" : fileName;
+        final String safeMime = mimeType == null ? "application/octet-stream" : mimeType;
+        BROWSER_HISTORY_EXECUTOR.execute(() -> {
+            synchronized (BROWSER_HISTORY_LOCK) {
+                try {
+                    NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(appContext);
+                    String uid = resolveBrowserHistoryUid();
+                    NativeBrowserStateEntity existing = database.browserStateDao().get(uid, "downloads");
+                    JSONArray oldItems = new JSONArray();
+                    if (existing != null) {
+                        String payload = existing.payloadJson == null ? "" : existing.payloadJson;
+                        if (payload.isEmpty() && existing.payloadIv != null && !existing.payloadIv.isEmpty()
+                            && existing.payloadCiphertext != null && !existing.payloadCiphertext.isEmpty()) {
+                            payload = NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
+                        } else if ((existing.payloadIv == null || existing.payloadIv.isEmpty())
+                            != (existing.payloadCiphertext == null || existing.payloadCiphertext.isEmpty())) {
+                            return;
+                        }
+                        if (!payload.isEmpty()) oldItems = new JSONArray(payload);
+                    }
+                    long now = System.currentTimeMillis();
+                    JSONObject record = new JSONObject();
+                    record.put("downloadId", downloadId);
+                    record.put("url", safeUrl);
+                    record.put("fileName", safeName);
+                    record.put("mediaType", safeMime);
+                    record.put("startedAt", now);
+                    record.put("status", "pending");
+                    JSONArray next = new JSONArray();
+                    next.put(record);
+                    for (int i = 0; i < oldItems.length() && next.length() < 100; i++) {
+                        JSONObject item = oldItems.optJSONObject(i);
+                        if (item != null && item.optLong("downloadId", -1) != downloadId) next.put(item);
+                    }
+                    String[] encrypted = NativePayloadCipher.encryptForStore(next.toString(), !database.hasEncryptedPayloadRows());
+                    NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                    row.uid = uid; row.stateKey = "downloads"; row.payloadJson = "";
+                    row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1]; row.updatedAt = now;
+                    database.browserStateDao().upsert(row);
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not persist native download history.", error);
+                }
+            }
+        });
     }
 
     private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
@@ -443,10 +586,63 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /**
+     * YouTube mobile may apply its muted-autoplay state after onPageFinished,
+     * which leaves the "Tap to unmute" overlay visible even though WebView
+     * allows media playback without a gesture. Clear that initial mute state
+     * during player startup. The HTML media element uses unity gain; Android's
+     * STREAM_MUSIC stream remains the device volume master (never set to 100%).
+     * After the startup window, normal user mute controls are respected.
+     */
+    private void applyYouTubeDefaultAudio(WebView view) {
+        if (view == null) return;
+        final String script =
+            "(function(){try{"
+            + "var vlUntil=Date.now()+12000;"
+            + "function vlUnmute(){"
+            + "try{var p=document.getElementById('movie_player');"
+            + "if(p&&typeof p.isMuted==='function'&&p.isMuted()&&typeof p.unMute==='function')p.unMute();"
+            + "if(p&&typeof p.setVolume==='function')p.setVolume(100);}catch(e){}"
+            + "var videos=document.querySelectorAll('video');"
+            + "for(var i=0;i<videos.length;i++){var v=videos[i];if(!v)continue;"
+            + "try{v.defaultMuted=false;if(v.muted)v.muted=false;if(v.volume===0)v.volume=1;"
+            + "if(v.dataset.vlAudioStartupHook!=='1'){v.dataset.vlAudioStartupHook='1';"
+            + "['loadedmetadata','canplay','play','playing','volumechange'].forEach(function(name){"
+            + "v.addEventListener(name,function(){if(Date.now()<vlUntil){"
+            + "if(this.defaultMuted)this.defaultMuted=false;if(this.muted)this.muted=false;"
+            + "if(this.volume===0)this.volume=1;}},true);});}}catch(e){}}}"
+            + "vlUnmute();"
+            + "if(!window.__vlYoutubeAudioObserver){window.__vlYoutubeAudioObserver=new MutationObserver(vlUnmute);"
+            + "if(document.documentElement)window.__vlYoutubeAudioObserver.observe(document.documentElement,{childList:true,subtree:true});}"
+            + "var vlTimer=setInterval(function(){vlUnmute();if(Date.now()>=vlUntil)clearInterval(vlTimer);},250);"
+            + "}catch(e){}})();";
+        try {
+            view.evaluateJavascript(script, null);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not remove YouTube's initial muted autoplay state", error);
+        }
+    }
+
+    private static boolean isYouTubeMediaUrl(String rawUrl) {
+        try {
+            String host = Uri.parse(rawUrl == null ? "" : rawUrl).getHost();
+            String normalized = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            return normalized.equals("youtube.com")
+                || normalized.endsWith(".youtube.com")
+                || normalized.equals("youtu.be");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void applySiteWebSettings(WebView view, String rawUrl) {
         if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
         try {
             WebSettings settings = view.getSettings();
+            // Render at the device's natural width and enlarge readable text by 10%.
+            // Built-in pinch zoom remains enabled for user adjustment.
+            view.setInitialScale(DEFAULT_BROWSER_INITIAL_SCALE_PERCENT);
+            settings.setTextZoom(DEFAULT_BROWSER_TEXT_ZOOM_PERCENT);
             settings.setLoadsImagesAutomatically(true);
             settings.setBlockNetworkImage(false);
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
@@ -455,13 +651,26 @@ public final class EmbeddedBrowserManager {
             // wider than a phone screen and clip its right edge.
             String host = Uri.parse(rawUrl == null ? "" : rawUrl).getHost();
             String normalizedHost = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            boolean youtubeMediaPage = normalizedHost.equals("youtube.com")
+                || normalizedHost.endsWith(".youtube.com")
+                || normalizedHost.equals("youtu.be");
+            // YouTube voice-launched videos should use the phone's STREAM_MUSIC
+            // level by default. Other websites keep the existing tap-to-play policy.
+            settings.setMediaPlaybackRequiresUserGesture(!youtubeMediaPage);
             boolean googleMobilePage = normalizedHost.equals("google.com")
                 || normalizedHost.endsWith(".google.com")
                 || normalizedHost.equals("google.com.vn")
                 || normalizedHost.endsWith(".google.com.vn")
                 || normalizedHost.equals("news.google.com");
-            settings.setUseWideViewPort(desktopMode || !googleMobilePage);
-            settings.setLoadWithOverviewMode(desktopMode || !googleMobilePage);
+            // Google Search/News should stay responsive on phones even when the
+            // user's global desktop-site preference is enabled for other websites.
+            if (googleMobilePage && defaultUserAgent != null && !defaultUserAgent.isEmpty()) {
+                settings.setUserAgentString(defaultUserAgent);
+            } else {
+                applyDesktopUserAgent(view);
+            }
+            settings.setUseWideViewPort(!googleMobilePage);
+            settings.setLoadWithOverviewMode(!googleMobilePage);
             settings.setMixedContentMode(
                 isShopeeHost(rawUrl)
                     ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -593,6 +802,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
+                recordBrowserDownload(activity, downloadId, safeUrl, fileName, "video/mp4");
                 emitEvent("download_started", safeUrl, fileName, 100, 0,
                     "Đã đưa video vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
@@ -648,6 +858,38 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    // Keep WebView's native text selection and handles, while filtering
+    // Android's external Search/Share/app actions from its selection toolbar.
+    private android.view.ActionMode.Callback filterExternalTextActions(
+        android.view.ActionMode.Callback original
+    ) {
+        return new android.view.ActionMode.Callback() {
+            @Override
+            public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                boolean created = original.onCreateActionMode(mode, menu);
+                menu.clear();
+                return created;
+            }
+
+            @Override
+            public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                boolean prepared = original.onPrepareActionMode(mode, menu);
+                menu.clear();
+                return prepared;
+            }
+
+            @Override
+            public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+                return original.onActionItemClicked(mode, item);
+            }
+
+            @Override
+            public void onDestroyActionMode(android.view.ActionMode mode) {
+                original.onDestroyActionMode(mode);
+            }
+        };
+    }
+
     private WebView ensureWebView(Activity activity) {
         Activity prev = activityRef.get();
         if (webView != null && prev == activity && webView.getParent() != null) {
@@ -687,6 +929,16 @@ public final class EmbeddedBrowserManager {
 
         WebView wv = new WebView(activity) {
             @Override
+            public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback) {
+                return super.startActionMode(filterExternalTextActions(callback));
+            }
+
+            @Override
+            public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback, int type) {
+                return super.startActionMode(filterExternalTextActions(callback), type);
+            }
+
+            @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
                 final int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
@@ -702,17 +954,33 @@ public final class EmbeddedBrowserManager {
                     final float dy = event.getY() - tabSwipeStartY;
                     final int width = Math.max(1, getWidth());
                     final float density = getResources().getDisplayMetrics().density;
-                    final float edgeGuard = 24f * density;
-                    if (Math.abs(dx) >= 64f * density && Math.abs(dx) > Math.abs(dy) * 1.25f
-                        && tabSwipeStartX > edgeGuard && tabSwipeStartX < width - edgeGuard) {
-                        // Google/YouTube search results use horizontal filter chips and
-                        // carousels (e.g. AI Mode, All, Shopping, Images, Videos). Keep every
-                        // horizontal gesture on these pages inside the webpage; app navigation
-                        // remains available through the fixed bottom navigation bar.
-                        if (!isSearchResultsPage()) {
-                            // On ordinary websites, only switch app tabs when the touched
-                            // element and its horizontal ancestors cannot scroll this way.
-                            // Fail open if the page hook is absent or throws.
+                    final float edgeGuard = 28f * density;
+                    final float edgeZone = 76f * density;
+                    final boolean leftSafeRail = tabSwipeStartX >= edgeGuard
+                        && tabSwipeStartX <= edgeGuard + edgeZone;
+                    final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard
+                        && tabSwipeStartX <= width - edgeGuard;
+                    final boolean deliberateVerticalSwipe = Math.abs(dy) >= 40f * density
+                        && Math.abs(dy) > Math.abs(dx) * 1.2f;
+                    final boolean deliberateHorizontalSwipe = Math.abs(dx) >= 96f * density
+                        && Math.abs(dx) > Math.abs(dy) * 1.6f;
+                    if (deliberateVerticalSwipe && !browserFullscreenMode) {
+                        tabSwipeDispatched = true;
+                        dispatchBrowserVerticalSwipe(dy < 0f ? "up" : "down");
+                    } else if (deliberateHorizontalSwipe && withinSafeGestureArea) {
+                        // Preserve browser Back only for a rightward gesture beginning
+                        // in the left safe rail. Other horizontal swipes switch app tabs
+                        // from anywhere outside Android's outer system-gesture strips.
+                        if (leftSafeRail && dx > 0f) {
+                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
+                            evaluateJavascript(canUseEdgeBackExpression, value -> {
+                                if (Boolean.TRUE.toString().equals(value)) {
+                                    tabSwipeDispatched = true;
+                                    dispatchBrowserEdgeBack();
+                                }
+                            });
+                        } else if (!browserFullscreenMode) {
+                            // Keep native page carousels/sideways scroll regions in control.
                             final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
                             evaluateJavascript(canSwitchExpression, value -> {
                                 if (Boolean.TRUE.toString().equals(value)) {
@@ -788,6 +1056,34 @@ public final class EmbeddedBrowserManager {
                         return true;
                     }
                 }
+                // Text long-press: let WebView keep its native text-selection behavior,
+                // then expose the selected text to the app's own Web search action.
+                final String pageUrlAtTextPress = wv.getUrl();
+                final long textGenerationAtPress = nativeShellPageGeneration;
+                wv.postDelayed(() -> {
+                    if (webView != wv || textGenerationAtPress != nativeShellPageGeneration
+                        || !java.util.Objects.equals(pageUrlAtTextPress, wv.getUrl())) return;
+                    wv.evaluateJavascript(
+                        "(function(){try{return (window.getSelection&&window.getSelection().toString()||'').trim().slice(0,500)}catch(e){return ''}})()",
+                        raw -> {
+                            if (webView != wv || textGenerationAtPress != nativeShellPageGeneration
+                                || !java.util.Objects.equals(pageUrlAtTextPress, wv.getUrl())) return;
+                            String selectedText = "";
+                            try {
+                                Object parsed = new JSONTokener(raw == null ? "null" : raw).nextValue();
+                                if (parsed instanceof String) selectedText = ((String) parsed).trim();
+                            } catch (Throwable ignored) { }
+                            if (selectedText.isEmpty()) return;
+                            JSObject payload = new JSObject();
+                            payload.put("event", "text_long_press");
+                            payload.put("selectedText", selectedText);
+                            payload.put("url", pageUrlAtTextPress != null ? pageUrlAtTextPress : "");
+                            payload.put("title", currentTitle != null ? currentTitle : "");
+                            payload.put("visible", isVisible);
+                            emitEventPayload(payload);
+                        }
+                    );
+                }, 250L);
             } catch (Throwable error) {
                 android.util.Log.w("ViLuongWebView", "Image context detection failed", error);
             }
@@ -877,6 +1173,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
+                recordBrowserDownload(act, downloadId, url, fileName, mimeType);
                 emitEvent("download_started", url, fileName, 100, 0,
                     "Đã đưa tệp vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
@@ -955,7 +1252,7 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onReceivedTitle(WebView view, String title) {
-                if (view != webView || !isCurrentNativeShellDocument(view.getUrl())) return;
+                if (view != webView) return;
                 if (title != null && !"about:blank".equalsIgnoreCase(title)) {
                     currentTitle = title;
                     emitEvent("title", view.getUrl(), title, view.getProgress(), 0, null, null);
@@ -964,48 +1261,17 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
-                if (view == null) {
-                    if (callback != null) callback.onCustomViewHidden();
-                    return;
-                }
-                if (customView != null) {
-                    exitCustomViewInternal();
-                }
-                Activity act = activityRef.get();
-                if (act == null || act.isFinishing() || act.isDestroyed()) {
-                    if (callback != null) callback.onCustomViewHidden();
-                    return;
-                }
-                ViewGroup contentRoot = act.findViewById(android.R.id.content);
-                if (contentRoot == null) {
-                    if (callback != null) callback.onCustomViewHidden();
-                    return;
-                }
-                customView = view;
-                customViewCallback = callback;
-                setUnifiedMediaFullscreenWindowState(act, true);
-                FrameLayout container = new FrameLayout(act);
-                container.setBackgroundColor(Color.BLACK);
-                container.setClickable(true);
-                container.addView(
-                    view,
-                    new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                );
-                fullscreenContainer = container;
-                contentRoot.addView(
-                    container,
-                    new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                );
-                if (webView != null) {
-                    webView.setVisibility(View.GONE);
-                }
-                emitEvent("fullscreen_enter", currentUrl, currentTitle, 100, 0, null, null);
+                showCustomViewInternal(view, ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, callback);
+            }
+
+            /**
+             * Chromium supplies the orientation requested by the HTML5 video element through
+             * this overload. Respect it so portrait-start playback can enter the actual
+             * landscape video surface instead of showing an empty portrait custom view.
+             */
+            @Override
+            public void onShowCustomView(View view, int requestedOrientation, CustomViewCallback callback) {
+                showCustomViewInternal(view, requestedOrientation, callback);
             }
 
             @Override
@@ -1095,9 +1361,22 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                if (view != webView || url == null || "about:blank".equals(url)
-                    || !isCurrentNativeShellDocument(url)) return;
+                if (view != webView || url == null || "about:blank".equals(url)) return;
                 if (url != null && !"about:blank".equals(url)) {
+                    // A submitted search/navigation must dismiss the Android soft keyboard.
+                    // The search field belongs to the website inside this native WebView,
+                    // so React input blur alone cannot close its IME.
+                    try {
+                        Activity owner = activityRef.get();
+                        if (owner != null) {
+                            InputMethodManager imm = (InputMethodManager) owner.getSystemService("input_method");
+                            View focused = owner.getCurrentFocus();
+                            if (imm != null && focused != null) {
+                                imm.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
                     nativeShellPageGeneration++;
                     currentUrl = url;
                     currentTitle = "";
@@ -1108,12 +1387,12 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (view != webView || url == null || "about:blank".equals(url)
-                    || !isCurrentNativeShellDocument(url)) return;
+                if (view != webView || url == null || "about:blank".equals(url)) return;
                 currentUrl = url;
                 if (view.getTitle() != null && !view.getTitle().trim().isEmpty()) {
                     currentTitle = view.getTitle().trim();
                 }
+                persistBrowserVisit(activityRef.get(), url, currentTitle);
                 if (containsAnyMarker(url, BLOCK_OR_CAPTCHA_MARKERS)) {
                     emitEvent(
                         "blocked_or_captcha",
@@ -1136,6 +1415,9 @@ public final class EmbeddedBrowserManager {
                     );
                 }
                 view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx){var n=window.__vlTabSwipeTarget;if(!n)return true;if(n.closest&&n.closest('input,textarea,select,[type=range],[role=slider],[contenteditable=true],video,audio'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
+                if (isYouTubeMediaUrl(url)) {
+                    applyYouTubeDefaultAudio(view);
+                }
                 // Refresh the in-memory tab snapshot after each completed navigation;
                 // Activity.onSaveInstanceState later hands it to Android's state manager.
                 if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
@@ -1238,12 +1520,63 @@ public final class EmbeddedBrowserManager {
         return wv;
     }
 
-    private void applyBoundsInternal(int x, int y, int width, int height) {
-        boundX = Math.max(0, x);
-        boundY = Math.max(0, y);
-        boundWidth = Math.max(0, width);
-        boundHeight = Math.max(0, height);
+    private void applyBoundsInternal(Activity activity, double x, double y,
+                                     double width, double height, double pixelRatio) {
         if (webView == null) return;
+        ViewGroup parent = webView.getParent() instanceof ViewGroup
+            ? (ViewGroup) webView.getParent()
+            : null;
+        WebView appWebView = null;
+        try {
+            if (activity instanceof MainActivity && ((MainActivity) activity).getBridge() != null) {
+                appWebView = ((MainActivity) activity).getBridge().getWebView();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (parent == null || appWebView == null || width <= 0.5d || height <= 0.5d) {
+            boundWidth = 0;
+            boundHeight = 0;
+            webView.setVisibility(View.GONE);
+            return;
+        }
+
+        int[] webLocation = new int[2];
+        int[] parentLocation = new int[2];
+        appWebView.getLocationOnScreen(webLocation);
+        parent.getLocationOnScreen(parentLocation);
+
+        float scale = (float) pixelRatio;
+        if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
+            scale = activity.getResources().getDisplayMetrics().density;
+        }
+
+        // The DOMRect belongs to the Capacitor WebView's viewport, not the
+        // android.R.id.content origin. Translate through screen coordinates and
+        // remove the root's actual position/padding (status bar, cutout, insets).
+        int requestedLeft = Math.round(
+            webLocation[0] - parentLocation[0] - parent.getPaddingLeft() + (float) x * scale
+        );
+        int requestedTop = Math.round(
+            webLocation[1] - parentLocation[1] - parent.getPaddingTop() + (float) y * scale
+        );
+        int requestedWidth = Math.max(1, Math.round((float) width * scale));
+        int requestedHeight = Math.max(1, Math.round((float) height * scale));
+
+        // A stale or transient DOM measurement must never let the native sibling
+        // cover browser chrome or escape the app content root.
+        int availableWidth = Math.max(0, parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight());
+        int availableHeight = Math.max(0, parent.getHeight() - parent.getPaddingTop() - parent.getPaddingBottom());
+        if (availableWidth <= 0 || availableHeight <= 0) {
+            boundWidth = 0;
+            boundHeight = 0;
+            webView.setVisibility(View.GONE);
+            return;
+        }
+        boundX = Math.max(0, Math.min(requestedLeft, availableWidth));
+        boundY = Math.max(0, Math.min(requestedTop, availableHeight));
+        boundWidth = Math.max(0, Math.min(requestedWidth, availableWidth - boundX));
+        boundHeight = Math.max(0, Math.min(requestedHeight, availableHeight - boundY));
+
         ViewGroup.LayoutParams rawLp = webView.getLayoutParams();
         if (rawLp instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rawLp;
@@ -1254,14 +1587,115 @@ public final class EmbeddedBrowserManager {
             webView.setLayoutParams(lp);
         }
         if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
-            // Bounds updates from the covered React tree cannot reveal the browser.
-            // Only the Native Shell's explicit host may display the same WebView.
             webView.setVisibility(View.GONE);
         } else if (boundWidth < 40 || boundHeight < 40) {
             webView.setVisibility(View.GONE);
         } else if (isVisible) {
             webView.setVisibility(View.VISIBLE);
         }
+    }
+
+    private void showCustomViewInternal(View view, int requestedOrientation,
+                                        WebChromeClient.CustomViewCallback callback) {
+        if (view == null) {
+            if (callback != null) callback.onCustomViewHidden();
+            return;
+        }
+        if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
+
+        Activity act = activityRef.get();
+        if (act == null || act.isFinishing() || act.isDestroyed()) {
+            if (callback != null) callback.onCustomViewHidden();
+            return;
+        }
+        ViewGroup contentRoot = act.findViewById(android.R.id.content);
+        if (contentRoot == null) {
+            if (callback != null) callback.onCustomViewHidden();
+            return;
+        }
+
+        // Save orientation now, but do not rotate the Activity before Chromium's
+        // custom video surface has been attached. HONOR firmware can invalidate the
+        // SurfaceView when orientation changes during onShowCustomView().
+        previousCustomViewRequestedOrientation = act.getRequestedOrientation();
+        customViewRequestedOrientationSaved = true;
+        final int targetOrientation = requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            || requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_BEHIND
+            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            : requestedOrientation;
+
+        customView = view;
+        customViewCallback = callback;
+        setUnifiedMediaFullscreenWindowState(act, true);
+
+        // A WebChromeClient custom view can be a SurfaceView-backed video surface. Give it
+        // a fresh, full-window parent and force a new measure/layout after orientation/insets
+        // settle; retaining stale WebView bounds here causes black portrait or clipped
+        // landscape playback on devices with non-standard display cutouts.
+        if (view.getParent() instanceof ViewGroup) {
+            ((ViewGroup) view.getParent()).removeView(view);
+        }
+        view.setVisibility(View.VISIBLE);
+        view.setAlpha(1f);
+        view.setTranslationX(0f);
+        view.setTranslationY(0f);
+
+        FrameLayout container = new FrameLayout(act);
+        container.setBackgroundColor(Color.BLACK);
+        container.setFocusable(false);
+        container.setClickable(false);
+        container.setClipChildren(false);
+        container.setClipToPadding(false);
+        container.setFitsSystemWindows(false);
+        view.setFitsSystemWindows(false);
+        FrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        );
+        container.addView(view, surfaceParams);
+        fullscreenContainer = container;
+
+        FrameLayout.LayoutParams fullscreenParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        );
+        contentRoot.addView(container, fullscreenParams);
+        container.addOnLayoutChangeListener((changed, left, top, right, bottom,
+                                             oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (customView != view || fullscreenContainer != container) return;
+            ViewGroup.LayoutParams current = view.getLayoutParams();
+            if (current == null
+                || current.width != ViewGroup.LayoutParams.MATCH_PARENT
+                || current.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                view.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                ));
+            }
+            view.setFitsSystemWindows(false);
+            view.requestLayout();
+            ViewCompat.requestApplyInsets(view);
+        });
+        ViewCompat.requestApplyInsets(container);
+        container.requestLayout();
+        view.requestLayout();
+
+        // Rotate only after the custom view is in the window and has received its
+        // first layout. This avoids rotating/detaching Chromium's SurfaceView mid-handoff.
+        mainHandler.post(() -> {
+            if (customView != view || fullscreenContainer != container
+                || act.isFinishing() || act.isDestroyed()) return;
+            try {
+                act.setRequestedOrientation(targetOrientation);
+            } catch (Throwable orientationError) {
+                android.util.Log.w("ViLuongWebView", "Could not apply video fullscreen orientation", orientationError);
+            }
+            container.requestLayout();
+            view.requestLayout();
+        });
+
+        if (webView != null) webView.setVisibility(View.GONE);
+        emitEvent("fullscreen_enter", currentUrl, currentTitle, 100, 0, null, null);
     }
 
     /** Shared black fullscreen window treatment for popup and WebView custom-view paths. */
@@ -1278,15 +1712,51 @@ public final class EmbeddedBrowserManager {
                 previousDecorBackground = decor.getBackground();
                 previousContentRoot = root instanceof ViewGroup ? (ViewGroup) root : null;
                 previousContentBackground = root != null ? root.getBackground() : null;
+                if (root != null) {
+                    previousFullscreenContentPaddingLeft = root.getPaddingLeft();
+                    previousFullscreenContentPaddingTop = root.getPaddingTop();
+                    previousFullscreenContentPaddingRight = root.getPaddingRight();
+                    previousFullscreenContentPaddingBottom = root.getPaddingBottom();
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    previousFullscreenCutoutMode = window.getAttributes().layoutInDisplayCutoutMode;
+                }
                 previousStatusBarColor = window.getStatusBarColor();
                 previousNavigationBarColor = window.getNavigationBarColor();
+                WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(window, decor);
+                WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(decor);
+                previousSystemBarsVisible = rootInsets == null
+                    || rootInsets.isVisible(WindowInsetsCompat.Type.systemBars());
+                previousSystemBarsBehavior = insetsController.getSystemBarsBehavior();
                 unifiedFullscreenStateSaved = true;
+                // Match the proven SiLu Browser WebChromeClient fullscreen flow:
+                // video custom view owns the whole window and system bars are transient.
+                insetsController.setSystemBarsBehavior(
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                );
+                insetsController.hide(WindowInsetsCompat.Type.systemBars());
                 decor.setBackgroundColor(Color.BLACK);
-                if (root != null) root.setBackgroundColor(Color.BLACK);
+                if (root != null) {
+                    root.setBackgroundColor(Color.BLACK);
+                    // The content root can retain portrait safe-area padding after the
+                    // Activity rotates. Remove it for the fullscreen video surface.
+                    root.setPadding(0, 0, 0, 0);
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    android.view.WindowManager.LayoutParams params = window.getAttributes();
+                    params.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        : android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                    window.setAttributes(params);
+                }
                 window.setStatusBarColor(Color.BLACK);
                 window.setNavigationBarColor(Color.BLACK);
                 if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
-                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("landscape");
+                // Do not force a configuration/orientation change for WebView custom-view
+                // fullscreen. YouTube's player can lose its fullscreen surface and return
+                // to the channel home when HONOR dispatches Activity pause/resume during
+                // the forced landscape transition. Keep the current device orientation;
+                // immersive system bars and the MATCH_PARENT custom view provide fullscreen.
             } else {
                 if (!unifiedFullscreenStateSaved) return;
                 Window window = unifiedFullscreenWindow;
@@ -1294,14 +1764,37 @@ public final class EmbeddedBrowserManager {
                     window.setStatusBarColor(previousStatusBarColor);
                     window.setNavigationBarColor(previousNavigationBarColor);
                     View decor = window.getDecorView();
+                    WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(window, decor);
+                    insetsController.setSystemBarsBehavior(previousSystemBarsBehavior);
+                    if (previousSystemBarsVisible) insetsController.show(WindowInsetsCompat.Type.systemBars());
+                    else insetsController.hide(WindowInsetsCompat.Type.systemBars());
                     if (previousDecorBackground != null) decor.setBackground(previousDecorBackground);
                     else decor.setBackgroundColor(Color.TRANSPARENT);
                 }
                 if (previousContentRoot != null) {
                     if (previousContentBackground != null) previousContentRoot.setBackground(previousContentBackground);
                     else previousContentRoot.setBackgroundColor(Color.TRANSPARENT);
+                    if (previousFullscreenContentPaddingLeft >= 0) {
+                        previousContentRoot.setPadding(
+                            previousFullscreenContentPaddingLeft,
+                            previousFullscreenContentPaddingTop,
+                            previousFullscreenContentPaddingRight,
+                            previousFullscreenContentPaddingBottom
+                        );
+                    }
                 }
-                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("auto");
+                if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    && previousFullscreenCutoutMode >= 0) {
+                    android.view.WindowManager.LayoutParams params = window.getAttributes();
+                    params.layoutInDisplayCutoutMode = previousFullscreenCutoutMode;
+                    window.setAttributes(params);
+                }
+                previousFullscreenContentPaddingLeft = -1;
+                previousFullscreenContentPaddingTop = -1;
+                previousFullscreenContentPaddingRight = -1;
+                previousFullscreenContentPaddingBottom = -1;
+                previousFullscreenCutoutMode = -1;
+                // Restore the Activity's original requested orientation in exitCustomViewInternal.
                 unifiedFullscreenWindow = null;
                 previousDecorBackground = null;
                 previousContentBackground = null;
@@ -1333,6 +1826,19 @@ public final class EmbeddedBrowserManager {
         }
         customViewCallback = null;
         customView = null;
+        if (customViewRequestedOrientationSaved) {
+            Activity act = activityRef.get();
+            int restoreOrientation = previousCustomViewRequestedOrientation;
+            customViewRequestedOrientationSaved = false;
+            previousCustomViewRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+            if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+                try {
+                    act.setRequestedOrientation(restoreOrientation);
+                } catch (Throwable orientationError) {
+                    android.util.Log.w("ViLuongWebView", "Could not restore orientation after video fullscreen", orientationError);
+                }
+            }
+        }
         if (webView != null) {
             if (!mediaFullscreenSuppressed
                 && (!nativeShellOverlaySuppressed || nativeShellBrowserActive)
@@ -1353,7 +1859,18 @@ public final class EmbeddedBrowserManager {
         if (webView == null) return;
         try {
             webView.evaluateJavascript(
-                "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});}catch(e){}})();",
+                "(function(){try{" +
+                    "function pauseDoc(doc){if(!doc)return;" +
+                    "try{doc.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});}catch(e){}" +
+                    "try{doc.querySelectorAll('iframe').forEach(function(frame){try{" +
+                    "var src=frame.src||'';var parsed=new URL(src,doc.location.href);var host=parsed.hostname.toLowerCase();var origin=parsed.origin;" +
+                    "if(host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtube-nocookie.com'||host.endsWith('.youtube-nocookie.com')){" +
+                    "frame.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}),origin);" +
+                    "}else if(host==='player.vimeo.com'){" +
+                    "frame.contentWindow.postMessage({method:'pause'},origin);" +
+                    "}else{try{if(frame.contentDocument)pauseDoc(frame.contentDocument);}catch(crossOrigin){}}" +
+                    "}catch(frameError){}});}catch(e){}}pauseDoc(document);" +
+                    "}catch(e){}})();",
                 null
             );
         } catch (Throwable ignored) {
@@ -1774,7 +2291,7 @@ public final class EmbeddedBrowserManager {
         "(function(target){try{var norm=function(v){try{return new URL(v,document.baseURI).href}catch(e){return v||''}};var imgs=[].slice.call(document.images||[]);var img=imgs.find(function(i){var values=[i.currentSrc,i.src,i.getAttribute('src'),i.getAttribute('data-src'),i.getAttribute('data-original'),i.getAttribute('data-lazy-src'),i.getAttribute('data-zoom-image')];return values.some(function(v){return v&&norm(v)===norm(target)})});if(!img)return target;var c=[];var add=function(u,s){if(!u||/^data:|^blob:/i.test(u))return;var v=norm(u);if(/^https?:/i.test(v))c.push({url:v,score:Number(s)||0})};add(img.currentSrc,(img.naturalWidth||0)*(img.naturalHeight||0));add(img.src,0);['src','data-src'].forEach(function(k){add(img.getAttribute(k),0)});['data-original','data-lazy-src','data-zoom-image','data-full','data-full-src','data-large_image'].forEach(function(k){add(img.getAttribute(k),1000000000)});var sets=[img.getAttribute('srcset')||''];var p=img.closest('picture');if(p)p.querySelectorAll('source[srcset]').forEach(function(x){sets.push(x.getAttribute('srcset')||'')});sets.forEach(function(set){set.split(',').forEach(function(part){var b=part.trim().split(/\\s+/),d=b[1]||'',score=d.endsWith('w')?Math.pow(parseFloat(d),2):d.endsWith('x')?Math.pow(parseFloat(d),2)*(img.naturalWidth||1)*(img.naturalHeight||1):0;add(b[0],score)})});c.sort(function(x,y){return y.score-x.score});return c.length?c[0].url:target}catch(e){return target}})";
 
     private static final String NATIVE_TRANSLATE_COLLECT_SCRIPT =
-        "(function(){try{if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi',texts:[]});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text',texts:[]});var s=window.__vlTranslateState={nodes:[],texts:[],originals:new WeakMap(),stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())&&s.nodes.length<20){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var v=n.nodeValue||'';if(v.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(v))continue;s.nodes.push(n);s.texts.push(v.trim());s.originals.set(n,v)}return JSON.stringify({status:s.texts.length?'collected':'no_text',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})()";
+        "(function(){try{if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi',texts:[]});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text',texts:[]});var s=window.__vlTranslateState={nodes:[],texts:[],originals:new WeakMap(),stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())&&s.nodes.length<120){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var v=n.nodeValue||'';if(v.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(v))continue;s.nodes.push(n);s.texts.push(v.trim());s.originals.set(n,v)}return JSON.stringify({status:s.texts.length?'collected':'no_text',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})()";
 
     private static final String NATIVE_TRANSLATE_APPLY_SCRIPT =
         "(function(expectedUrl,values){try{if(location.href!==expectedUrl)return JSON.stringify({status:'stale',done:0,failed:0});var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing',done:0,failed:0});var done=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length;i++){var n=s.nodes[i],original=s.originals.get(n),value=values[i];if(!n||!n.isConnected||typeof original!=='string'||n.nodeValue!==original||typeof value!=='string'||!value.trim()){failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;done++}return JSON.stringify({status:done?'complete':'blocked',done:done,failed:failed,total:s.nodes.length})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})";
@@ -1784,7 +2301,7 @@ public final class EmbeddedBrowserManager {
 
     private boolean isCurrentTranslationRequest(long generation, String expectedUrl) {
         return webView != null
-            && nativeShellBrowserActive
+            && (nativeShellBrowserActive || isVisible)
             && nativeShellPageGeneration == generation
             && expectedUrl != null
             && !expectedUrl.isEmpty()
@@ -1807,7 +2324,7 @@ public final class EmbeddedBrowserManager {
                 return;
             }
             final String expectedUrl = requestedUrl != null ? requestedUrl : actualUrl;
-            if (activeView == null || !nativeShellBrowserActive || expectedUrl == null
+            if (activeView == null || !(nativeShellBrowserActive || isVisible) || expectedUrl == null
                 || expectedUrl.trim().isEmpty() || "about:blank".equals(expectedUrl)) {
                 if (callback != null) callback.accept("Hãy mở trang web trước khi dịch.");
                 return;
@@ -1830,7 +2347,7 @@ public final class EmbeddedBrowserManager {
                     return;
                 }
                 List<String> source = new ArrayList<>();
-                for (int i = 0; i < texts.length() && i < 20; i++) {
+                for (int i = 0; i < texts.length() && i < 120; i++) {
                     String value = texts.optString(i, "");
                     if (!value.trim().isEmpty()) source.add(value);
                 }
@@ -1963,6 +2480,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
+                recordBrowserDownload(activity, downloadId, safeUrl, fileName, "image/*");
                 emitEvent("download_started", safeUrl, fileName, 100, 0,
                     "Đã bắt đầu lưu ảnh. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
@@ -1995,7 +2513,7 @@ public final class EmbeddedBrowserManager {
         });
     }
 
-    public boolean open(Activity activity, String rawUrl, int x, int y, int width, int height) {
+    public boolean open(Activity activity, String rawUrl, double x, double y, double width, double height, double pixelRatio) {
         if (nativeShellBrowserActive) return false;
         String safeUrl = normalizeSafeWebUrl(rawUrl);
         if (activity == null || activity.isFinishing() || safeUrl == null) {
@@ -2005,7 +2523,7 @@ public final class EmbeddedBrowserManager {
             try {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 WebView wv = ensureWebView(activity);
-                applyBoundsInternal(x, y, width, height);
+                applyBoundsInternal(activity, x, y, width, height, pixelRatio);
                 setVisibilityInternal(true);
                 if (!safeUrl.equals(currentUrl)) {
                     currentUrl = safeUrl;
@@ -2021,13 +2539,16 @@ public final class EmbeddedBrowserManager {
         return true;
     }
 
-    public void setBounds(int x, int y, int width, int height, boolean visible) {
+    public void setBounds(Activity activity, double x, double y, double width, double height,
+                          double pixelRatio, boolean visible) {
         mainHandler.post(() -> {
             try {
                 if (nativeShellBrowserActive) return;
-                applyBoundsInternal(x, y, width, height);
+                applyBoundsInternal(activity, x, y, width, height, pixelRatio);
                 setVisibilityInternal(visible);
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Could not apply native browser viewport bounds", error);
+                if (webView != null) webView.setVisibility(View.GONE);
             }
         });
     }
@@ -2042,13 +2563,37 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    /** True only while the embedded browser surface is the foreground content. */
+    public boolean isBrowserSurfaceVisible() {
+        return isVisible || nativeShellBrowserActive;
+    }
+
+    /** Hide the browser after explicit system Back confirmation, preserving its URL and history. */
+    public void hideForSystemBack() {
+        mainHandler.post(() -> {
+            try {
+                if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
+                pauseMediaInWebViewInternal();
+                if (webView != null) {
+                    webView.setVisibility(View.GONE);
+                }
+                isVisible = false;
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Could not hide browser after system Back", error);
+            }
+        });
+    }
+
     public boolean goBackSyncState() {
         if (customView != null || fullscreenContainer != null) {
             mainHandler.post(this::exitCustomViewInternal);
             return true;
         }
         WebView wv = this.webView;
-        boolean can = wv != null && isVisible && wv.canGoBack();
+        // The parallel Native Shell browser is attached to the same manager but
+        // does not use the legacy docked-browser visibility flag.
+        boolean browserVisible = isVisible || nativeShellBrowserActive;
+        boolean can = wv != null && browserVisible && wv.canGoBack();
         if (can) {
             mainHandler.post(() -> {
                 try {
@@ -2060,6 +2605,8 @@ public final class EmbeddedBrowserManager {
                 }
             });
         }
+        // This method serves the visible toolbar arrow, so report actual page navigation.
+        // System edge-Back is handled separately by MainActivity's confirmation dialog.
         return can;
     }
 
@@ -2071,6 +2618,32 @@ public final class EmbeddedBrowserManager {
                     webView.goForward();
                 }
             } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    public void stopLoading() {
+        mainHandler.post(() -> {
+            try {
+                if (webView != null) {
+                    webView.stopLoading();
+                    // Publish a settled state so the address-bar control returns
+                    // from Stop to Reload even when WebView omits onPageFinished.
+                    currentUrl = webView.getUrl() != null ? webView.getUrl() : currentUrl;
+                    currentTitle = webView.getTitle() != null ? webView.getTitle() : currentTitle;
+                    NativeShellBrowserListener listener = nativeShellBrowserListener;
+                    if (listener != null && nativeShellBrowserActive) {
+                        listener.onBrowserStateChanged(
+                            currentUrl != null ? currentUrl : "",
+                            currentTitle != null ? currentTitle : "",
+                            100,
+                            webView.canGoBack(),
+                            webView.canGoForward()
+                        );
+                    }
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Unable to stop page loading", error);
             }
         });
     }
@@ -2134,6 +2707,26 @@ public final class EmbeddedBrowserManager {
                     cookieManager.flush();
                 }
             } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    /** Release WebView cache under memory pressure without clearing cookies or navigation history. */
+    public void onTrimMemory(int level) {
+        mainHandler.post(() -> {
+            try {
+                if (webView == null) return;
+                if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
+                    saveNativeShellTabStateInternal(nativeShellActiveTabId);
+                }
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                    && !isVisible && !mediaFullscreenSuppressed) {
+                    // Clear only WebView's memory/disk cache; preserve cookies, DOM storage,
+                    // URL, back-forward list and the encrypted Room browser history.
+                    webView.clearCache(false);
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "WebView memory trim skipped safely.", error);
             }
         });
     }

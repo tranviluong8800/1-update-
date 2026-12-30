@@ -13,8 +13,9 @@ export const SAVED_BT_PRINTER_KEY = 'vl_saved_bt_printer';
 export const SAVED_WIFI_PRINTER_KEY = 'vl_saved_wifi_printer_v1';
 export const INVOICE_TEMPLATE_STORAGE_KEY = 'vl_invoice_template_v1';
 export const INVOICE_FIELDS_STORAGE_KEY = 'vl_invoice_fields_v1';
+export const CUSTOM_INVOICE_LAYOUTS_KEY = 'vl_custom_invoice_layouts_v1';
 
-export type PrintPaperSize = '58mm' | '80mm' | 'A4' | 'A5' | '100x150mm' | 'custom';
+export type PrintPaperSize = '58mm' | '80mm' | '110mm' | 'A4' | 'A5' | 'A6' | 'A7' | '100x150mm' | 'custom';
 
 export interface PrintFieldsSelection {
   showWarranty: boolean;
@@ -22,6 +23,7 @@ export interface PrintFieldsSelection {
   showDeposit: boolean;
   showRemaining: boolean;
   showSalesHeader: boolean;
+  showBusinessLogo: boolean;
   showFragileNotice: boolean;
 }
 
@@ -31,6 +33,7 @@ export const DEFAULT_PRINT_FIELDS: PrintFieldsSelection = {
   showDeposit: true,
   showRemaining: true,
   showSalesHeader: true,
+  showBusinessLogo: true,
   showFragileNotice: true,
 };
 
@@ -45,6 +48,7 @@ export function getSavedPrintFields(): PrintFieldsSelection {
       showDeposit: parsed.showDeposit !== false,
       showRemaining: parsed.showRemaining !== false,
       showSalesHeader: parsed.showSalesHeader !== false,
+      showBusinessLogo: parsed.showBusinessLogo !== false,
       showFragileNotice: parsed.showFragileNotice !== false,
     };
   } catch {
@@ -66,7 +70,7 @@ export interface InvoiceTemplateMeta {
   shortLabel: string;
   description: string;
   accentHex: string;
-  paperBadge: 'A4' | 'A5' | 'K80' | 'K58' | '100x150mm';
+  paperBadge: 'A4' | 'A5' | 'K80' | 'K58' | 'K110' | '100x150mm';
   category: 'Phổ thông' | 'Nhiệt K58/K80' | 'Vận chuyển & Cọc' | 'Doanh nghiệp & VIP';
   headingText: string;
 }
@@ -131,6 +135,36 @@ export const INVOICE_TEMPLATES: InvoiceTemplateMeta[] = [
     paperBadge: 'K58',
     category: 'Nhiệt K58/K80',
     headingText: 'BIÊN NHẬN MINI K58',
+  },
+  {
+    id: 'thermal_k58_bold',
+    name: 'Mẫu 21 · K58 Chữ Đậm Rõ',
+    shortLabel: 'K58 Đậm Rõ',
+    description: 'Chữ đậm, cỡ dễ đọc, tối ưu bill nhiệt 58mm',
+    accentHex: '#111827',
+    paperBadge: 'K58',
+    category: 'Nhiệt K58/K80',
+    headingText: 'PHIẾU BÁN HÀNG K58',
+  },
+  {
+    id: 'thermal_k58_photo',
+    name: 'Mẫu 22 · K58 Có Hình Máy',
+    shortLabel: 'K58 Có Hình',
+    description: 'Bill 58mm chữ đậm, kèm ảnh máy thu nhỏ',
+    accentHex: '#1d4ed8',
+    paperBadge: 'K58',
+    category: 'Nhiệt K58/K80',
+    headingText: 'PHIẾU MÁY K58',
+  },
+  {
+    id: 'thermal_k110_photo',
+    name: 'Mẫu 23 · K110 Hình Máy Lớn',
+    shortLabel: '110mm Có Hình',
+    description: 'Phiếu rộng 110mm, ảnh máy lớn và thông tin đầy đủ',
+    accentHex: '#0f766e',
+    paperBadge: 'K110',
+    category: 'Nhiệt K58/K80',
+    headingText: 'PHIẾU BÀN GIAO MÁY',
   },
   {
     id: 'corporate_vat',
@@ -341,6 +375,49 @@ export interface PrintOptionsConfig {
   includeBankLogo: boolean;
   templateId?: InvoiceTemplateId;
   fields?: PrintFieldsSelection;
+  /** Per-order alternate product photo; excluded from saved layout presets. */
+  productImageOverride?: string;
+  /** Current Settings logo passed transiently to Bluetooth / Wi-Fi ESC/POS output. */
+  businessLogoUrl?: string;
+}
+
+export interface SavedInvoiceLayout {
+  id: string;
+  name: string;
+  savedAt: string;
+  options: PrintOptionsConfig;
+}
+
+export function getSavedInvoiceLayouts(): SavedInvoiceLayout[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_INVOICE_LAYOUTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is SavedInvoiceLayout =>
+      Boolean(item && typeof item.id === 'string' && typeof item.name === 'string' &&
+        item.options && typeof item.options === 'object')
+    ).slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
+export function saveInvoiceLayout(layout: SavedInvoiceLayout): SavedInvoiceLayout[] {
+  const layouts = getSavedInvoiceLayouts().filter((item) => item.id !== layout.id);
+  const next = [layout, ...layouts].slice(0, 30);
+  try {
+    localStorage.setItem(CUSTOM_INVOICE_LAYOUTS_KEY, JSON.stringify(next));
+  } catch {
+    throw new Error('Không thể lưu mẫu riêng. Bộ nhớ ứng dụng có thể đã đầy.');
+  }
+  return next;
+}
+
+export function deleteInvoiceLayout(id: string): SavedInvoiceLayout[] {
+  const next = getSavedInvoiceLayouts().filter((item) => item.id !== id);
+  try { localStorage.setItem(CUSTOM_INVOICE_LAYOUTS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  return next;
 }
 
 export const THERMAL_PRINTER_SERVICE_UUIDS = [
@@ -615,13 +692,17 @@ export function buildOrderLinesForEscPos(
 ): string[] {
   const tplId: InvoiceTemplateId = options.templateId || 'standard';
   const lineWidth =
-    tplId === 'thermal_k58' || options.paperSize === '58mm'
+    tplId === 'thermal_k58' || tplId === 'thermal_k58_bold' || tplId === 'thermal_k58_photo' || options.paperSize === '58mm'
       ? 32
-      : options.paperSize === '80mm' || tplId === 'thermal_k80'
-        ? 48
-        : options.paperSize === 'custom' && options.customWidthMm < 68
-          ? 32
-          : 48;
+      : options.paperSize === '110mm' || tplId === 'thermal_k110_photo'
+        ? 64
+        : options.paperSize === '80mm' || tplId === 'thermal_k80'
+          ? 48
+          : options.paperSize === 'custom' && options.customWidthMm < 68
+            ? 32
+            : options.paperSize === 'custom' && options.customWidthMm >= 100
+              ? 64
+              : 48;
   const divider =
     tplId === 'classic_table' ||
     tplId === 'corporate_vat' ||
@@ -664,8 +745,10 @@ export function buildOrderLinesForEscPos(
     lines.push(`${isEn ? 'Warranty/BH' : 'Bao hanh'}: ${order.warranty.trim()}`);
   }
 
-  const depositAmt = order.paymentDeposit ? order.paymentDeposit.amount : order.depositAmount;
-  const remainingAmt = order.paymentRemaining ? order.paymentRemaining.amount : order.remainingAmount;
+  const depositAmt = order.depositAmount;
+  // remainingAmount is the live outstanding balance after all partial receipts.
+  // paymentRemaining.amount is historical payment metadata and may be stale.
+  const remainingAmt = order.remainingAmount;
   const showShippingLine = fields.showMachinePrice && (order.shippingFee || 0) > 0;
   const showPriceLine = fields.showMachinePrice && order.totalPrice > 0;
   const showDepositLine = fields.showDeposit && depositAmt > 0;
@@ -700,12 +783,25 @@ export function buildOrderLinesForEscPos(
     }
   }
 
+  const partialReceipts = Array.isArray(order.paymentTransactions) ? order.paymentTransactions : [];
+  if (partialReceipts.length > 0) {
+    lines.push('Cac lan thu no:');
+    partialReceipts.forEach((receipt) => {
+      const method = receipt.method === 'transfer' ? 'Chuyen khoan' : 'Tien mat';
+      const date = receipt.paidAt ? new Date(receipt.paidAt).toLocaleString('vi-VN') : '';
+      lines.push(`- ${date ? date + ' · ' : ''}${method}: ${formatVND(receipt.amount).replace('₫', 'd')}`);
+    });
+  }
+
   if (showRemainingLine) {
-    if (order.paymentRemaining?.method === 'transfer') {
+    const lastReceipt = partialReceipts.length > 0 ? partialReceipts[partialReceipts.length - 1] : undefined;
+    const currentRemainingMethod = order.remainingMethod || lastReceipt?.method || order.paymentRemaining?.method;
+    const currentRemainingDetail = lastReceipt?.method === 'transfer' ? lastReceipt : order.paymentRemaining;
+    if (currentRemainingMethod === 'transfer') {
       const bankParts = [
-        order.paymentRemaining.bankName?.trim(),
-        order.paymentRemaining.accountNumber?.trim(),
-        order.paymentRemaining.accountName?.trim(),
+        currentRemainingDetail?.bankName?.trim(),
+        currentRemainingDetail?.accountNumber?.trim(),
+        currentRemainingDetail?.accountName?.trim(),
       ].filter(Boolean);
       const bankSuffix = bankParts.length > 0 ? ` - ${bankParts.join(' - ')}` : '';
       lines.push(
@@ -713,11 +809,9 @@ export function buildOrderLinesForEscPos(
       );
     } else {
       const methodText =
-        order.remainingMethod === 'transfer'
-          ? 'Chuyen khoan'
-          : order.remainingMethod === 'cod'
-            ? 'COD'
-            : order.remainingMethod === 'cash' ? 'Tien mat' : 'Chua chon';
+        currentRemainingMethod === 'cod'
+          ? 'COD'
+          : currentRemainingMethod === 'cash' ? 'Tien mat' : 'Chua chon';
       lines.push(`${isEn ? 'Balance/Con lai' : 'Con lai'}: ${formatVND(remainingAmt).replace('₫', 'd')} (${methodText})`);
     }
   }
@@ -746,14 +840,140 @@ export function buildOrderLinesForEscPos(
   }
   lines.push(ownerName || 'Tran Vi Luong');
   if (fields.showFragileNotice) {
+    const fragileNotice = 'LUU Y: HANG DE VO!!! XIN NHE TAY';
     lines.push('='.repeat(lineWidth));
-    lines.push('LUU Y: HANG DE VO!!! XIN NHE TAY');
+    for (let offset = 0; offset < fragileNotice.length; offset += lineWidth) {
+      lines.push(fragileNotice.slice(offset, offset + lineWidth));
+    }
     lines.push('='.repeat(lineWidth));
   }
   lines.push('');
   lines.push('');
 
   return lines.map((l) => stripVietnameseForThermal(l));
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function buildEscPosRasterImage(source: string, maxWidthDots: number): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined' || !source) return null;
+  try {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    const loaded = new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('Không đọc được ảnh máy để in nhiệt.'));
+    });
+    image.src = source;
+    if (!image.complete || image.naturalWidth <= 0) {
+      await Promise.race([
+        loaded,
+        new Promise<void>((_, reject) => setTimeout(() => reject(new Error('Hết thời gian tải ảnh máy.')), 6000)),
+      ]);
+    }
+    const maxHeightDots = maxWidthDots >= 800 ? 900 : maxWidthDots <= 384 ? 420 : 620;
+    const scale = Math.min(1, maxWidthDots / Math.max(1, image.naturalWidth), maxHeightDots / Math.max(1, image.naturalHeight));
+    const width = Math.max(8, Math.floor((image.naturalWidth * scale) / 8) * 8);
+    const height = Math.max(1, Math.round(image.naturalHeight * (width / image.naturalWidth)));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return null;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    const pixels = context.getImageData(0, 0, width, height).data;
+    const bytesPerRow = Math.ceil(width / 8);
+    const raster = new Uint8Array(bytesPerRow * height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const p = (y * width + x) * 4;
+        const luminance = Math.round(0.299 * pixels[p] + 0.587 * pixels[p + 1] + 0.114 * pixels[p + 2]);
+        if (luminance < 175) raster[y * bytesPerRow + Math.floor(x / 8)] |= 0x80 >> (x % 8);
+      }
+    }
+    const header = new Uint8Array([
+      0x1d, 0x76, 0x30, 0x00,
+      bytesPerRow & 0xff, (bytesPerRow >> 8) & 0xff,
+      height & 0xff, (height >> 8) & 0xff,
+    ]);
+    const output = new Uint8Array(header.length + raster.length + 1);
+    output.set(header, 0);
+    output.set(raster, header.length);
+    output[output.length - 1] = 0x0a;
+    return output;
+  } catch {
+    // If a remote image disallows canvas access, retain the existing text-only print path.
+    return null;
+  }
+}
+
+export function escPosPayloadToBase64(payload: Uint8Array): string {
+  return bytesToBase64(payload);
+}
+
+export async function buildOrderEscPosPayload(
+  order: Order,
+  ownerName: string,
+  options: PrintOptionsConfig
+): Promise<Uint8Array> {
+  const source = options.productImageOverride || order.productImage || '';
+  const imageEnabled = options.includeImage && Boolean(source) &&
+    (options.templateId === 'thermal_k58_photo' || options.templateId === 'thermal_k110_photo');
+  const maxWidthDots =
+    options.paperSize === '58mm' || options.templateId === 'thermal_k58' ||
+    options.templateId === 'thermal_k58_bold' || options.templateId === 'thermal_k58_photo'
+      ? 384
+      : options.paperSize === '110mm' || options.templateId === 'thermal_k110_photo'
+        ? 832
+        : options.paperSize === '80mm' || options.templateId === 'thermal_k80'
+          ? 576
+          : options.paperSize === 'custom'
+            ? Math.max(384, Math.min(832, Math.round(options.customWidthMm * 8)))
+            : 576;
+  const fields: PrintFieldsSelection = { ...DEFAULT_PRINT_FIELDS, ...(options.fields || {}) };
+  const businessLogoRaster = fields.showBusinessLogo && options.businessLogoUrl
+    ? await buildEscPosRasterImage(options.businessLogoUrl, Math.min(240, maxWidthDots))
+    : null;
+  const raster = imageEnabled ? await buildEscPosRasterImage(source, maxWidthDots) : null;
+  const isK58 = options.paperSize === '58mm' || options.templateId === 'thermal_k58' ||
+    options.templateId === 'thermal_k58_bold' || options.templateId === 'thermal_k58_photo';
+  const lines = buildOrderLinesForEscPos(order, ownerName, options);
+  const imageLineIndex = lines.findIndex((line) => /^(May|San pham|Product):/i.test(line.trim()));
+  const imageInsertAt = imageLineIndex >= 0 ? imageLineIndex + 1 : Math.min(3, lines.length);
+  const beforeImage = new TextEncoder().encode(
+    (raster ? lines.slice(0, imageInsertAt).join('\n') + '\n' : lines.join('\n') + '\n\n\n')
+  );
+  const afterImage = raster
+    ? new TextEncoder().encode(lines.slice(imageInsertAt).join('\n') + '\n\n\n')
+    : new Uint8Array(0);
+  const init = new Uint8Array([0x1b, 0x40]);
+  const k58EmphasisOn = new Uint8Array([0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01]);
+  const emphasisOff = new Uint8Array([0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00]);
+  const cut = new Uint8Array([0x1d, 0x56, 0x41, 0x10]);
+  const centerImage = new Uint8Array([0x1b, 0x61, 0x01]);
+  const leftAlign = new Uint8Array([0x1b, 0x61, 0x00]);
+  const pieces = [
+    init,
+    ...(businessLogoRaster ? [centerImage, businessLogoRaster, leftAlign] : []),
+    ...(raster
+      ? [beforeImage, centerImage, raster, leftAlign, ...(isK58 ? [k58EmphasisOn] : []), afterImage]
+      : [...(isK58 ? [k58EmphasisOn] : []), beforeImage]),
+    ...(isK58 ? [emphasisOff] : []),
+    cut,
+  ];
+  const output = new Uint8Array(pieces.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of pieces) { output.set(part, offset); offset += part.length; }
+  return output;
 }
 
 export async function printOrderViaBluetooth(params: {
@@ -767,12 +987,13 @@ export async function printOrderViaBluetooth(params: {
     return { ok: false, reason: 'NO_PRINTER', message: 'Chưa kết nối máy in' };
   }
 
-  const lines = buildOrderLinesForEscPos(order, ownerName, options);
-  const singleCopyText = lines.join('\n');
-  const fullPayloadText =
-    options.copies === 2
-      ? `${singleCopyText}\n--- LIEN 2 ---\n${singleCopyText}`
-      : singleCopyText;
+  const singlePayload = await buildOrderEscPosPayload(order, ownerName, options);
+  let fullPayload = singlePayload;
+  if (options.copies === 2) {
+    fullPayload = new Uint8Array(singlePayload.length * 2);
+    fullPayload.set(singlePayload, 0);
+    fullPayload.set(singlePayload, singlePayload.length);
+  }
 
   // 1. Native Capacitor Android ESC/POS Socket Print
   const bridge = getBridge();
@@ -780,7 +1001,8 @@ export async function printOrderViaBluetooth(params: {
     try {
       const res = await bridge.printEscPos({
         address: printer.address,
-        text: fullPayloadText,
+        text: '',
+        escPosBase64: bytesToBase64(fullPayload),
       });
       if (!res.printed) {
         return {
@@ -825,14 +1047,7 @@ export async function printOrderViaBluetooth(params: {
         };
       }
 
-      // ESC @ init + text + GS V cut
-      const initCmd = new Uint8Array([0x1b, 0x40]);
-      const textBytes = new TextEncoder().encode(fullPayloadText + '\n\n\n');
-      const cutCmd = new Uint8Array([0x1d, 0x56, 0x41, 0x10]);
-      const combined = new Uint8Array(initCmd.length + textBytes.length + cutCmd.length);
-      combined.set(initCmd, 0);
-      combined.set(textBytes, initCmd.length);
-      combined.set(cutCmd, initCmd.length + textBytes.length);
+      const combined = fullPayload;
 
       // Chunk in 20-byte BLE packets
       const chunkSize = 20;

@@ -11,6 +11,7 @@ const tile = read('android/app/src/main/java/com/viluong/ai/business/Notificatio
 const queue = read('android/app/src/main/java/com/viluong/ai/business/NotificationTtsQueue.kt');
 const activity = read('android/app/src/main/java/com/viluong/ai/business/MainActivity.java');
 const hourly = read('android/app/src/main/java/com/viluong/ai/business/HourlyAnnouncementReceiver.java');
+const app = read('src/App.tsx');
 
 const listenerBlock = manifest.match(/<service[\s\S]*?android:name="\.NotificationReaderService"[\s\S]*?<\/service>/)?.[0] ?? '';
 const tileBlock = manifest.match(/<service[\s\S]*?android:name="\.NotificationReaderTileService"[\s\S]*?<\/service>/)?.[0] ?? '';
@@ -52,7 +53,7 @@ const posted = listener.slice(postedStart, removedStart > postedStart ? removedS
 assert.ok(!posted.includes('listenerConnected = true'), 'A notification callback must not fake the listener-connected state');
 
 assert.ok(queue.includes('private var engine: TextToSpeech?'));
-assert.ok(queue.includes('private val pending = ArrayDeque<String>()'));
+assert.ok(queue.includes('private val pending = ConcurrentLinkedDeque<String>()'));
 assert.ok(queue.includes('manager.requestAudioFocus(request)'));
 assert.ok(queue.includes('manager.abandonAudioFocusRequest(it)'));
 assert.ok(queue.includes('manager.abandonAudioFocus(focusChangeListener)'));
@@ -60,4 +61,10 @@ assert.ok(queue.includes('NotificationReaderService.isListenerConnected()'));
 assert.ok(!/AssistantWork|createOrder|OrderRepository|analyzeNotificationForProactivePrompt/i.test(queue));
 
 assert.ok(activity.includes('NotificationReaderTileService.requestTileSync(getApplicationContext())'));
+assert.ok(app.includes('quickSettingsStateHydratedRef.current = true'), 'Native reader state must hydrate before app settings can write to it.');
+assert.ok(app.includes('const setReaderEnabled = bridge.setNotificationReaderEnabled.bind(bridge)'), 'The app must bind the native reader setter before invoking it.');
+assert.ok(app.includes('return setReaderEnabled({ enabled: desired })'), 'App switch changes must update the same native reader state used by the Tile.');
+assert.ok(app.includes('state.notificationReaderEnabled !== desired'), 'App/native reconciliation must compare state before writing to avoid feedback loops.');
+assert.ok(app.includes("addListener?.('quickSettingsFeatureStateChanged'"), 'Tile changes must be observed while the app is open.');
+assert.ok(app.includes('applyReaderState(state.notificationReaderEnabled)'), 'Tile changes must be mirrored into persisted AppSettings.');
 console.log('Notification Reader Quick Settings + isolated TTS guards: all assertions passed.');

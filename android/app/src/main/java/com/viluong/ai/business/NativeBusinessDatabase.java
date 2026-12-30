@@ -19,16 +19,21 @@ import java.util.List;
         NativeOrderEntity.class,
         NativeCustomerEntity.class,
         NativeInventoryEntity.class,
-        NativeMigrationStateEntity.class
+        NativeMigrationStateEntity.class,
+        NativeBrowserStateEntity.class
     },
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 public abstract class NativeBusinessDatabase extends RoomDatabase {
     private static final String TAG = "NativeBusinessDatabase";
     private static volatile NativeBusinessDatabase INSTANCE;
+    private static volatile Context APP_CONTEXT;
+
+    public static Context applicationContext() { return APP_CONTEXT; }
 
     public abstract NativeMigrationDao migrationDao();
+    public abstract NativeBrowserStateDao browserStateDao();
 
     /** Inspection failure blocks creation of a replacement key. */
     public synchronized boolean hasEncryptedPayloadRows() {
@@ -52,7 +57,16 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
         }
     };
 
+    private static final Migration MIGRATION_2_3 = new Migration(2, 3) {
+        @Override
+        public void migrate(SupportSQLiteDatabase db) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS native_browser_state (uid TEXT NOT NULL, stateKey TEXT NOT NULL, payloadJson TEXT NOT NULL DEFAULT '', payloadIv TEXT NOT NULL DEFAULT '', payloadCiphertext TEXT NOT NULL DEFAULT '', updatedAt INTEGER NOT NULL, PRIMARY KEY(uid, stateKey))");
+            db.execSQL("UPDATE native_migration_state SET schemaVersion = 3");
+        }
+    };
+
     public static NativeBusinessDatabase getInstance(Context context) {
+        if (context != null) APP_CONTEXT = context.getApplicationContext();
         NativeBusinessDatabase instance = INSTANCE;
         if (instance == null) {
             synchronized (NativeBusinessDatabase.class) {
@@ -62,7 +76,7 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
                         context.getApplicationContext(),
                         NativeBusinessDatabase.class,
                         "viluong_business_native.db"
-                    ).addMigrations(MIGRATION_1_2)
+                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                         .addCallback(new RoomDatabase.Callback() {
                             @Override
                             public void onOpen(SupportSQLiteDatabase database) {
@@ -122,6 +136,7 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
             migrated += migrateLegacyPayloadTable(db, "native_orders", new String[] {"uid", "id"}, allowKeyInitialization);
             migrated += migrateLegacyPayloadTable(db, "native_customers", new String[] {"uid", "id"}, allowKeyInitialization);
             migrated += migrateLegacyPayloadTable(db, "native_inventory", new String[] {"uid", "id"}, allowKeyInitialization);
+            migrated += migrateLegacyPayloadTable(db, "native_browser_state", new String[] {"uid", "stateKey"}, allowKeyInitialization);
             db.setTransactionSuccessful();
         } catch (Throwable error) {
             Log.w(TAG, "Unable to encrypt verified legacy Room payload copies; original values were retained.", error);
@@ -141,7 +156,7 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
 
     private static boolean hasAnyEncryptedPayload(SupportSQLiteDatabase db) {
         for (String table : new String[] {
-            "native_records", "native_staging_records", "native_orders", "native_customers", "native_inventory"
+            "native_records", "native_staging_records", "native_orders", "native_customers", "native_inventory", "native_browser_state"
         }) {
             String sql = "SELECT 1 FROM " + table
                 + " WHERE IFNULL(payloadIv, '') <> '' OR IFNULL(payloadCiphertext, '') <> '' LIMIT 1";

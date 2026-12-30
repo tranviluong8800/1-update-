@@ -26,8 +26,20 @@ assert.match(videoSurface, /document\.documentElement\.classList\.toggle\('vl-vi
   'Fullscreen CSS state must follow the active video surface.');
 assert.match(videoSurface, /document\.body\.classList\.remove\('vl-video-fullscreen-active'\)/,
   'Unmount/cleanup must remove the document-level fullscreen class.');
-assert.match(videoSurface, /if \(fullscreen\) \{\s*void nativeSetImmersiveVideoMode\(false\);[\s\S]*?void nativeSetVideoOrientation\('auto'\);/,
-  'Unmounting a fullscreen video must release native immersive/orientation state.');
+assert.match(videoSurface, /if \(previousFullscreenRef\.current\) \{\s*enqueueNativeFullscreenTransition\(false\);/,
+  'Exiting fullscreen must enqueue native immersive/orientation/brightness restoration.');
+assert.match(videoSurface, /if \(fullscreenActiveRef\.current\) \{\s*enqueueNativeFullscreenTransition\(false\);/,
+  'Unmounting a fullscreen video must enqueue native window-state restoration.');
+assert.match(videoSurface, /nativeFullscreenOpsRef\.current = nativeFullscreenOpsRef\.current\.then\(/,
+  'Native fullscreen transitions must be serialized to prevent stale enter/exit calls from racing.');
+
+// Bounds refreshes for controls/orientation must not briefly hide the native
+// surface; hiding belongs to the inactive branch or the actual component unmount.
+const boundsCleanup = web.match(/return \(\) => \{\s*disposed = true;([\s\S]*?)\n    \};\n  \}, \[/)?.[1] || '';
+assert.ok(boundsCleanup && !boundsCleanup.includes('hideSurface'),
+  'A bounds observer refresh must not hide the native surface.');
+assert.match(web, /useEffect\(\(\) => \(\) => \{\s*const generation = nextNativeVideoSurfaceLayoutGeneration\(\);\s*const hidden = \{[\s\S]*?void nativeSetVideoSurfaceBounds\(hidden\);[\s\S]*?void nativeSetYouTubeSurfaceBounds\(hidden\);/,
+  'Both native video surfaces must be hidden with a newer generation when TabWeb actually unmounts.');
 
 // Browser WebView must be hidden and paused while Web is inactive; scrolling must resync its bounds.
 assert.match(mini, /open &&\s*isTabActive &&\s*useNativeWv/,

@@ -55,6 +55,9 @@ import {
   nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
+  nativeSetVideoSurfaceBounds,
+  nativeSetYouTubeSurfaceBounds,
+  nextNativeVideoSurfaceLayoutGeneration,
   isNativeAndroid,
 } from '../utils/capacitorBridge';
 import {
@@ -91,7 +94,9 @@ interface TabWebProps {
   bottomNavHidden?: boolean;
   assistantMovieSessionActive?: boolean;
   assistantMediaSafeMode?: boolean;
-  onUserScroll?: () => void;
+  onUserScroll?: (event?: React.UIEvent<HTMLElement>) => void;
+  onContentSwipe?: (direction: 'up' | 'down') => void;
+  onBrowserFullScreenChange?: (enabled: boolean) => void;
 }
 
 const AUTO_HIDE_AFTER_END_MS = 10_000;
@@ -111,6 +116,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   assistantMovieSessionActive = false,
   assistantMediaSafeMode = false,
   onUserScroll,
+  onContentSwipe,
+  onBrowserFullScreenChange,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() =>
     getMediaPlayerState()
@@ -181,6 +188,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   videoControlsVisibleRef.current = videoFullscreenControlsVisible;
   const videoPipPlaceholderRef = useRef<Comment | null>(null);
   const [systemPipActive, setSystemPipActive] = useState(false);
+  const [nativeVideoActivityActive, setNativeVideoActivityActive] = useState(false);
   const [musicHideCountdownSec, setMusicHideCountdownSec] = useState<number | null>(null);
   const [videoHideCountdownSec, setVideoHideCountdownSec] = useState<number | null>(null);
 
@@ -199,6 +207,138 @@ export const TabWeb: React.FC<TabWebProps> = ({
     enabled: !assistantMediaSafeMode,
   });
 
+  // Keep the Media3 picture inside the existing React video rectangle.
+  useEffect(() => {
+    const track = playerState.video.currentTrack;
+    const shouldShowNativeSurface = isNativeAndroid()
+      && !assistantMediaSafeMode
+      && isTabActive
+      // MainActivity-owned PiP still needs the active surface (notably the
+      // native YouTube WebView). Only a separate NativeVideoPlayerActivity
+      // temporarily takes ownership of the Media3 output and hides this one.
+      && !nativeVideoActivityActive
+      && playerState.activeChannel === 'video'
+      && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);
+    const hideSurface = () => {
+      const generation = nextNativeVideoSurfaceLayoutGeneration();
+      const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
+      void nativeSetVideoSurfaceBounds(hidden);
+      void nativeSetYouTubeSurfaceBounds(hidden);
+    };
+    if (!shouldShowNativeSurface) {
+      hideSurface();
+      return;
+    }
+    const host = videoYtHostRef.current;
+    if (!host) {
+      hideSurface();
+      return;
+    }
+    let disposed = false;
+    let frame = 0;
+    let observer: ResizeObserver | null = null;
+    const syncBounds = () => {
+      if (disposed) return;
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        if (disposed) return;
+        const rect = host.getBoundingClientRect();
+        let x = rect.left;
+        let y = rect.top;
+        let width = rect.width;
+        let height = rect.height;
+
+        // The Android YouTube WebView / Media3 view is a separate native child
+        // brought to the front of the app WebView. CSS z-index cannot place the
+        // React controls above that native child. While fullscreen controls are
+        // visible, bound the native video to the actual video viewport between
+        // the top and bottom control rows. When controls auto-hide, restore the
+        // full host bounds so no empty black strip remains.
+        if (videoFullscreen && videoFullscreenControlsVisible) {
+          const section = videoPopupRef.current;
+          const topControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-top="true"]');
+          const bottomControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-bottom="true"]');
+          const topRect = topControls?.getBoundingClientRect();
+          const bottomRect = bottomControls?.getBoundingClientRect();
+          const videoTop = topRect && topRect.height > 0
+            ? Math.max(rect.top, Math.min(rect.bottom, topRect.bottom))
+            : rect.top;
+          const videoBottom = bottomRect && bottomRect.height > 0
+            ? Math.min(rect.bottom, Math.max(videoTop, bottomRect.top))
+            : rect.bottom;
+          y = videoTop;
+          height = Math.max(1, videoBottom - videoTop);
+        }
+
+        const generation = nextNativeVideoSurfaceLayoutGeneration();
+        // DOMRect coordinates are CSS pixels. Pass the browser's actual CSS-to-device
+        // pixel ratio instead of multiplying Android density by deprecated WebView.getScale().
+        const pixelRatio = Math.max(
+          0.5,
+          Math.min(10, (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1)),
+        );
+        const bounds = { x, y, width, height, visible: width > 1 && height > 1, generation, pixelRatio };
+        const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation, pixelRatio };
+        if (track?.directPlaybackUrl) {
+          // Hide the previously active native player surface before placing Media3.
+          void nativeSetYouTubeSurfaceBounds(hidden);
+          void nativeSetVideoSurfaceBounds(bounds);
+        } else {
+          // YouTube uses its own WebView; never leave the Media3 PlayerView visible behind it.
+          void nativeSetVideoSurfaceBounds(hidden);
+          void nativeSetYouTubeSurfaceBounds(bounds);
+        }
+      });
+    };
+    syncBounds();
+    window.addEventListener('scroll', syncBounds, true);
+    window.addEventListener('resize', syncBounds);
+    window.addEventListener('orientationchange', syncBounds);
+    window.visualViewport?.addEventListener('resize', syncBounds);
+    window.visualViewport?.addEventListener('scroll', syncBounds);
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(syncBounds);
+      observer.observe(host);
+      const section = videoPopupRef.current;
+      const topControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-top="true"]');
+      const bottomControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-bottom="true"]');
+      if (topControls) observer.observe(topControls);
+      if (bottomControls) observer.observe(bottomControls);
+    }
+    return () => {
+      disposed = true;
+      if (frame) window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('scroll', syncBounds, true);
+      window.removeEventListener('resize', syncBounds);
+      window.removeEventListener('orientationchange', syncBounds);
+      window.visualViewport?.removeEventListener('resize', syncBounds);
+      window.visualViewport?.removeEventListener('scroll', syncBounds);
+    };
+  }, [
+    playerState.activeChannel,
+    playerState.video.currentTrack?.id,
+    playerState.video.currentTrack?.directPlaybackUrl,
+    playerState.video.currentTrack?.youtubeVideoId,
+    isTabActive,
+    systemPipActive,
+    nativeVideoActivityActive,
+    videoFullscreen,
+    videoFullscreenControlsVisible,
+    assistantMediaSafeMode,
+  ]);
+
+  // A controls/fullscreen state change rebinds the bounds observer; it must
+  // not hide the native surface during that handoff. Hide both native surfaces
+  // only when the owning TabWeb component is actually unmounted.
+  useEffect(() => () => {
+    const generation = nextNativeVideoSurfaceLayoutGeneration();
+    const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
+    void nativeSetVideoSurfaceBounds(hidden);
+    void nativeSetYouTubeSurfaceBounds(hidden);
+  }, []);
+
   useEffect(() => {
     const bridge = getBridge();
     if (!bridge) return;
@@ -210,9 +350,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (cancelled) void handle.remove();
       else listener = handle;
     }).catch(() => {});
+    let nativeActivityListener: { remove: () => Promise<void> } | null = null;
+    void bridge.addListener('nativeVideoActivityActive', (data) => {
+      setNativeVideoActivityActive(Boolean(data?.active));
+    }).then((handle) => {
+      if (cancelled) void handle.remove();
+      else nativeActivityListener = handle;
+    }).catch(() => {});
     return () => {
       cancelled = true;
       if (listener) void listener.remove();
+      if (nativeActivityListener) void nativeActivityListener.remove();
     };
   }, []);
 
@@ -282,6 +430,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, []);
 
   useEffect(() => {
+    // Tab Web is kept mounted after first visit. Subscribe only while visible so
+    // media progress ticks do not re-render the entire hidden browser tree.
+    if (!isTabActive) return;
     const unsubState = subscribeMediaPlayerState(setPlayerState);
     const unsubAudio = audioTaskManager.subscribe((snap) => {
       setSavedVolume(snap.savedMediaVolume);
@@ -291,7 +442,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       unsubState();
       unsubAudio();
     };
-  }, []);
+  }, [isTabActive]);
 
   // Assistant movie sessions must never auto-open the legacy embedded browser.
   // This also protects older navigation callers that still enter Tab Web.
@@ -303,6 +454,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   // 10-second auto-hide timer when Music finishes and receives no new command
   useEffect(() => {
+    // This tab remains mounted after first visit. Do not poll or re-render it while hidden.
+    // Recalculate elapsed time immediately when the user returns to Web.
+    if (!isTabActive) {
+      setMusicHideCountdownSec(null);
+      return;
+    }
     const endedAt = playerState.music.endedAtMs;
     if (!endedAt || !playerState.music.currentTrack || playerState.music.isPlaying || playerState.music.isLoading) {
       setMusicHideCountdownSec(null);
@@ -326,12 +483,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (updateCountdown()) {
         window.clearInterval(interval);
       }
-    }, 500);
+    }, 1000);
     return () => window.clearInterval(interval);
-  }, [playerState.music.endedAtMs, playerState.music.currentTrack, playerState.music.isPlaying, playerState.music.isLoading]);
+  }, [isTabActive, playerState.music.endedAtMs, playerState.music.currentTrack, playerState.music.isPlaying, playerState.music.isLoading]);
 
   // 10-second auto-hide timer when Video finishes and receives no new command
   useEffect(() => {
+    // Hidden Web tabs must not keep a 500 ms React countdown running in the background.
+    if (!isTabActive) {
+      setVideoHideCountdownSec(null);
+      return;
+    }
     const endedAt = playerState.video.endedAtMs;
     if (!endedAt || !playerState.video.currentTrack || playerState.video.isPlaying || playerState.video.isLoading) {
       setVideoHideCountdownSec(null);
@@ -355,9 +517,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (updateCountdown()) {
         window.clearInterval(interval);
       }
-    }, 500);
+    }, 1000);
     return () => window.clearInterval(interval);
-  }, [playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
+  }, [isTabActive, playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
 
   // System PiP is intentionally opt-in only through the explicit player menu.
   useEffect(() => {
@@ -1246,38 +1408,74 @@ export const TabWeb: React.FC<TabWebProps> = ({
       {/* Video player stays in the Web tab by default. Popup is shown only after the user taps "Popup". */}
       {showMediaPlayer && videoTrack && playerState.activeChannel === 'video' && (
         <>
-          {videoPopupOpen && videoPopupCollapsed && (
-            <div data-no-tab-swipe="true" className="fixed left-1/2 top-2 z-[120] -translate-x-1/2 flex items-center gap-2 rounded-full border border-white/50 bg-slate-950/85 px-3 py-2 text-white shadow-[0_8px_32px_rgba(0,0,0,.45)] backdrop-blur-2xl">
-              <span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_10px_#67e8f9]" />
-              <span className="max-w-[42vw] truncate text-[11px] font-bold">{videoTrack.title}</span>
-              <button type="button" onClick={() => setVideoPopupCollapsed(false)} aria-label="Mở lại popup video" className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-cyan-100"><Headphones className="h-4 w-4" /></button>
-              <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500 text-white">{video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}</button>
-            </div>
-          )}
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
             data-no-tab-swipe="true"
-            aria-label={videoPopupOpen ? "Popup trình phát video Liquid Glass" : "Trình phát video trong tab Web"}
+            aria-label={videoPopupOpen ? "Popup One Play" : "Trình phát One Play trong tab Web"}
             data-vl-video-player="true"
+            data-vl-oneplay-ui="true"
             className={videoFullscreen
               ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupCollapsed
-                ? 'fixed bottom-24 vl-float-above-bottom-nav right-3 z-[2147483000] m-0 flex w-[min(48vw,220px)] flex-col overflow-hidden rounded-2xl border border-white/50 bg-black p-1 text-white shadow-[0_12px_36px_rgba(0,0,0,.55)]'
+                ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(94vw,560px)] -translate-x-1/2 flex-row items-center gap-2 overflow-hidden rounded-2xl border border-white/55 bg-gradient-to-r from-[#102653]/95 via-[#263A8C]/95 to-[#5527A6]/95 p-2 text-white shadow-[0_12px_36px_rgba(0,0,0,.55)] backdrop-blur-2xl'
                 : videoPopupOpen
-                  ? 'fixed left-1/2 top-[46%] z-[2147483000] m-0 flex w-[min(92vw,440px)] max-h-[76dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[24px] border border-sky-200/80 bg-slate-950 p-3 text-white shadow-[0_18px_60px_rgba(0,0,0,.65)]'
-                  : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
+                  ? 'fixed left-1/2 top-[46%] z-[2147483000] m-0 flex w-[min(92vw,440px)] max-h-[76dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[24px] border border-white/60 bg-gradient-to-br from-[#102653]/95 via-[#263A8C]/95 to-[#5527A6]/95 p-3 text-white shadow-[0_22px_70px_rgba(20,30,100,.55)] backdrop-blur-2xl'
+                  : "relative w-full overflow-hidden rounded-[28px] border border-white/70 bg-gradient-to-br from-sky-400/20 via-indigo-500/20 to-violet-500/25 p-3 text-slate-900 shadow-[0_16px_44px_rgba(58,75,180,.16)] backdrop-blur-2xl"}
           >
+
+            {videoPopupCollapsed && (
+              <div data-no-tab-swipe="true" className="flex min-w-0 flex-1 items-center gap-2" onClick={() => setVideoPopupCollapsed(false)} role="button" tabIndex={0} aria-label="Mở lại video đang phát" onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setVideoPopupCollapsed(false); }}>
+                {videoTrack.youtubeVideoId ? <img src={`https://i.ytimg.com/vi/${videoTrack.youtubeVideoId}/hqdefault.jpg`} alt="" className="h-12 w-[76px] shrink-0 rounded-lg object-cover" /> : <div className="flex h-12 w-[76px] shrink-0 items-center justify-center rounded-lg bg-white/15"><Film className="h-5 w-5" /></div>}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold">{videoTrack.title}</div>
+                  <div className="truncate text-[10px] text-blue-100/80">{videoTrack.artist || videoTrack.sourceLabel || 'Đang phát'}</div>
+                </div>
+                <button type="button" onClick={(event) => { event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15">{video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</button>
+                <button type="button" onClick={(event) => { event.stopPropagation(); setVideoPopupOpen(false); setVideoPopupCollapsed(false); }} aria-label="Đóng mini-player" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15"><X className="h-4 w-4" /></button>
+              </div>
+            )}
+            {!videoPopupCollapsed && !videoFullscreen && (
+              <div
+                data-no-tab-swipe="true"
+                aria-label="Vuốt xuống để thu gọn video"
+                title="Vuốt xuống để thu gọn"
+                className="absolute left-0 right-0 top-0 z-40 h-5 touch-pan-y"
+                onPointerDown={(event) => {
+                  if (event.pointerType !== 'touch') return;
+                  videoPopupDragRef.current.active = true;
+                  videoPopupDragRef.current.startX = event.clientX;
+                  videoPopupDragRef.current.startY = event.clientY;
+                  try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+                }}
+                onPointerUp={(event) => {
+                  if (!videoPopupDragRef.current.active) return;
+                  const deltaY = event.clientY - videoPopupDragRef.current.startY;
+                  const deltaX = Math.abs(event.clientX - videoPopupDragRef.current.startX);
+                  videoPopupDragRef.current.active = false;
+                  try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+                  if (deltaY > 56 && deltaY > deltaX * 1.2) {
+                    setVideoPopupOpen(true);
+                    setVideoPopupCollapsed(true);
+                  }
+                }}
+                onPointerCancel={() => { videoPopupDragRef.current.active = false; }}
+              />
+            )}
             <div
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
               onPointerMove={videoPopupOpen ? handleVideoPopupPointerMove : undefined}
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
+              data-vl-video-controls-top="true"
               className={`${videoPopupCollapsed ? 'hidden' : ''} relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
-              <div className="min-w-0 flex-1">
-                <div className={`truncate whitespace-nowrap text-sm font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>🎬 Trình phát video · {videoTrack.title}</div>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/55 bg-gradient-to-r from-blue-600 to-violet-600 px-2.5 py-1.5 text-white shadow-md">
+                  <Film className="h-4 w-4" /><span className="text-[11px] font-black tracking-wide">ONE PLAY</span>
+                </div>
+                <div className={`min-w-0 truncate text-[10px] font-extrabold tracking-[0.16em] ${videoPopupOpen ? 'text-blue-100' : 'text-blue-800'}`}>TRÌNH PHÁT VIDEO</div>
               </div>
               <div className="relative z-[60] flex shrink-0 items-center justify-end gap-1 pointer-events-auto">
                 {videoTrack.youtubeVideoId && (
@@ -1334,7 +1532,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full border border-white/50 bg-slate-900/80 text-white shadow-lg">⋯</summary>
                       <div className="absolute right-0 top-10 z-50 min-w-[170px] rounded-xl border border-white/30 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur-xl">
                         <button type="button" onClick={() => void handleDownloadCurrentVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Download className="mr-2 inline h-3.5 w-3.5" />Tải video (nếu nguồn cho phép)</button>
-                        {videoPopupOpen && <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
+                        {videoPopupOpen && <button type="button" onClick={async () => { const currentTrack = playerState.video.currentTrack; const useNativeMedia3 = Boolean(currentTrack?.directPlaybackUrl); const result = await nativeEnterVideoPictureInPicture(useNativeMedia3); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
                       </div>
                     </details>
                     {videoPopupOpen && <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng popup video" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>}
@@ -1347,7 +1545,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               data-video-display={videoDisplayMode}
               className={videoFullscreen
                 ? 'vl-video-fullscreen-stage absolute inset-0 flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-none'
-                : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}
+                : videoPopupCollapsed ? 'absolute left-0 top-0 h-px w-px overflow-hidden opacity-0 pointer-events-none' : 'relative aspect-video overflow-hidden rounded-[22px] border border-white/85 bg-black shadow-[0_12px_34px_rgba(15,23,70,.32),inset_0_0_20px_rgba(0,0,0,.6)] ring-1 ring-blue-300/30'}
             >
               <div
                 ref={videoYtHostRef}
@@ -1383,6 +1581,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   pointerEvents: videoFullscreen ? 'auto' : 'none',
                 }}
                 onPointerDown={(event) => {
+                  // Touch gestures are handled by the non-passive native touch listeners
+                  // below; pointer handlers own mouse/pen only to avoid double-seeking.
                   if (event.pointerType === 'touch') return;
                   if (videoFullscreen) beginVideoControlsInteraction();
                   handleVideoGestureStart(event);
@@ -1415,7 +1615,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               )}
             </div>
 
-            <div className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
+            <div data-vl-video-controls-bottom="true" data-vl-oneplay-controls="true" className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-transparent px-3 pb-[calc(env(safe-area-inset-bottom)+4px)] pt-1 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : 'relative mt-2 overflow-hidden rounded-[22px] border border-white/65 bg-gradient-to-br from-white/75 via-sky-50/65 to-violet-100/70 p-3 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,.85),0_8px_24px_rgba(59,76,190,.12)] backdrop-blur-2xl'}>
               <div
                 onPointerDown={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
                 onPointerUp={() => endVideoControlsInteraction()}
@@ -1424,11 +1624,64 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 onTouchStart={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
                 onTouchEnd={() => endVideoControlsInteraction()}
               >
-            <div className="px-2 pt-2">
+                {videoFullscreen ? (
+                  <div className="w-full space-y-1.5 text-white">
+                    <div className="flex items-center gap-2 text-[11px] font-semibold tabular-nums">
+                      <span className="w-10 shrink-0 text-left">{formatMediaClock(video.currentTimeSec)}</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={video.durationSec ?? 0}
+                        step={0.5}
+                        value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0}
+                        disabled={!video.durationSec}
+                        onPointerDown={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }}
+                        onTouchStart={(event) => event.stopPropagation()}
+                        onChange={(event) => { const next = Number(event.target.value); setVideoSeekDraft(next); seekVideoTo(next); }}
+                        onPointerUp={(event) => { event.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }}
+                        onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }}
+                        onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }}
+                        aria-label="Thanh tiến trình video"
+                        className="h-1 min-w-0 flex-1 cursor-pointer rounded-full accent-white"
+                      />
+                      <span className="w-10 shrink-0 text-right">{formatMediaClock(video.durationSec)}</span>
+                    </div>
+                    <div className="flex min-h-9 items-center justify-end gap-2.5">
+                      <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">−10</button>
+                      <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipBack className="h-4 w-4" /></button>
+                      <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-sm active:bg-white/30 disabled:opacity-60">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
+                      <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipForward className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">+10</button>
+                      <label className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-[11px] font-bold text-white">
+                        <span className="sr-only">Tốc độ phát</span>
+                        <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[58px] bg-transparent text-white outline-none">
+                          {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
+                        </select>
+                      </label>
+                      <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => {
+                        const nextMuted = !(videoMuted || savedVolume <= 0);
+                        if (nextMuted) {
+                          if (savedVolume > 0) videoLastAudibleVolumeRef.current = savedVolume;
+                          videoMutedRef.current = true;
+                          setVideoMuted(true);
+                          audioTaskManager.setUserMediaVolume(0);
+                        } else {
+                          const restored = Math.max(0, Math.min(100, Math.round(videoLastAudibleVolumeRef.current)));
+                          videoMutedRef.current = false;
+                          setVideoMuted(false);
+                          audioTaskManager.setUserMediaVolume(restored);
+                        }
+                      }} aria-label={videoMuted || savedVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || savedVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95">{videoMuted || savedVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+
+            <div className="px-1 pt-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className={`truncate text-[13px] font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>{videoTrack.title}</div>
-                  <div className={`truncate text-[11px] ${videoPopupOpen ? 'text-slate-300' : 'text-slate-700'}`}>{videoTrack.artist || videoTrack.sourceLabel || 'Video'}</div>
+                  <div className={`truncate text-[14px] font-black ${videoPopupOpen ? 'text-white' : 'text-slate-950'}`}>{videoTrack.title}</div>
+                  <div className={`mt-0.5 truncate text-[11px] font-semibold ${videoPopupOpen ? 'text-blue-100/85' : 'text-blue-900/75'}`}>{videoTrack.artist || videoTrack.sourceLabel || 'Video'}</div>
                 </div>
 
               </div>
@@ -1451,7 +1704,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
               )}
               
-              <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
+              <div className={`flex items-center justify-between gap-2 text-[11px] font-extrabold tabular-nums ${videoPopupOpen ? 'text-blue-50' : 'text-blue-950'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <div className="flex items-center gap-1.5 text-[10px]">
                   {videoFullscreen && (
@@ -1508,17 +1761,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
 
 
-            <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
-            <div className="mt-1 flex items-center justify-center gap-3 border-t-0 border-white/60 pt-2">
-              <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipBack className="h-5 w-5" /></button>
-              <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} title={video.isPlaying ? 'Tạm dừng' : 'Phát'} className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-400 to-blue-700 text-white shadow-[0_5px_22px_rgba(30,100,240,.5)] disabled:opacity-70">{video.isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : video.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button>
-              <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipForward className="h-5 w-5" /></button>
-            </div>
+            {!videoFullscreen && (
+              <div className={`mt-2 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${videoPopupOpen ? 'border-white/20 bg-black/30 text-white' : 'border-white/65 bg-white/55 text-blue-950'}`}>
+                <span className="text-[10px] font-extrabold tracking-wide">TỐC ĐỘ PHÁT</span>
+                <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className={`rounded-lg px-2 py-1 text-[11px] font-black outline-none ${videoPopupOpen ? 'bg-slate-950/70 text-white' : 'bg-white/75 text-blue-950'}`}>
+                  {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
+                </select>
+              </div>
+            )}
+            <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="mt-3 h-2 w-full cursor-pointer rounded-full accent-violet-600" />
+            <div className="mt-3 flex items-center justify-center gap-2.5 border-t border-white/50 pt-3">
+               <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-10 min-w-10 items-center justify-center rounded-full border border-white/70 bg-white/60 px-2 text-[10px] font-black text-blue-950 shadow-md backdrop-blur-xl">−10</button>
+               <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-950 shadow-md disabled:opacity-40"><SkipBack className="h-5 w-5" /></button>
+               <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} title={video.isPlaying ? 'Tạm dừng' : 'Phát'} className="flex h-[58px] w-[58px] items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-500 via-indigo-600 to-violet-700 text-white shadow-[0_7px_26px_rgba(65,83,210,.48)] ring-2 ring-blue-300/35 disabled:opacity-70">{video.isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : video.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button>
+               <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-950 shadow-md disabled:opacity-40"><SkipForward className="h-5 w-5" /></button>
+               <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-10 min-w-10 items-center justify-center rounded-full border border-white/70 bg-white/60 px-2 text-[10px] font-black text-blue-950 shadow-md backdrop-blur-xl">+10</button>
+             </div>
             {!videoFullscreen && (
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
                 <button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button>
               </div>
             )}
+                  </>
+                )}
               </div>
             </div>
           </VideoPlayerSurface>
@@ -1723,8 +1988,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
         isTabActive={isTabActive}
         fullScreenMode
         bottomNavHidden={bottomNavHidden}
+        onFullScreenChange={onBrowserFullScreenChange}
         disableBackHandler={assistantMovieSessionActive}
         onContentScroll={onUserScroll}
+        onContentSwipe={onContentSwipe}
         onClose={onCloseMiniBrowser}
         onStatusToast={(msg) =>
           showFloatingToast({

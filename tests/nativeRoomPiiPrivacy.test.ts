@@ -77,8 +77,10 @@ assert.match(dao, /SELECT \* FROM native_customers WHERE uid = :uid ORDER BY id 
   'Customer reads must stay deterministic after removing plaintext name sort fields.');
 assert.match(dao, /SELECT \* FROM native_orders WHERE uid = :uid ORDER BY createdAt DESC, id ASC/,
   'Order chronology must remain unchanged.');
-assert.ok(/version\s*=\s*2\s*,/.test(database),
-  'This value-only privacy cleanup must not bump or destructively rebuild the Room schema.');
+assert.ok(/version\s*=\s*3\s*,/.test(database),
+  'The additive encrypted browser-state table must use an explicit Room schema migration without rebuilding existing business tables.');
+assert.ok(database.includes('new Migration(2, 3)') && database.includes('CREATE TABLE IF NOT EXISTS native_browser_state'),
+  'Browser persistence must be added through a non-destructive v2-to-v3 Room migration.');
 
 
 const payloadMigrationStart = database.indexOf('private static void encryptLegacyPayloadCopies(');
@@ -92,6 +94,7 @@ for (const table of [
   'native_orders',
   'native_customers',
   'native_inventory',
+  'native_browser_state',
 ]) {
   assert.ok(payloadMigration.includes(`migrateLegacyPayloadTable(db, "${table}"`),
     `Legacy plaintext payloads must be migrated for ${table}.`);

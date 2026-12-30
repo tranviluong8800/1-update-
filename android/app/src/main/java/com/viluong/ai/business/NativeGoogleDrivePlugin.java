@@ -125,6 +125,8 @@ public class NativeGoogleDrivePlugin extends Plugin {
             result.put("expiresAt", expiry);
             result.put("accountUid", cleanUid);
             call.resolve(result);
+            NativeDriveSyncScheduler.schedulePeriodic(getContext());
+            NativeDriveSyncScheduler.requestSync(getContext());
         } catch (Exception error) {
             call.reject("Không thể lưu Google token trong Android Keystore: " + error.getMessage(), error);
         }
@@ -152,6 +154,11 @@ public class NativeGoogleDrivePlugin extends Plugin {
             result.put("expiresAt", expiry);
             result.put("accountUid", uid);
             call.resolve(result);
+            if (!token.isEmpty()) {
+                // Existing users upgrading with a valid Keystore token get immediate and periodic sync.
+                NativeDriveSyncScheduler.schedulePeriodic(getContext());
+                NativeDriveSyncScheduler.requestSync(getContext());
+            }
         } catch (Exception error) {
             call.reject("Không thể đọc Google token từ Android Keystore: " + error.getMessage(), error);
         }

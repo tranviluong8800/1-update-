@@ -17,6 +17,16 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 export async function exportOrderInvoiceJpg(
   order: Order,
   settings: AppSettings,
@@ -32,6 +42,12 @@ export async function exportOrderInvoiceJpg(
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+
+  const [logoImg, productImg, sigImg] = await Promise.all([
+    loadImage(settings.businessLogoUrl),
+    order.productImage ? loadImage(order.productImage) : Promise.resolve(null),
+    loadImage(settings.signatureImageUrl),
+  ]);
 
   const isMonochrome = tplId === 'dark_monochrome' || tplId === 'thermal_k80' || tplId === 'thermal_k58';
   const borderColor = isMonochrome ? '#111827' : tplMeta.accentHex || '#1E3A8A';
@@ -51,7 +67,6 @@ export async function exportOrderInvoiceJpg(
   ctx.fillStyle = headerBg;
   ctx.fillRect(48, 48, width - 96, 185);
 
-  const logoImg = await loadImage(settings.businessLogoUrl);
   if (logoImg) {
     ctx.save();
     ctx.beginPath();
@@ -71,7 +86,7 @@ export async function exportOrderInvoiceJpg(
 
   ctx.fillStyle = '#E2E8F0';
   ctx.font = '20px "Manrope", sans-serif';
-  ctx.fillText(`Chủ cửa hàng: ${settings.ownerName || 'Trần Vĩ Lương'}   ·   Mã đơn: ${order.orderCode}`, 235, 204);
+  ctx.fillText(`Mã đơn: ${order.orderCode}`, 235, 204);
 
   // Order metadata
   let y = 290;
@@ -137,7 +152,6 @@ export async function exportOrderInvoiceJpg(
   ctx.fill();
   ctx.stroke();
 
-  const productImg = order.productImage ? await loadImage(order.productImage) : null;
   if (productImg) {
     ctx.save();
     ctx.beginPath();
@@ -208,7 +222,6 @@ export async function exportOrderInvoiceJpg(
   ctx.fillText('KHÁCH HÀNG KÝ NHẬN', 150, sigY + 20);
   ctx.fillText('ĐẠI DIỆN VĨ LƯƠNG BUSINESS', 760, sigY + 20);
 
-  const sigImg = await loadImage(settings.signatureImageUrl);
   if (sigImg) {
     ctx.drawImage(sigImg, 780, sigY + 42, 300, 140);
   } else {
@@ -230,19 +243,35 @@ export async function exportOrderInvoiceJpg(
     height - 80
   );
 
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+  const jpegBlob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => blob ? resolve(blob) : reject(new Error('Không mã hóa được ảnh JPG.')),
+      'image/jpeg',
+      0.95,
+    );
+  });
   const fileName = `hoa-don-${order.orderCode}.jpg`;
   if (isNativeAndroid()) {
-    const base64 = dataUrl.split(',')[1] || '';
+    const base64 = arrayBufferToBase64(await jpegBlob.arrayBuffer());
     const savedRes = await nativeSaveBinaryFileToDevice({
       fileName,
       base64,
       mimeType: 'image/jpeg',
+      collection: 'images',
     });
     if (savedRes.saved) return;
+    const fallbackRes = await nativeSaveBinaryFileToDevice({
+      fileName,
+      base64,
+      mimeType: 'image/jpeg',
+      collection: 'downloads',
+    });
+    if (fallbackRes.saved) return;
   }
+  const objectUrl = URL.createObjectURL(jpegBlob);
   const a = document.createElement('a');
-  a.href = dataUrl;
+  a.href = objectUrl;
   a.download = fileName;
   a.click();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
 }

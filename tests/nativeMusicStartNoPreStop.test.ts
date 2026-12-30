@@ -47,7 +47,8 @@ assert.ok(bridge.includes('nativeOpenVideoPlayer('), 'TypeScript exposes native 
 assert.ok(bridge.includes("'nativeMediaState'"), 'TypeScript registers the shared media state event.');
 
 assert.ok(activity.includes('setPlaybackSpeed(2f)'), 'Long press switches to 2x.');
-assert.ok(activity.includes('setPlaybackSpeed(1f)'), 'Release restores 1x.');
+assert.ok(activity.includes('downPlaybackSpeed = controller == null ? 1f : controller.getPlaybackParameters().speed'), 'Long press snapshots the existing playback speed.');
+assert.ok(activity.includes('controller.setPlaybackSpeed(downPlaybackSpeed)'), 'Release restores the speed that was active before long press.');
 assert.ok(activity.includes('setWindowBrightness(value)'), 'Left-side swipe adjusts per-window brightness.');
 assert.ok(activity.includes('setStreamVolume(AudioManager.STREAM_MUSIC'), 'Right-side swipe adjusts system media volume.');
 assert.ok(activity.includes('controller.seekTo(previewPositionMs)'), 'Horizontal swipe commits a seek.');
@@ -74,27 +75,36 @@ assert.ok(activity.includes('MP4 một luồng'), 'The UI explains the single-st
 assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct video streams use Media3 PlayerView.');
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
-assert.ok(musicPlayer.includes('} else if (track.youtubeVideoId) {'), 'YouTube-only music uses the official IFrame playback path on Android and Web.');
-assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The official YouTube IFrame mounts in the visible music-player surface.');
+assert.ok(musicPlayer.includes('track.youtubeVideoId && isNativeAndroid()')
+  && musicPlayer.includes('an authorized direct audio URL') && musicPlayer.includes('only Media3 fullTrackAudioUrl may own background audio'),
+  'Android YouTube-only music must remain search/external-only rather than opening an embedded mini-player.');
+assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The existing non-Android web YouTube host remains available.');
+assert.ok(musicPlayer.includes('<div ref={ytHostRef} className="hidden"'), 'The Android layout keeps no visible YouTube IFrame surface.');
+assert.ok(musicPlayer.includes('<audio ref={audioRef}'), 'Browser audio preview playback must retain its mounted media element.');
 assert.ok(musicPlayer.includes('Background playback remains subject to YouTube'), 'YouTube IFrame playback does not claim unrestricted background playback.');
 assert.ok(!musicPlayer.includes('-left-[9999px]') && !musicPlayer.includes('h-[2px] w-[2px]'), 'YouTube music is not hidden off-screen or reduced to an invisible 2px player.');
 assert.ok(musicPlayer.includes('stopMusicEngines(Boolean(cmd.byUser) && isNativeAndroid());'), 'User Stop always reaches the native service on Android.');
 assert.ok(musicPlayer.includes('(forceNativeStop || nativeSessionMayExist)'), 'Explicit Stop does not depend on a stale JS readiness flag.');
-assert.ok(assistant.includes("onClick={() => setMediaViewMode('full')}") && assistant.includes('Mở trình phát'), 'Assistant exposes the actual full music player from its mini-player strip.');
-assert.ok(assistant.includes('nowPlaying.title') && assistant.includes("musicPlaying ? pauseMedia() : resumeMedia()"), 'Assistant mini-player shows the current song and playback control.');
+assert.ok(!assistant.includes("onClick={() => setMediaViewMode('full')}") && !assistant.includes('Mở trình phát'), 'Assistant no longer exposes the in-app music player.');
+assert.ok(!assistant.includes('nowPlaying.title') && !assistant.includes("musicPlaying ? pauseMedia() : resumeMedia()"), 'Assistant mini-player strip is removed.');
 assert.ok(!assistant.includes('stopMusic(true, true)'), 'Assistant bottom controls are not replaced by a standalone Stop button.');
 assert.ok(mediaStore.includes('stopMusic(clearTrack = false, byUser = false)'), 'Music stop can distinguish explicit user Stop from automatic source replacement.');
 assert.ok(mediaStore.includes("emitCommand({ target: 'music', type: 'stop', byUser });"), 'Explicit user Stop is carried through the single music controller.');
-assert.ok(mediaSearch.includes("if (isNativeAndroid() && kind === 'music')"), 'Android music searches use the native-only direct-stream policy.');
+assert.ok(mediaSearch.includes("if (items.length === 0 && isNativeAndroid() && kind === 'music')"), 'Android music fallback runs only after direct licensed Archive search returns no usable tracks.');
+assert.ok(mediaSearch.includes('searchInternetArchiveMedia(query, kind, limit)'), 'Android searches Internet Archive directly without requiring a backend API base URL.');
+assert.ok(mediaSearch.indexOf('searchInternetArchiveMedia(query, kind, limit)') < mediaSearch.indexOf("if (items.length === 0 && isNativeAndroid() && kind === 'music')"), 'Licensed Archive sources are tried before YouTube or legacy fallbacks.');
 assert.ok(mediaSearch.includes('searchBackendMediaEndpoint(query, kind, limit)') && mediaSearch.includes('fullTrackAudioUrl'), 'Android first accepts only a real direct audio URL from the configured backend.');
-const androidMusicStart = mediaSearch.indexOf("if (isNativeAndroid() && kind === 'music')");
-const androidMusicEnd = mediaSearch.indexOf('\n  } else {', androidMusicStart);
+const androidMusicStart = mediaSearch.indexOf("if (items.length === 0 && isNativeAndroid() && kind === 'music')");
+const androidMusicEnd = mediaSearch.indexOf('\n  } else if (items.length === 0) {', androidMusicStart);
 assert.ok(androidMusicStart >= 0 && androidMusicEnd > androidMusicStart, 'Android music source policy must be explicit.');
 const androidMusicBranch = mediaSearch.slice(androidMusicStart, androidMusicEnd);
 assert.ok(!androidMusicBranch.includes('searchItunesMusicPreviews'), 'Android full-song requests must never fall back to Apple 30-second previews.');
 assert.ok(androidMusicBranch.includes('item.fullTrackAudioUrl') && !androidMusicBranch.includes('item.audioPreviewUrl &&'), 'Android accepts only explicit full-track URLs, never preview URLs.');
-assert.ok(service.includes('item.optString("fullTrackAudioUrl"') && service.includes('durationSec < 60L'), 'Native Media3 rejects preview-only queue entries even if a caller bypasses the TypeScript filter.');
-assert.ok(androidMusicBranch.includes('searchBackendMediaEndpoint(query, kind, limit)') && androidMusicBranch.includes('Number(item.durationSec) >= 60'), 'Android full-song playback must require a backend-supplied audio stream.');
+assert.ok(service.includes('item.optString("fullTrackAudioUrl"') && service.includes('if (!isHttpUrl(url)) continue;'), 'Native Media3 accepts only explicit HTTP full-track URLs; it does not depend on optional duration metadata.');
+assert.ok(!service.includes('durationSec < 60L'), 'Missing duration metadata must not block a valid full-track stream.');
+assert.ok(musicPlayer.includes('item.fullTrackAudioUrl && /^https?:\\/\\//i.test(item.fullTrackAudioUrl)'), 'Native queue eligibility depends on an explicit HTTP full-track URL, not optional duration metadata.');
+assert.ok(androidMusicBranch.includes('searchBackendMediaEndpoint(query, kind, limit)') && androidMusicBranch.includes('item.fullTrackAudioUrl'), 'Android full-song playback must require a backend-supplied explicit audio stream.');
+assert.ok(!androidMusicBranch.includes('Number(item.durationSec) >= 60'), 'Optional duration metadata must not discard a valid full-track stream before playback.');
 assert.ok(mediaSearch.includes("if (items.length === 0 && kind === 'music') {") && mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'The Apple preview fallback remains available only in the non-Android search branch.');
 assert.ok(mediaStore.includes("const keepAndroidMusicInsideApp = isNativeAndroid() && kind === 'music';"), 'Android voice music requests never hand off automatically to an external music app.');
 assert.ok(mediaStore.includes('if (!keepAndroidMusicInsideApp && options?.openSearchAutomatically !== false && targetOpt)'), 'External search fallback remains available for non-Android music and video without hijacking Android music playback.');
@@ -111,4 +121,4 @@ assert.ok(!bubbleMusicBlock.includes('launchMusicPlaybackNative'), 'Floating bub
 assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
 assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
 assert.ok(videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video participates in assistant/media-task pause and stop routing.');
-console.log('Media3 single-owner, visible official YouTube IFrame, deterministic Stop, Android direct-stream policy, direct video, gestures and fullscreen regression passed.');
+console.log('Media3 single-owner, Android direct-stream-only music, deterministic Stop, Android direct-stream policy, direct video, gestures and fullscreen regression passed.');

@@ -11,11 +11,13 @@ const start = assistant.indexOf('const runAssistantMediaRequest = async');
 const end = assistant.indexOf('const speakAndGlow =', start);
 assert.ok(start >= 0 && end > start, 'Assistant media request handler must exist.');
 const flow = assistant.slice(start, end);
-assert.ok(flow.includes('playOrSearchMedia(query, kind'), 'Both media types must reach the shared player/search router.');
-assert.ok(flow.includes("onSetAssistantMediaSafeMode(false)"), 'A real media request must restore player surfaces.');
-assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Existing embedded media must be hidden before player handoff.');
-assert.ok(flow.includes("onSetWebMediaPlayerVisible(kind === 'movie')"), 'Movie requests must reveal the in-app video surface while music hides it.');
-assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Movie requests must activate the in-app Web video surface.');
+assert.ok(flow.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests must use the shared in-app video search/playback pipeline.');
+assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Music requests must use the shared in-app search/playback pipeline.');
+assert.ok(flow.includes("onSetAssistantMediaSafeMode(false)"), 'A YouTube request must restore the browser surface.');
+assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media requests must not leave the mini browser covering the in-app player.');
+assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant media requests must expose the existing in-app playback surface.');
+assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Movie requests must expose the existing video player surface.');
+assert.ok(flow.includes("onNavigateTab('web')"), 'Music and video requests must navigate to the Web tab.');
 assert.ok(!flow.includes('onSetAssistantMediaSafeMode(true)'), 'A media request must not trigger destructive diagnostic teardown.');
 assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media requests must not directly close the Native WebView.');
 

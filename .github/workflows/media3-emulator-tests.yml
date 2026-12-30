@@ -1,0 +1,210 @@
+name: Media3 Android Emulator Playback Tests
+
+on:
+  push:
+    branches:
+      - fix/video-player
+    paths:
+      - '.github/workflows/media3-emulator-tests.yml'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/NativeMedia3PlaybackInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/AppLaunchSmokeInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/WindowInsetsFullscreenInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/WebTabGestureInstrumentedTest.java'
+      - 'tests/webTabGestureRegression.test.ts'
+      - 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'
+      - 'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java'
+      - 'android/app/src/main/java/com/viluong/ai/business/NativeVideo*.java'
+      - 'android/app/src/main/java/com/viluong/ai/business/NativeYouTube*.java'
+      - 'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java'
+      - 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'
+      - 'src/utils/capacitorBridge.ts'
+      - 'src/services/mediaSearchService.ts'
+      - 'android/app/src/main/res/layout/vl_native_media3_surface.xml'
+      - 'src/App.tsx'
+      - 'src/components/InvoiceModal.tsx'
+      - 'android/app/src/main/java/com/viluong/ai/business/NativeInvoiceScreen.kt'
+      - 'src/components/LiquidMediaPlayer.tsx'
+      - 'src/components/VideoPlayerSurface.tsx'
+      - 'src/components/useVideoPlayerEngine.ts'
+      - 'tests/nativeMedia3ReactSurface.test.ts'
+      - 'tests/nativeMedia3VideoSurfaceControls.test.ts'
+      - 'tests/nativeYouTubePlayerMigration.test.ts'
+      - 'tests/videoPlayerEngineRetry.test.ts'
+  workflow_dispatch:
+
+concurrency:
+  group: media3-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  media3-emulator:
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Set up Bun (use committed bun.lock)
+        uses: oven-sh/setup-bun@v2.2.0
+
+      - name: Install locked Capacitor dependencies
+        run: |
+          set -euo pipefail
+          test -s bun.lock
+          bun install --frozen-lockfile
+          test -d node_modules/@capacitor/splash-screen/android
+
+      - name: Run Web tab gesture regression checks
+        run: bun test tests/webTabGestureRegression.test.ts tests/bottomNavigationHybrid.test.ts tests/appViewportNavigationRegression.test.ts
+
+      - name: Run fullscreen viewport regression checks
+        run: bun test tests/videoFullscreenViewport.test.ts
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: android/**/*.gradle*
+
+      - name: Prepare Firebase Android config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f android/app/google-services.json ]; then
+            echo "Using committed Firebase Android config."
+          elif [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > android/app/google-services.json
+          elif [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          else
+            echo "::error::Missing real android/app/google-services.json."
+            exit 1
+          fi
+
+      - name: Install Android 37 build platform and emulator image
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Cannot find sdkmanager under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 4 -name sdkmanager -print || true
+            exit 1
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --channel=3 \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "platform-tools" \
+            "emulator" \
+            "system-images;android-35;google_apis;x86_64"
+          echo "Android SDK components installed."
+
+      - name: Verify test fixture is generated by Android instrumentation
+        run: echo "The emulator test generates its MP4 fixture with Android MediaCodec."
+
+      - name: Create and boot Android emulator with ADB recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
+          # avdmanager and emulator must resolve the AVD from the same directory.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | avdmanager create avd -n media3-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2 -p "$ANDROID_AVD_HOME/media3-api35.avd" --force
+          test -s "$ANDROID_AVD_HOME/media3-api35.ini"
+          emulator -list-avds | grep -Fx media3-api35
+          adb start-server
+          emulator -avd media3-api35 -port 5554 -no-window -gpu swiftshader_indirect \
+            -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none \
+            -memory 4096 -cores 4 -wipe-data > "$RUNNER_TEMP/media3-emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/media3-emulator.pid"
+          ready=0
+          # Keep the ADB server stable: repeatedly restarting it while the
+          # emulator is booting can strand the emulator in the offline state.
+          for attempt in $(seq 1 180); do
+            state="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
+            if [ "$state" = "device" ]; then
+              boot="$(timeout 15s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$boot" = "1" ]; then
+                ready=1
+                break
+              fi
+            elif [ "$state" = "offline" ]; then
+              adb reconnect offline >/dev/null 2>&1 || true
+            fi
+            sleep 5
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "::error::Android emulator did not become ADB-ready within 15 minutes."
+            adb devices -l || true
+            tail -n 200 "$RUNNER_TEMP/media3-emulator.log" || true
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          echo "Android emulator is online and fully booted."
+
+      - name: Run real Media3 playback tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          bash ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Capture emulator diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK_ROOT/platform-tools:$PATH"
+          timeout 10s adb devices -l || true
+          timeout 20s adb -s emulator-5554 logcat -d -t 4000 || true
+          if [ -f "$RUNNER_TEMP/media3-emulator.log" ]; then
+            tail -n 300 "$RUNNER_TEMP/media3-emulator.log"
+          fi
+
+      - name: Stop Android emulator
+        if: always()
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK_ROOT/platform-tools:$PATH"
+          adb -s emulator-5554 emu kill || true
+          if [ -f "$RUNNER_TEMP/media3-emulator.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/media3-emulator.pid")" 2>/dev/null || true
+          fi
+
+      - name: Upload Media3 emulator test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: media3-android-emulator-test-results
+          path: |
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
+          retention-days: 14
