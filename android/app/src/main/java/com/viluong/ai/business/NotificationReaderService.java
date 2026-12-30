@@ -2055,7 +2055,7 @@ public class NotificationReaderService extends NotificationListenerService {
         );
     }
 
-    private boolean isProactiveMessagePackage(String packageName, SharedPreferences prefs) {
+    private boolean isProactiveMessagePackage(String packageName, int profileId, SharedPreferences prefs) {
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)
                 || !prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
@@ -2069,7 +2069,8 @@ public class NotificationReaderService extends NotificationListenerService {
         } else {
             configured = prefs.getStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, new HashSet<>());
         }
-        return configured != null && configured.contains(packageName);
+        return configured != null && (configured.contains(monitoredAppKey(profileId, packageName))
+                || configured.contains(packageName));
     }
 
     private boolean isInProactiveQuietHours(
@@ -2344,7 +2345,7 @@ public class NotificationReaderService extends NotificationListenerService {
         boolean missedCallNotification = isMissedCallNotification(pkg, appName, sender, message)
                 && prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 && prefs.getBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, true);
-        boolean proactiveMessageNotification = isProactiveMessagePackage(pkg, prefs);
+        boolean proactiveMessageNotification = isProactiveMessagePackage(pkg, profileId, prefs);
         if (!matchesMode && !missedCallNotification && !proactiveMessageNotification) {
             return;
         }
@@ -2525,7 +2526,7 @@ public class NotificationReaderService extends NotificationListenerService {
         }
         if (proactiveMessageNotification) {
             scheduleUnansweredMessageRepeat(
-                    sbn.getKey(), uniqueKey, pkg, cleanApp, cleanSender, cleanMsg
+                    sbn.getKey(), uniqueKey, pkg, profileId, cleanApp, cleanSender, cleanMsg
             );
         }
     }
@@ -2534,6 +2535,7 @@ public class NotificationReaderService extends NotificationListenerService {
             String systemNotificationKey,
             String notificationKey,
             String packageName,
+            int profileId,
             String appName,
             String sender,
             String message
