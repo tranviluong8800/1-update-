@@ -74,7 +74,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
         String sender = getInputData().getString(KEY_SENDER);
         String cleanApp = appName == null || appName.trim().isEmpty() ? packageName : appName.trim();
         String cleanSender = sender == null ? "" : sender.trim();
-        String displaySender = cleanSender.isEmpty() ? cleanApp : cleanSender;
+        String displaySender = cleanSender.isEmpty() ? "người gửi chưa rõ" : cleanSender;
 
         String title = "Nhắc lại tin nhắn chưa đọc";
         String body = displaySender + " · " + cleanApp + ". Anh mở ứng dụng để kiểm tra tin nhắn.";
