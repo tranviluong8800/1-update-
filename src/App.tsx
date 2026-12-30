@@ -156,6 +156,7 @@ import {
   deleteDriveBackup,
 } from './services/googleDriveSync';
 import { saveClassificationConfig } from './services/classificationStore';
+import { matchOpenOrdersForTransfer } from './services/paymentOrderReconciliation';
 import { syncCustomerToGoogleContacts } from './services/googleContacts';
 import {
   getExpiringWarranties,
@@ -5262,6 +5263,33 @@ export default function App() {
   };
 
   const handleCreateOrderFromProactiveSuggestion = (sug: ProactiveNotifSuggestion) => {
+    if (sug.group === 'bank_transfer') {
+      const match = matchOpenOrdersForTransfer(ordersRef.current, {
+        customerName: sug.extracted.customerName || sug.sender,
+        phone: sug.extracted.phone,
+        productName: sug.extracted.productName,
+      });
+      if (match.status === 'matched') {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Tìm thấy đơn hàng còn công nợ',
+          message: `Khách ${match.order.customerName} có đơn #${match.order.orderCode} còn nợ ${formatVND(match.order.remainingAmount)}. Chưa tạo đơn mới và chưa ghi nhận khoản chuyển. Hãy mở đúng đơn để đối chiếu giao dịch.`,
+          details: `Khớp theo ${match.matchedBy === 'phone' ? 'số điện thoại' : 'tên khách'}. Mã đơn: ${match.order.orderCode}.`,
+        });
+        handleDeferProactiveSuggestion(sug.id);
+        return;
+      }
+      if (match.status === 'ambiguous') {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Cần chọn đúng đơn hàng',
+          message: `Tìm thấy ${match.candidates.length} đơn còn công nợ của khách ${sug.extracted.customerName || sug.sender}. Chưa tạo đơn mới và chưa ghi nhận khoản chuyển để tránh ghép nhầm.`,
+          details: match.candidates.map((order) => `#${order.orderCode}: còn nợ ${formatVND(order.remainingAmount)} — ${order.productName}`).join('\n'),
+        });
+        handleDeferProactiveSuggestion(sug.id);
+        return;
+      }
+    }
     clearProactiveVoiceSession(sug.id);
     const nextList = proactiveSuggestionsRef.current.map((s) =>
       s.id === sug.id ? { ...s, status: 'ordered' as const } : s
