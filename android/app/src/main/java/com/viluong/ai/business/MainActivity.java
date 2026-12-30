@@ -1266,6 +1266,25 @@ public class MainActivity extends BridgeActivity {
             existingCoordinator.setAppInForeground(false);
         }
         super.onPause();
+
+        // Capacitor/Android pauses the main WebView with its Activity. If a
+        // user-started YouTube iframe session is active, resume only that WebView
+        // after the superclass lifecycle callback so Chromium can keep its audio
+        // pipeline alive in the background. The foreground service is the guard.
+        if (WebViewMediaKeepAliveService.isActive()) {
+            try {
+                android.webkit.WebView appWebView =
+                    getBridge() != null ? getBridge().getWebView() : null;
+                if (appWebView != null && !isFinishing() && !isDestroyed()) {
+                    appWebView.onResume();
+                    android.util.Log.i("VLWebViewMedia",
+                        "Activity paused; active media session keeps main WebView resumed");
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("VLWebViewMedia",
+                    "Could not keep main WebView resumed during background playback", error);
+            }
+        }
     }
 
     /** Launch Android's system document/photo picker for a website file input. */
