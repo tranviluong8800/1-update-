@@ -7234,9 +7234,10 @@ public class ViLuongBridgePlugin extends Plugin {
         Activity activity = getActivity();
         JSObject ret = new JSObject();
         if (activity instanceof MainActivity) {
-            ((MainActivity) activity).setVideoOrientationMode(mode, () -> {
-                ret.put("ok", true);
+            ((MainActivity) activity).setVideoOrientationMode(mode, success -> {
+                ret.put("ok", success);
                 ret.put("mode", "landscape".equalsIgnoreCase(mode) ? "landscape" : "auto");
+                if (!success) ret.put("error", "Android không xác nhận được hướng màn hình yêu cầu.");
                 call.resolve(ret);
             });
             return;
@@ -7265,8 +7266,12 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
         Activity activity = getActivity();
         if (activity instanceof MainActivity) {
-            ((MainActivity) activity).setImmersiveVideoMode(enabled, () -> {
-                JSObject ret = new JSObject(); ret.put("ok", true); ret.put("enabled", enabled); call.resolve(ret);
+            ((MainActivity) activity).setImmersiveVideoMode(enabled, success -> {
+                JSObject ret = new JSObject();
+                ret.put("ok", success);
+                ret.put("enabled", enabled);
+                if (!success) ret.put("error", "Android không hoàn tất được chế độ toàn màn hình.");
+                call.resolve(ret);
             });
         } else {
             JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", "MainActivity không khả dụng."); call.resolve(ret);
