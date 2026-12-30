@@ -887,10 +887,10 @@ export function buildShoppingItemsForProduct(_productQuery: string): AssistantSh
  */
 export function expandVietnameseWeatherCityName(value: string): string {
   return String(value || '')
-    .replace(/\\bT\\.?\\s*P\\.?\\s*\\.?\\s*(?=Hồ\\s+Chí\\s+Minh\\b)/giu, 'Thành phố ')
-    .replace(/\\bT\\.?\\s*P\\.?\\s*HCM\\b/giu, 'Thành phố Hồ Chí Minh')
-    .replace(/\\bTPHCM\\b/giu, 'Thành phố Hồ Chí Minh')
-    .replace(/\\s{2,}/g, ' ')
+    .replace(/\bT\.?\s*P\.?\s*\.?\s*(?=Hồ\s+Chí\s+Minh\b)/giu, 'Thành phố ')
+    .replace(/\bT\.?\s*P\.?\s*HCM\b/giu, 'Thành phố Hồ Chí Minh')
+    .replace(/\bTPHCM\b/giu, 'Thành phố Hồ Chí Minh')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
