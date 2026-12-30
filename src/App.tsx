@@ -2490,11 +2490,18 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [calendarToast]);
 
+  // Restore one unresolved machine-payment prompt when the app is opened.
+  // Closing the card hides only the card; the suggestion remains in History.
+  const pendingPaymentPromptShownRef = useRef(false);
   useEffect(() => {
-    if (!activeProactiveBanner) return;
-    const t = window.setTimeout(() => setActiveProactiveBanner(null), 10000);
-    return () => window.clearTimeout(t);
-  }, [activeProactiveBanner]);
+    if (!appReady || pendingPaymentPromptShownRef.current) return;
+    pendingPaymentPromptShownRef.current = true;
+    const pending = proactiveSuggestionsRef.current.find((item) =>
+      (item.group === 'bank_transfer' || item.group === 'deposit_debt') &&
+      (item.status === 'pending' || item.status === 'deferred')
+    );
+    if (pending) setActiveProactiveBanner(pending);
+  }, [appReady]);
 
   useEffect(() => {
     if (!globalAlert) return;
@@ -8221,6 +8228,61 @@ export default function App() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {activeProactiveBanner &&
+        (activeProactiveBanner.group === 'bank_transfer' || activeProactiveBanner.group === 'deposit_debt') && (
+        <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+12px)] z-[95] flex justify-center pointer-events-none">
+          <section
+            role="dialog"
+            aria-label="Thông báo thanh toán máy đang chờ xử lý"
+            className="pointer-events-auto app-card w-full max-w-lg p-4 sm:p-5 border border-violet-300/70 dark:border-violet-500/50 shadow-2xl backdrop-blur-2xl bg-white/95 dark:bg-slate-900/95"
+          >
+            <div className="flex items-start gap-3">
+              <div className="shrink-0 w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-violet-600 text-white flex items-center justify-center shadow-lg">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold">Trợ lý Vĩ Lương · Phát hiện thanh toán máy</p>
+                <p className="text-xs app-text-muted mt-1">{activeProactiveBanner.shortSummary}</p>
+                {activeProactiveBanner.extracted.customerName && (
+                  <p className="text-xs mt-2">Khách hàng: <strong>{activeProactiveBanner.extracted.customerName}</strong></p>
+                )}
+                {activeProactiveBanner.extracted.phone && (
+                  <p className="text-xs mt-1">Điện thoại: <strong>{activeProactiveBanner.extracted.phone}</strong></p>
+                )}
+                {typeof activeProactiveBanner.extracted.amount === 'number' && (
+                  <p className="text-xs mt-1">Số tiền: <strong>{formatVND(activeProactiveBanner.extracted.amount)}</strong></p>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng thông báo, giữ trong Lịch sử"
+                title="Đóng thông báo"
+                onClick={() => setActiveProactiveBanner(null)}
+                className="shrink-0 w-8 h-8 rounded-full bg-slate-100/90 dark:bg-slate-700/80 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => handleCreateOrderFromProactiveSuggestion(activeProactiveBanner)}
+                className="btn-glass-3d min-h-[42px] px-3 text-xs font-extrabold"
+              >
+                Tạo đơn
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeferProactiveSuggestion(activeProactiveBanner.id)}
+                className="btn-glass-secondary min-h-[42px] px-3 text-xs font-extrabold"
+              >
+                Để sau
+              </button>
+            </div>
+          </section>
         </div>
       )}
 
