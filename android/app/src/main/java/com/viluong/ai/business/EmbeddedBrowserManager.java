@@ -973,7 +973,7 @@ public final class EmbeddedBrowserManager {
                         // in the left safe rail. Other horizontal swipes switch app tabs
                         // from anywhere outside Android's outer system-gesture strips.
                         if (leftSafeRail && dx > 0f) {
-                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + tabSwipeStartX + "," + tabSwipeStartY + ") : false;}catch(e){return true;}})()";
+                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return true;}})()";
                             evaluateJavascript(canUseEdgeBackExpression, value -> {
                                 if (Boolean.TRUE.toString().equals(value)) {
                                     tabSwipeDispatched = true;
@@ -982,7 +982,7 @@ public final class EmbeddedBrowserManager {
                             });
                         } else if (!browserFullscreenMode) {
                             // Keep native page carousels/sideways scroll regions in control.
-                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + tabSwipeStartX + "," + tabSwipeStartY + ") : false;}catch(e){return true;}})()";
+                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return true;}})()";
                             evaluateJavascript(canSwitchExpression, value -> {
                                 if (Boolean.TRUE.toString().equals(value)) {
                                     tabSwipeDispatched = true;
