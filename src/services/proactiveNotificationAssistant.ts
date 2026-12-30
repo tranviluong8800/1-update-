@@ -4,7 +4,8 @@ export type ProactiveNotifGroup =
   | 'bank_transfer'
   | 'deposit_debt'
   | 'customer_inquiry'
-  | 'delivery_warranty';
+  | 'delivery_warranty'
+  | 'missed_call';
 
 export type ProactiveNotifStatus =
   | 'pending'
@@ -51,6 +52,7 @@ export const PROACTIVE_GROUP_LABELS: Record<ProactiveNotifGroup, string> = {
   deposit_debt: 'Đặt cọc & Công nợ',
   customer_inquiry: 'Khách hỏi mua & Báo giá',
   delivery_warranty: 'Giao máy & Sửa chữa / Bảo hành',
+  missed_call: 'Cuộc gọi nhỡ',
 };
 
 function normalizeAsciiLower(raw: string): string {
@@ -305,6 +307,32 @@ export function analyzeNotificationForProactivePrompt(
   const normApp = normalizeAsciiLower(item.appName || '');
   const normPkg = normalizeAsciiLower(item.packageName || '');
   const normAll = `${normApp} ${normPkg} ${normSender} ${normMsg}`;
+
+  const isMissedCall =
+    /(cuoc goi nho|cuoc goi bi nho|missed call|missed video call|missed voice call|cuoc goi nhỡ)/.test(normAll) &&
+    /(zalo|messenger|facebook\\.orca|com\\.zing\\.zalo|dialer|incallui|phone|dien thoai)/.test(normAll);
+  if (isMissedCall) {
+    const group: ProactiveNotifGroup = 'missed_call';
+    if (settings.proactiveNotifGroups && settings.proactiveNotifGroups[group] === false) return null;
+    const caller = (item.sender || '').trim();
+    const callerText = caller && normalizeAsciiLower(caller) !== 'thong bao' ? ` từ ${caller}` : '';
+    return {
+      id: `pro-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      notificationId: item.id,
+      fingerprint,
+      group,
+      appName: appDisplay,
+      packageName: item.packageName || '',
+      sender: caller || appDisplay,
+      rawMessage: item.message,
+      receivedAt: item.timestamp || new Date().toISOString(),
+      timestampMs: Date.now(),
+      speechPrompt: `Anh Lương ơi, anh có một cuộc gọi nhỡ${callerText} trên ${appDisplay}. Anh có muốn gọi lại không ạ?`,
+      shortSummary: `Cuộc gọi nhỡ${callerText} · ${appDisplay}`,
+      status: 'pending',
+      extracted: { customerName: caller || undefined, notes: cleanNotes },
+    };
+  }
 
   if (isIgnoredNonBusinessNotification(item, normAll, normMsg)) {
     return null;
