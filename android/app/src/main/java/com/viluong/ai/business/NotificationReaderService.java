@@ -2553,7 +2553,7 @@ public class NotificationReaderService extends NotificationListenerService {
                 postTime,
                 pkg,
                 cleanApp,
-                sender,
+                cleanSender,
                 cleanMsg,
                 logLine,
                 spoken,
