@@ -331,7 +331,7 @@ export function _applyNativeMusicState(payload: {
             kind: 'music' as const,
             title,
             artist,
-            sourceId: (item.sourceId || (isDirectNativeTrack ? 'internet_archive' : 'external_search')) as MediaTrackItem['sourceId'],
+            sourceId: (item.sourceId || 'external_search') as MediaTrackItem['sourceId'],
             sourceLabel: String(item.sourceLabel || (isDirectNativeTrack ? 'Nguồn âm thanh trực tiếp · Media3' : 'Nguồn phát hệ thống')),
             playableInApp: isDirectNativeTrack,
             isSearchOnly: !isDirectNativeTrack,
