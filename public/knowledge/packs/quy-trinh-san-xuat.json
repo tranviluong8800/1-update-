@@ -1,0 +1,40 @@
+{
+  "id": "quy-trinh-san-xuat",
+  "title": "Quy trình sản xuất",
+  "description": "Rập, cắt, may, lắp ráp và kiểm tra chất lượng",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "quy-trinh-san-xuat-1",
+      "question": "quy trình giày cơ bản",
+      "answer": "Quy trình tổng quát có thể gồm thiết kế/rập, chuẩn bị vật liệu, cắt, chẻ/lạng, may mũ giày, gò, dán đế, hoàn thiện và kiểm tra. Thứ tự cụ thể tùy dòng sản phẩm.",
+      "keywords": [
+        "quy trình giày",
+        "sản xuất giày"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "quy-trinh-san-xuat-2",
+      "question": "quy trình túi xách",
+      "answer": "Thông thường gồm thiết kế, làm rập, cắt, in/dập chi tiết, lạng/gấp mép, may cụm, lắp phụ kiện, hoàn thiện và kiểm tra. Cần lập sơ đồ công đoạn theo mẫu thực tế.",
+      "keywords": [
+        "quy trình túi",
+        "sản xuất túi"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "quy-trinh-san-xuat-3",
+      "question": "kiểm tra chất lượng",
+      "answer": "Xác định tiêu chí đo được: kích thước, ngoại quan, độ bền đường may, chức năng khóa, độ bám dính và sai lệch cho phép. Lưu kết quả theo lô.",
+      "keywords": [
+        "qc",
+        "kiểm tra chất lượng"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

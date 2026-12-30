@@ -1,0 +1,41 @@
+{
+  "id": "hoa-hoc",
+  "title": "Hóa học",
+  "description": "Hóa học nền tảng và an toàn",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "hoa-hoc-1",
+      "question": "pH",
+      "answer": "pH là đại lượng liên quan hoạt độ ion hydro; trong dung dịch loãng có thể hiểu gần đúng là thước đo độ axit hoặc bazơ. Cần dùng phương pháp đo phù hợp.",
+      "keywords": [
+        "ph",
+        "axit",
+        "bazơ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "hoa-hoc-2",
+      "question": "dung môi",
+      "answer": "Dung môi hòa tan chất khác tạo thành dung dịch. Khả năng hòa tan phụ thuộc cấu trúc hóa học, nhiệt độ và tương tác giữa các phân tử.",
+      "keywords": [
+        "dung môi",
+        "hòa tan"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "hoa-hoc-3",
+      "question": "an toàn hóa chất",
+      "answer": "Đọc nhãn và phiếu an toàn SDS; dùng thông gió, phương tiện bảo hộ đúng chỉ dẫn. Không trộn hóa chất khi chưa có hướng dẫn tương thích được xác nhận.",
+      "keywords": [
+        "an toàn hóa chất",
+        "sds"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

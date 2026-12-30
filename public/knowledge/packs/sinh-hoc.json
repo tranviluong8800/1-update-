@@ -1,0 +1,40 @@
+{
+  "id": "sinh-hoc",
+  "title": "Sinh học",
+  "description": "Sinh học cơ bản",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "sinh-hoc-1",
+      "question": "tế bào",
+      "answer": "Tế bào là đơn vị cấu trúc và chức năng cơ bản của sinh vật. Tế bào nhân thực có nhân được màng bao bọc.",
+      "keywords": [
+        "tế bào",
+        "sinh học"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "sinh-hoc-2",
+      "question": "vi sinh vật",
+      "answer": "Vi sinh vật gồm nhiều nhóm sinh vật và tác nhân sinh học rất khác nhau; không phải tất cả đều gây bệnh, nhiều loài có vai trò hữu ích.",
+      "keywords": [
+        "vi sinh",
+        "vi khuẩn"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "sinh-hoc-3",
+      "question": "hệ sinh thái",
+      "answer": "Hệ sinh thái gồm quần xã sinh vật và môi trường vật lý tương tác thông qua dòng năng lượng và chu trình vật chất.",
+      "keywords": [
+        "hệ sinh thái",
+        "môi trường"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

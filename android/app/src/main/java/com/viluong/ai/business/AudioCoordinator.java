@@ -275,6 +275,12 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         return nativeTtsSpeaking;
     }
 
+    /** True only while Assistant TTS (native or JS) owns the speech output. */
+    public boolean isAssistantSpeechActive() {
+        return jsTtsSpeaking
+            || (nativeTtsSpeaking && activeTtsChannel == TtsChannel.ASSISTANT);
+    }
+
     public boolean isJsTtsSpeaking() {
         return jsTtsSpeaking;
     }
@@ -1389,7 +1395,23 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         if (nativeTtsSpeaking || jsTtsSpeaking) {
             return;
         }
+        // Notification Reader owns a pre-existing independent TTS queue. Keep
+        // that speech serialized with Assistant Work, so the two engines never
+        // talk over one another or compete for AudioFocus.
+        if (NotificationTtsQueue.isSpeakingOrEchoCooldown()
+                || NotificationTtsQueue.getQueueSize() > 0) {
+            mainHandler.postDelayed(this::scheduleDrainSpeechQueue, 1200L);
+            return;
+        }
         if (commandMicBusy || micMode == MicMode.COMMAND_LISTENING) {
+            return;
+        }
+        // Do not speak over Media3 or another active media session. Keep the
+        // existing shared TTS queue pending and drain it after playback stops.
+        if (mediaPlayingBusy) {
+            if (!assistantQueue.isEmpty() || !notificationQueue.isEmpty()) {
+                mainHandler.postDelayed(this::scheduleDrainSpeechQueue, 1200L);
+            }
             return;
         }
         if (isPhoneCallInProgress()) {

@@ -13,6 +13,7 @@ const paymentSheet = readFileSync('src/components/PaymentMethodBottomSheet.tsx',
 const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
+const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 
 assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
@@ -21,6 +22,18 @@ assert.ok(!app.includes('app-main-scroll-region-nav-hidden'),
 assert.ok(
   app.includes("position: 'fixed'") && app.includes('left: 0') && app.includes('right: 0') && app.includes('bottom: 0'),
   'The mobile bottom bar must be anchored to the viewport bottom.');
+
+assert.ok(mainActivity.includes('cutoutTouchesTopEdge'),
+  'A landscape side cutout must never be treated as a vertical safe-top reservation for the whole app.');
+assert.ok(mainActivity.includes('float contentSafeTop = cutoutTouchesTopEdge'),
+  'Only a cutout intersecting the physical top edge may push the shared app viewport down.');
+assert.ok(mainActivity.includes('public void onConfigurationChanged(Configuration newConfig)'),
+  'Android orientation changes must explicitly refresh native WindowInsets after the WebView resizes.');
+assert.ok(mainActivity.includes('uiHandler.postDelayed(refreshViewportInsets, 420L)'),
+  'The shared viewport must remeasure after the landscape/portrait layout settles.');
+assert.match(mainActivity,
+  /boolean landscape = getResources\(\)\.getConfiguration\(\)\.orientation[\s\S]*?int horizontalLeft = landscape \? 0 : sysInsets\.left;[\s\S]*?int horizontalRight = landscape \? 0 : sysInsets\.right;[\s\S]*?view\.setPadding\(horizontalLeft, 0, horizontalRight, bottom\);/,
+  'Landscape display-cutout insets must not become native root padding that leaves a blank gutter across the whole app; CSS still receives exact cutout metrics.');
 
 assert.ok(css.includes('--vl-bottom-nav-height: calc(110px + env(safe-area-inset-bottom, 0px))'),
   'The mobile navigation height must include the Android safe-area inset.');
@@ -34,6 +47,9 @@ assert.ok(!css.includes('app-main-scroll-region-nav-hidden'),
   'The hidden navigation must not trigger a max-height layout change in the shared viewport.');
 assert.ok(css.includes('position: fixed !important') && css.includes('bottom: 0 !important'),
   'The nav positioning must be immune to conflicting normal-flow styles.');
+assert.ok(css.includes('.app-canvas > main.app-main-scroll-region.vl-bottom-nav-reclaimed')
+  && css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px)) !important'),
+  'Auto-hidden 7-tab navigation must reclaim only its reserved bottom strip while preserving the safe-top inset.');
 assert.ok(css.includes('max-height: 100dvh !important'),
   'Web video fullscreen must reclaim the viewport height reserved for the hidden nav.');
 assert.ok(css.includes('bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;'),

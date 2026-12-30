@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "libraryVersion": "2026.12.30.1",
+  "title": "Thư viện kiến thức offline VĨ LƯƠNG BUSINESS",
+  "updatedAt": "2026-12-30",
+  "packs": [
+    {
+      "id": "bách-khoa",
+      "title": "Bách khoa tổng hợp",
+      "description": "Kiến thức nền tảng đa lĩnh vực",
+      "version": 1,
+      "entryCount": 3,
+      "file": "bách-khoa.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "khoa-hoc-giao-duc",
+      "title": "Khoa học – giáo dục",
+      "description": "Phương pháp học và tư duy khoa học",
+      "version": 1,
+      "entryCount": 3,
+      "file": "khoa-hoc-giao-duc.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "lich-van-hoa-viet",
+      "title": "Lịch – văn hóa Việt Nam",
+      "description": "Kiến thức lịch và phong tục cơ bản",
+      "version": 1,
+      "entryCount": 3,
+      "file": "lich-van-hoa-viet.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "tu-dien-ngon-ngu",
+      "title": "Từ điển – ngôn ngữ",
+      "description": "Cách dùng từ và giao tiếp",
+      "version": 1,
+      "entryCount": 3,
+      "file": "tu-dien-ngon-ngu.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "lich-su",
+      "title": "Lịch sử",
+      "description": "Phương pháp đọc và hiểu lịch sử",
+      "version": 1,
+      "entryCount": 3,
+      "file": "lich-su.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "dia-ly",
+      "title": "Địa lý",
+      "description": "Địa lý tự nhiên và kinh tế",
+      "version": 1,
+      "entryCount": 3,
+      "file": "dia-ly.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "thien-van",
+      "title": "Thiên văn",
+      "description": "Kiến thức thiên văn cơ bản",
+      "version": 1,
+      "entryCount": 3,
+      "file": "thien-van.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "toan-hoc",
+      "title": "Toán học",
+      "description": "Toán học ứng dụng",
+      "version": 1,
+      "entryCount": 3,
+      "file": "toan-hoc.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "vat-ly",
+      "title": "Vật lý",
+      "description": "Cơ học, nhiệt và điện cơ bản",
+      "version": 1,
+      "entryCount": 3,
+      "file": "vat-ly.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "hoa-hoc",
+      "title": "Hóa học",
+      "description": "Hóa học nền tảng và an toàn",
+      "version": 1,
+      "entryCount": 3,
+      "file": "hoa-hoc.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "sinh-hoc",
+      "title": "Sinh học",
+      "description": "Sinh học cơ bản",
+      "version": 1,
+      "entryCount": 3,
+      "file": "sinh-hoc.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "suc-khoe",
+      "title": "Đời sống – sức khỏe",
+      "description": "Thông tin sức khỏe phổ thông, không thay thế khám bệnh",
+      "version": 1,
+      "entryCount": 3,
+      "file": "suc-khoe.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "cong-nghe-dien-tu",
+      "title": "Công nghệ – điện tử",
+      "description": "Thiết bị điện tử và công nghệ số",
+      "version": 1,
+      "entryCount": 3,
+      "file": "cong-nghe-dien-tu.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "doi-song",
+      "title": "Đời sống – kỹ năng",
+      "description": "Kỹ năng thực tế và tổ chức công việc",
+      "version": 1,
+      "entryCount": 3,
+      "file": "doi-song.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "phap-luat",
+      "title": "Pháp luật – tài chính",
+      "description": "Kiến thức khái quát; cần kiểm tra quy định hiện hành",
+      "version": 1,
+      "entryCount": 3,
+      "file": "phap-luat.json",
+      "domain": "Tổng hợp"
+    },
+    {
+      "id": "may-moc-giay-da",
+      "title": "Máy móc ngành giày da",
+      "description": "Máy may, chặt, lạng, gò, mài và ép",
+      "version": 1,
+      "entryCount": 5,
+      "file": "may-moc-giay-da.json",
+      "domain": "Chuyên ngành"
+    },
+    {
+      "id": "ba-lo-tui-xach",
+      "title": "Ba lô – túi xách",
+      "description": "Kết cấu, công đoạn và máy chuyên dụng",
+      "version": 1,
+      "entryCount": 4,
+      "file": "ba-lo-tui-xach.json",
+      "domain": "Chuyên ngành"
+    },
+    {
+      "id": "vat-lieu-da-keo",
+      "title": "Vật liệu – da – keo",
+      "description": "Da, giả da, vải, chỉ và chất kết dính",
+      "version": 1,
+      "entryCount": 4,
+      "file": "vat-lieu-da-keo.json",
+      "domain": "Chuyên ngành"
+    },
+    {
+      "id": "quy-trinh-san-xuat",
+      "title": "Quy trình sản xuất",
+      "description": "Rập, cắt, may, lắp ráp và kiểm tra chất lượng",
+      "version": 1,
+      "entryCount": 3,
+      "file": "quy-trinh-san-xuat.json",
+      "domain": "Chuyên ngành"
+    },
+    {
+      "id": "bao-tri-sua-loi",
+      "title": "Bảo trì – sửa lỗi",
+      "description": "Chẩn đoán máy và phụ tùng",
+      "version": 1,
+      "entryCount": 4,
+      "file": "bao-tri-sua-loi.json",
+      "domain": "Chuyên ngành"
+    },
+    {
+      "id": "may-dap-in-logo",
+      "title": "Máy dập – in logo",
+      "description": "Ép nhiệt, dập nổi, dập chìm và in nhũ",
+      "version": 1,
+      "entryCount": 3,
+      "file": "may-dap-in-logo.json",
+      "domain": "Chuyên ngành"
+    }
+  ]
+}

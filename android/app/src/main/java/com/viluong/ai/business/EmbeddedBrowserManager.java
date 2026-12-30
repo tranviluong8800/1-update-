@@ -284,6 +284,11 @@ public final class EmbeddedBrowserManager {
         return INSTANCE;
     }
 
+    /** True while Chromium owns the Activity content with its fullscreen custom view. */
+    public boolean isCustomViewFullscreenActive() {
+        return customView != null && fullscreenContainer != null;
+    }
+
     private static String normalizeSafeWebUrl(String raw) {
         if (raw == null) return null;
         String trimmed = raw.trim();
@@ -972,7 +977,7 @@ public final class EmbeddedBrowserManager {
                         // in the left safe rail. Other horizontal swipes switch app tabs
                         // from anywhere outside Android's outer system-gesture strips.
                         if (leftSafeRail && dx > 0f) {
-                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
+                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return false;}})()";
                             evaluateJavascript(canUseEdgeBackExpression, value -> {
                                 if (Boolean.TRUE.toString().equals(value)) {
                                     tabSwipeDispatched = true;
@@ -981,7 +986,7 @@ public final class EmbeddedBrowserManager {
                             });
                         } else if (!browserFullscreenMode) {
                             // Keep native page carousels/sideways scroll regions in control.
-                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
+                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return false;}})()";
                             evaluateJavascript(canSwitchExpression, value -> {
                                 if (Boolean.TRUE.toString().equals(value)) {
                                     tabSwipeDispatched = true;
@@ -1265,9 +1270,9 @@ public final class EmbeddedBrowserManager {
             }
 
             /**
-             * Chromium supplies the orientation requested by the HTML5 video element through
-             * this overload. Respect it so portrait-start playback can enter the actual
-             * landscape video surface instead of showing an empty portrait custom view.
+             * Chromium may supply an orientation hint through this overload, but the app's
+             * fullscreen contract is always landscape. Both overloads share the same
+             * lifecycle so the no-hint YouTube path cannot remain in portrait.
              */
             @Override
             public void onShowCustomView(View view, int requestedOrientation, CustomViewCallback callback) {
@@ -1414,7 +1419,7 @@ public final class EmbeddedBrowserManager {
                         inferPackageHint(url)
                     );
                 }
-                view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx){var n=window.__vlTabSwipeTarget;if(!n)return true;if(n.closest&&n.closest('input,textarea,select,[type=range],[role=slider],[contenteditable=true],video,audio'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
+                view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx,x,y){var n=window.__vlTabSwipeTarget;try{if(Number.isFinite(x)&&Number.isFinite(y)){var hit=document.elementFromPoint(x,y+window.scrollY);if(hit)n=hit;}}catch(e){}if(!n)return false;if(n.closest&&n.closest('input,textarea,select,canvas,iframe,svg,[draggable=true],[type=range],[role=slider],[role=application],[contenteditable=true],video,audio,[class*=captcha i],[id*=captcha i],[data-testid*=captcha i]'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
                 if (isYouTubeMediaUrl(url)) {
                     applyYouTubeDefaultAudio(view);
                 }
@@ -1588,6 +1593,10 @@ public final class EmbeddedBrowserManager {
         }
         if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
             webView.setVisibility(View.GONE);
+        } else if (customView != null) {
+            // HTML5 fullscreen owns the window. A late bounds sync from React must not
+            // re-show the docked WebView (elevation 12) on top of the video.
+            webView.setVisibility(View.GONE);
         } else if (boundWidth < 40 || boundHeight < 40) {
             webView.setVisibility(View.GONE);
         } else if (isVisible) {
@@ -1614,15 +1623,14 @@ public final class EmbeddedBrowserManager {
             return;
         }
 
-        // Save orientation now, but do not rotate the Activity before Chromium's
-        // custom video surface has been attached. HONOR firmware can invalidate the
-        // SurfaceView when orientation changes during onShowCustomView().
+        // HTML5 video fullscreen must be landscape even when Chromium invokes the
+        // one-argument callback (which carries no orientation hint). Save the Activity's
+        // current request for an exact restore when fullscreen exits.
+        // Apply the rotation only after the custom surface is attached below, giving
+        // Chromium a stable fullscreen owner before Android changes the viewport.
+        final int targetOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
         previousCustomViewRequestedOrientation = act.getRequestedOrientation();
         customViewRequestedOrientationSaved = true;
-        final int targetOrientation = requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            || requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_BEHIND
-            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            : requestedOrientation;
 
         customView = view;
         customViewCallback = callback;
@@ -1654,6 +1662,8 @@ public final class EmbeddedBrowserManager {
         );
         container.addView(view, surfaceParams);
         fullscreenContainer = container;
+        // Stay above the docked browser (elevation 12) and any other sibling.
+        container.setElevation(100f);
 
         FrameLayout.LayoutParams fullscreenParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1680,15 +1690,19 @@ public final class EmbeddedBrowserManager {
         container.requestLayout();
         view.requestLayout();
 
-        // Rotate only after the custom view is in the window and has received its
-        // first layout. This avoids rotating/detaching Chromium's SurfaceView mid-handoff.
+        // Do not cause a configuration change for the common two-argument callback.
+        // If the page explicitly requested an orientation through Chromium's
+        // orientation overload, apply only that declared request after first layout.
         mainHandler.post(() -> {
             if (customView != view || fullscreenContainer != container
                 || act.isFinishing() || act.isDestroyed()) return;
             try {
-                act.setRequestedOrientation(targetOrientation);
+                if (act.getRequestedOrientation() != targetOrientation) {
+                    act.setRequestedOrientation(targetOrientation);
+                }
             } catch (Throwable orientationError) {
-                android.util.Log.w("ViLuongWebView", "Could not apply video fullscreen orientation", orientationError);
+                android.util.Log.e("ViLuongWebView",
+                    "Could not force landscape orientation for HTML5 video fullscreen", orientationError);
             }
             container.requestLayout();
             view.requestLayout();
@@ -1752,11 +1766,9 @@ public final class EmbeddedBrowserManager {
                 window.setStatusBarColor(Color.BLACK);
                 window.setNavigationBarColor(Color.BLACK);
                 if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
-                // Do not force a configuration/orientation change for WebView custom-view
-                // fullscreen. YouTube's player can lose its fullscreen surface and return
-                // to the channel home when HONOR dispatches Activity pause/resume during
-                // the forced landscape transition. Keep the current device orientation;
-                // immersive system bars and the MATCH_PARENT custom view provide fullscreen.
+                // Orientation is requested by showCustomViewInternal only after the
+                // Chromium custom surface has been attached. This method owns window/insets
+                // only; it must not issue a competing orientation request.
             } else {
                 if (!unifiedFullscreenStateSaved) return;
                 Window window = unifiedFullscreenWindow;

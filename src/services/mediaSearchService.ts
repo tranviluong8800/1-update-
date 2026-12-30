@@ -235,6 +235,49 @@ async function searchYouTubeDataApi(
   return results;
 }
 
+async function searchYouTubeFirst(
+  rawQuery: string,
+  kind: MediaItemKind,
+  limit = 6
+): Promise<MediaTrackItem[]> {
+  const query = kind === 'movie' && !/phim|movie|trailer|full/i.test(rawQuery)
+    ? `${rawQuery} phim`
+    : rawQuery;
+
+  // On Android, prefer the existing native YouTube resolver, then use the
+  // official YouTube Data API as a fallback. Both return verified video IDs
+  // for the existing in-app YouTube IFrame player; no second player is created.
+  if (isNativeAndroid()) {
+    const nativeYt = await nativeResolveYouTubeTrack(query, limit);
+    if (nativeYt.ok && nativeYt.items.length > 0) {
+      const nativeTracks = nativeYt.items
+        .filter((item) => Boolean(item.videoId && VALID_YT_ID.test(item.videoId)))
+        .map((item): MediaTrackItem => {
+          const videoId = String(item.videoId).trim();
+          const title = decodeHtmlEntities(item.title || rawQuery);
+          const artist = decodeHtmlEntities(item.artist || 'YouTube');
+          return {
+            id: `yt-native-${videoId}`,
+            kind,
+            title,
+            artist,
+            sourceId: 'youtube',
+            sourceLabel: 'YouTube (Trực tiếp)',
+            thumbnailUrl: item.thumbnailUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            playableInApp: true,
+            isSearchOnly: false,
+            youtubeVideoId: videoId,
+            externalUrl: item.externalUrl || `https://www.youtube.com/watch?v=${videoId}`,
+            externalOptions: buildOfficialExternalOptions(title, kind, videoId),
+          };
+        });
+      if (nativeTracks.length > 0) return nativeTracks;
+    }
+  }
+
+  return searchYouTubeDataApi(query, kind, limit);
+}
+
 async function searchBackendMediaEndpoint(
   query: string,
   kind: MediaItemKind,
@@ -433,6 +476,24 @@ export async function searchLegalMedia(
         note: 'Đã nhận diện URL video trực tiếp. Video sẽ mở bằng Native Media3; hỗ trợ MP4, HLS và DASH nếu nguồn không khóa DRM.',
       };
     }
+
+    // Voice movie commands must search YouTube first and immediately hand the
+    // verified video ID to the existing in-app player. Licensed archive/backend
+    // results remain fallback sources only when YouTube has no embeddable match.
+    const youtubeItems = await searchYouTubeFirst(query, kind, limit);
+    if (youtubeItems.length > 0) {
+      const first = youtubeItems[0];
+      return {
+        ok: true,
+        query,
+        kind,
+        items: youtubeItems,
+        playableItems: youtubeItems,
+        fallbackSearchUrl: first.externalUrl,
+        externalOptions: first.externalOptions,
+        note: `Tìm thấy ${youtubeItems.length} video YouTube phù hợp cho "${query}". Đang mở trực tiếp trong trình phát của tab Web.`,
+      };
+    }
   }
 
   let items: MediaTrackItem[] = [];
@@ -477,34 +538,6 @@ export async function searchLegalMedia(
     // Preserve the official YouTube Data API as fallback.
     if (items.length === 0) {
       items = await searchYouTubeDataApi(query, kind, limit);
-    }
-
-    // 2B. Native Android YouTube search resolver (for in-app YouTube iframe path)
-    if (items.length === 0 && isNativeAndroid()) {
-      const nativeYt = await nativeResolveYouTubeTrack(query, limit);
-      if (nativeYt.ok && nativeYt.items.length > 0) {
-        items = nativeYt.items
-          .filter((it) => Boolean(it.videoId && VALID_YT_ID.test(it.videoId)))
-          .map((it) => {
-            const vid = String(it.videoId).trim();
-            const title = decodeHtmlEntities(it.title || query);
-            const artist = decodeHtmlEntities(it.artist || 'YouTube');
-            return {
-              id: `yt-native-${vid}`,
-              kind,
-              title,
-              artist,
-              sourceId: 'youtube' as const,
-              sourceLabel: 'YouTube (Trực tiếp)',
-              thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-              playableInApp: true,
-              isSearchOnly: false,
-              youtubeVideoId: vid,
-              externalUrl: it.externalUrl || `https://www.youtube.com/watch?v=${vid}`,
-              externalOptions: buildOfficialExternalOptions(title, kind, vid),
-            };
-          });
-      }
     }
 
     // 3. Music legal preview fallback via iTunes Search API

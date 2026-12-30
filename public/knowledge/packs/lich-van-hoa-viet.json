@@ -1,0 +1,41 @@
+{
+  "id": "lich-van-hoa-viet",
+  "title": "Lịch – văn hóa Việt Nam",
+  "description": "Kiến thức lịch và phong tục cơ bản",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "lich-van-hoa-viet-1",
+      "question": "âm lịch Việt Nam",
+      "answer": "Âm lịch Việt Nam là âm dương lịch, tháng bắt đầu theo sóc và có tháng nhuận để điều chỉnh với năm Mặt Trời. Ngày âm lịch cần tính theo múi giờ và quy tắc thiên văn.",
+      "keywords": [
+        "âm lịch",
+        "lịch âm",
+        "tháng nhuận"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "lich-van-hoa-viet-2",
+      "question": "tiết khí",
+      "answer": "Hai mươi bốn tiết khí chia đường đi biểu kiến của Mặt Trời thành các khoảng 15 độ kinh độ hoàng đạo; ngày bắt đầu có thể thay đổi theo năm.",
+      "keywords": [
+        "tiết khí",
+        "lập xuân"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "lich-van-hoa-viet-3",
+      "question": "phong tục ngày Tết",
+      "answer": "Phong tục Tết khác nhau theo vùng và gia đình. Khi giải thích nên phân biệt tập quán phổ biến với quy định bắt buộc hoặc niềm tin cá nhân.",
+      "keywords": [
+        "tết",
+        "phong tục"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

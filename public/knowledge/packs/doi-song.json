@@ -1,0 +1,40 @@
+{
+  "id": "doi-song",
+  "title": "Đời sống – kỹ năng",
+  "description": "Kỹ năng thực tế và tổ chức công việc",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "doi-song-1",
+      "question": "5S tại nơi làm việc",
+      "answer": "5S thường gồm sàng lọc, sắp xếp, sạch sẽ, săn sóc/chuẩn hóa và sẵn sàng/kỷ luật. Mục tiêu là giảm lãng phí và làm nơi làm việc dễ kiểm soát.",
+      "keywords": [
+        "5s",
+        "nhà xưởng"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "doi-song-2",
+      "question": "quản lý tồn kho",
+      "answer": "Theo dõi mã hàng, đơn vị tính, số lượng nhập xuất, tồn, vị trí và thời điểm cập nhật. Kiểm kê định kỳ giúp phát hiện chênh lệch.",
+      "keywords": [
+        "tồn kho",
+        "kiểm kê"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "doi-song-3",
+      "question": "quản lý công việc",
+      "answer": "Mỗi việc nên có người phụ trách, kết quả cần đạt, hạn hoàn thành và trạng thái; ưu tiên việc có ảnh hưởng lớn hoặc rủi ro cao.",
+      "keywords": [
+        "quản lý",
+        "công việc"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

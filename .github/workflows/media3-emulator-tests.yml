@@ -10,6 +10,9 @@ on:
       - 'android/app/src/androidTest/java/com/viluong/ai/business/AppLaunchSmokeInstrumentedTest.java'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/WindowInsetsFullscreenInstrumentedTest.java'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/WebTabGestureInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/WebViewCustomFullscreenSurfaceInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/WebViewFullscreenRotationCompositionInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/GeckoViewEngineTrialInstrumentedTest.java'
       - 'tests/webTabGestureRegression.test.ts'
       - 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'
       - 'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java'
@@ -137,7 +140,7 @@ jobs:
           test -s "$ANDROID_AVD_HOME/media3-api35.ini"
           emulator -list-avds | grep -Fx media3-api35
           adb start-server
-          emulator -avd media3-api35 -port 5554 -no-window -gpu swiftshader_indirect \
+          emulator -avd media3-api35 -port 5554 -accel off -no-window -gpu swiftshader_indirect \
             -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none \
             -memory 4096 -cores 4 -wipe-data > "$RUNNER_TEMP/media3-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/media3-emulator.pid"

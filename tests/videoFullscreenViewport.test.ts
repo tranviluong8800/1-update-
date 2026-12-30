@@ -29,8 +29,9 @@ assert.doesNotMatch(shell, /\b(?:min-)?height:\s*100(?:svh|dvh|vh)\b/,
 const stageMatch = css.match(/\.vl-video-fullscreen-shell\s*>\s*\.vl-video-fullscreen-stage\s*\{([\s\S]*?)\n\}/);
 assert.ok(stageMatch, 'Fullscreen stage CSS must exist');
 assert.ok(stageMatch[1].includes('position: absolute !important;')
-  && stageMatch[1].includes('inset: 0 !important;'),
-  'Video stage must fill the shell from all four edges');
+  && stageMatch[1].includes('inset: 0 !important;')
+  && stageMatch[1].includes('background: #000 !important;'),
+  'Generic fullscreen stage must retain its original black backing.');
 assert.ok(tabWeb.includes('vl-video-fullscreen-shell'),
   'TabWeb must continue to apply the fullscreen shell to the active player');
 const popupClass = tabWeb.match(/: videoPopupOpen\s*\?\s*'([^']+)'/);
@@ -46,16 +47,27 @@ assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px
   'The floating popup must remain draggable while preserving its centered anchor.');
 
 
-assert.ok(tabWeb.includes('if (videoFullscreen && videoFullscreenControlsVisible)'),
-  'Native fullscreen video bounds must account for visible React controls.');
-assert.ok(tabWeb.includes("data-vl-video-controls-top") && tabWeb.includes("querySelector<HTMLElement>"),
-  'Native video bounds must read the top controls row from the live fullscreen layout.');
-assert.ok(tabWeb.includes("data-vl-video-controls-bottom") && tabWeb.includes("querySelector<HTMLElement>"),
-  'Native video bounds must read the bottom seek/control row from the live fullscreen layout.');
-assert.ok(tabWeb.includes('y = videoTop;') && tabWeb.includes('height = Math.max(1, videoBottom - videoTop);'),
-  'Native video surface must stop before the visible controls so React controls are not covered.');
-assert.ok(tabWeb.includes('When controls auto-hide, restore the') && tabWeb.includes('full host bounds'),
-  'Native video surface must return to full size after controls auto-hide to avoid a permanent blank band.');
+assert.doesNotMatch(tabWeb, /if\s*\(videoFullscreen\s*&&\s*videoFullscreenControlsVisible\)/,
+  'Native fullscreen video geometry must never shrink when React controls appear or disappear.');
+assert.doesNotMatch(tabWeb, /y = videoTop|videoBottom - videoTop/,
+  'Fullscreen controls must not crop the native video surface.');
+const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
+assert.ok(mainActivity.includes('setImmersiveVideoMode(boolean enabled'),
+  'Android must still own immersive bars and orientation for fullscreen video.');
+const videoSurfaceSource = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
+assert.ok(videoSurfaceSource.includes('nativeSetImmersiveVideoMode(true)')
+  && videoSurfaceSource.includes('nativeSetVideoOrientation(\'landscape\')'),
+  'The single app-WebView player must retain native immersive fullscreen and landscape rotation.');
+assert.doesNotMatch(videoSurfaceSource, /vl-native-youtube-underlay-active|nativeYouTubeFullscreen/,
+  'Fullscreen must not make the app WebView transparent to reveal a second YouTube WebView.');
+assert.ok(tabWeb.includes('singleWebViewYouTube: isNativeAndroid()')
+  && tabWeb.includes('Boolean(track?.directPlaybackUrl)'),
+  'Android TabWeb must render YouTube inside the app WebView and reserve native overlay surfaces for direct Media3 URLs.');
+assert.doesNotMatch(css, /vl-native-youtube-underlay-active/,
+  'The obsolete two-WebView transparent underlay CSS must be removed.');
+assert.ok(css.includes('.vl-video-fullscreen-stage,\n.vl-video-fullscreen-host')
+  && css.includes('background-color: #000000 !important;'),
+  'The single WebView fullscreen stage must keep a stable black backing behind the YouTube iframe.');
 
 assert.ok(tabWeb.includes('data-video-display={videoDisplayMode}'),
   'Fullscreen video stage must expose the selected display mode to its real rendering surface.');
@@ -78,7 +90,6 @@ assert.ok(tabWeb.includes('gesture.duration <= 0 && videoYtPlayerRef.current && 
 console.log('Video fullscreen viewport edge-sizing regression: 12 assertions passed.');
 
 
-const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
 const nativeBridge = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
 assert.ok(nativeBridge.includes('nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController'),
   'Media3 PlayerView must remain hidden until its MediaController is attached.');
@@ -93,10 +104,20 @@ assert.doesNotMatch(css, /@media \(orientation: portrait\)\s*\{\s*\.vl-video-ful
   'Portrait CSS must not override the selected fullscreen aspect/display mode.');
 
 assert.ok(mainActivity.includes('runAfterVideoWindowLayoutSettles')
-  && mainActivity.includes('stableFrames[0] >= 2'),
+  && mainActivity.includes('stableFrames[0] >= 3')
+  && mainActivity.includes('uptimeMillis() - startedAt >= 8000L')
+  && mainActivity.includes('callback.accept(false)'),
   'Android fullscreen transition must wait for stable native decor layout.');
-assert.ok(nativeBridge.includes('setImmersiveVideoMode(enabled, () ->')
-  && nativeBridge.includes('setVideoOrientationMode(mode, () ->'),
+assert.ok(nativeBridge.includes('setImmersiveVideoMode(enabled, success ->')
+  && nativeBridge.includes('setVideoOrientationMode(mode, success ->'),
   'Capacitor fullscreen calls must resolve after native layout settles.');
 assert.ok(surfaceSource.includes('vl-native-video-window-settled'),
   'Native fullscreen completion must trigger a fresh viewport measurement.');
+assert.ok(surfaceSource.indexOf("nativeSetVideoOrientation('landscape')") < surfaceSource.indexOf('nativeSetImmersiveVideoMode(true)'),
+  'Android must confirm landscape before enabling immersive fullscreen.');
+assert.ok(surfaceSource.includes('vl-native-video-fullscreen-failed')
+  && tabWeb.includes('vl-native-video-fullscreen-failed'),
+  'A failed native landscape transition must cancel fullscreen instead of leaving a black portrait screen.');
+assert.ok(nativeBridge.includes('success -> {')
+  && nativeBridge.includes('ret.put("ok", success)'),
+  'The native bridge must report the actual orientation/fullscreen result.');

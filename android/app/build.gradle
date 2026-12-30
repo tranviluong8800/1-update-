@@ -82,6 +82,8 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    // GeckoView is test-only during the parallel browser-engine evaluation; it is NOT packaged in the production APK.
+    androidTestImplementation "org.mozilla.geckoview:geckoview:162.0.20261218144139"
 }
 
 apply from: 'capacitor.build.gradle'

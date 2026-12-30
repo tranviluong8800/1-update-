@@ -1,0 +1,40 @@
+{
+  "id": "suc-khoe",
+  "title": "Đời sống – sức khỏe",
+  "description": "Thông tin sức khỏe phổ thông, không thay thế khám bệnh",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "suc-khoe-1",
+      "question": "sơ cứu bỏng nhiệt",
+      "answer": "Làm mát vùng bỏng bằng nước sạch mát đang chảy trong khoảng 20 phút nếu có thể; không chườm đá, không bôi kem đánh răng hoặc chất không rõ. Bỏng sâu, rộng, ở mặt/tay/sinh dục hoặc trẻ nhỏ cần trợ giúp y tế khẩn cấp.",
+      "keywords": [
+        "bỏng",
+        "sơ cứu"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "suc-khoe-2",
+      "question": "đọc nhãn thuốc",
+      "answer": "Kiểm tra hoạt chất, hàm lượng, liều, chống chỉ định, hạn dùng và hướng dẫn. Không tự tăng liều hoặc dùng thuốc kê đơn của người khác.",
+      "keywords": [
+        "thuốc",
+        "nhãn thuốc"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "suc-khoe-3",
+      "question": "giới hạn thông tin sức khỏe",
+      "answer": "Kho kiến thức chỉ cung cấp thông tin phổ thông; không chẩn đoán, kê đơn hay thay thế nhân viên y tế. Triệu chứng nặng hoặc cấp cứu cần liên hệ cơ sở y tế.",
+      "keywords": [
+        "sức khỏe",
+        "y tế"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

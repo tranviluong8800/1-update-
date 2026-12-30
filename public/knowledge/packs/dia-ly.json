@@ -1,0 +1,41 @@
+{
+  "id": "dia-ly",
+  "title": "Địa lý",
+  "description": "Địa lý tự nhiên và kinh tế",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "dia-ly-1",
+      "question": "kinh độ vĩ độ",
+      "answer": "Vĩ độ đo góc bắc hoặc nam so với xích đạo; kinh độ đo góc đông hoặc tây so với kinh tuyến gốc. Tọa độ cần kèm hệ quy chiếu khi dùng kỹ thuật.",
+      "keywords": [
+        "kinh độ",
+        "vĩ độ",
+        "tọa độ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "dia-ly-2",
+      "question": "khí hậu và thời tiết",
+      "answer": "Thời tiết mô tả trạng thái khí quyển trong thời gian ngắn; khí hậu là đặc trưng thống kê dài hạn của thời tiết tại một khu vực.",
+      "keywords": [
+        "khí hậu",
+        "thời tiết"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "dia-ly-3",
+      "question": "bản đồ tỷ lệ",
+      "answer": "Tỷ lệ bản đồ 1:n nghĩa là một đơn vị trên bản đồ tương ứng n đơn vị cùng loại ngoài thực địa, nếu bản đồ không bị co giãn.",
+      "keywords": [
+        "tỷ lệ bản đồ",
+        "bản đồ"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

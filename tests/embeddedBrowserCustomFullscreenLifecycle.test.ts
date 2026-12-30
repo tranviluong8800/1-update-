@@ -14,8 +14,14 @@ assert.match(nativeBrowser,
   /showCustomViewInternal\(view, requestedOrientation, callback\)/,
   'Both WebChromeClient fullscreen overloads must use the same custom-view lifecycle.');
 assert.match(nativeBrowser,
-  /previousCustomViewRequestedOrientation = act\.getRequestedOrientation\(\)[\s\S]*?targetOrientation = requestedOrientation[\s\S]*?SCREEN_ORIENTATION_SENSOR_LANDSCAPE[\s\S]*?mainHandler\.post\(\(\) -> \{[\s\S]*?act\.setRequestedOrientation\(targetOrientation\)/,
-  'Fullscreen must save orientation, select sensor landscape when no hint exists, and rotate only after the custom surface is attached.');
+  /targetOrientation = ActivityInfo\.SCREEN_ORIENTATION_LANDSCAPE/,
+  'Every HTML5 video fullscreen entry must target landscape, including Chromium callbacks with no orientation hint.');
+assert.match(nativeBrowser,
+  /previousCustomViewRequestedOrientation = act\.getRequestedOrientation\(\);[\s\S]{0,120}customViewRequestedOrientationSaved = true/,
+  'The Activity orientation must be saved for both Chromium fullscreen callback overloads.');
+assert.match(nativeBrowser,
+  /act\.setRequestedOrientation\(targetOrientation\)/,
+  'The native browser must apply landscape after the custom video surface is attached.');
 assert.match(nativeBrowser,
   /if \(customViewRequestedOrientationSaved\)[\s\S]*?act\.setRequestedOrientation\(restoreOrientation\)/,
   'The Activity orientation must be restored when the custom video surface exits.');
@@ -38,6 +44,10 @@ assert.match(nativeBrowser,
 assert.match(nativeBrowser,
   /current\.width != ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?current\.height != ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?view\.setLayoutParams/,
   'The custom surface must be restored to MATCH_PARENT on every fullscreen layout change.');
+
+assert.doesNotMatch(nativeBrowser,
+  /setZOrderMediaOverlay\(true\)/,
+  'Do not force Chromium video surfaces into the media-overlay plane; this is isolated as an A/B regression trial for the HONOR fullscreen black band.');
 
 assert.match(nativeBrowser,
   /container\.addOnLayoutChangeListener\([\s\S]*?view\.requestLayout\(\)[\s\S]*?ViewCompat\.requestApplyInsets\(view\)/,

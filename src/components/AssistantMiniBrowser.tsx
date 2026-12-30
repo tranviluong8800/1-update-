@@ -47,6 +47,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { Icon3D } from './Icon3D';
 import { lookupProductsPublic } from '../services/publicWebLookup';
 import { isNetworkConnected } from '../services/apiKeyManager';
 import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
@@ -323,6 +324,24 @@ export const AssistantMiniBrowser = forwardRef<
       return Array.isArray(parsed) ? parsed.filter((p) => p && typeof p.url === 'string' && /^https?:\/\//i.test(p.url)).slice(0, 100) : [];
     } catch { return []; }
   });
+  // Browser Speed Dial shortcuts are independent from bookmarks and persist on this device.
+  const [speedDialShortcuts, setSpeedDialShortcuts] = useState<Array<{ id: string; title: string; url: string }>>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('vl_web_speed_dial_v1') || '[]');
+      return Array.isArray(parsed)
+        ? parsed.filter((item) => item && typeof item.title === 'string' && typeof item.url === 'string' && /^https?:\/\//i.test(item.url)).slice(0, 24)
+        : [];
+    } catch { return []; }
+  });
+  const [speedDialFormOpen, setSpeedDialFormOpen] = useState(false);
+  const [speedDialTitle, setSpeedDialTitle] = useState('');
+  const [speedDialUrl, setSpeedDialUrl] = useState('');
+  const [speedDialError, setSpeedDialError] = useState('');
+  const persistSpeedDial = useCallback((next: Array<{ id: string; title: string; url: string }>) => {
+    setSpeedDialShortcuts(next);
+    try { localStorage.setItem('vl_web_speed_dial_v1', JSON.stringify(next)); } catch { /* Browser storage may be unavailable. */ }
+  }, []);
+
   const [pendingDownloadUrl, setPendingDownloadUrl] = useState<string | null>(null);
   const [detectedMediaCandidates, setDetectedMediaCandidates] = useState<Array<{ url: string; kind: 'audio' | 'video'; width: number; height: number; mime: string; fileName: string; label: string }>>([]);
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
@@ -1831,6 +1850,40 @@ export const AssistantMiniBrowser = forwardRef<
     }));
   }, [pushSnapshot, updateTab]);
 
+  const openSpeedDialForm = useCallback(() => {
+    const current = activeTabRef.current;
+    const currentUrl = current?.pageUrl || (current?.videoId ? `https://www.youtube.com/watch?v=${current.videoId}` : '');
+    setSpeedDialTitle(current?.pageTitle && current.pageTitle !== 'Trang chủ' ? current.pageTitle : '');
+    setSpeedDialUrl(currentUrl);
+    setSpeedDialError('');
+    setSpeedDialFormOpen(true);
+  }, []);
+
+  const handleAddSpeedDialShortcut = useCallback(() => {
+    const title = speedDialTitle.trim();
+    const rawUrl = speedDialUrl.trim();
+    const safeUrl = sanitizeHttpUrl(rawUrl);
+    if (!title || !safeUrl) {
+      setSpeedDialError('Nhập tên và địa chỉ HTTPS/HTTP hợp lệ.');
+      return;
+    }
+    if (speedDialShortcuts.some((item) => item.url === safeUrl)) {
+      setSpeedDialError('Trang này đã được ghim.');
+      return;
+    }
+    persistSpeedDial([...speedDialShortcuts, { id: `speed-${Date.now()}`, title: title.slice(0, 48), url: safeUrl }].slice(0, 24));
+    setSpeedDialFormOpen(false);
+    setSpeedDialTitle('');
+    setSpeedDialUrl('');
+    setSpeedDialError('');
+    onStatusToast?.('Đã ghim trang vào Trang chủ Web.');
+  }, [onStatusToast, persistSpeedDial, speedDialShortcuts, speedDialTitle, speedDialUrl]);
+
+  const handleRemoveSpeedDialShortcut = useCallback((id: string) => {
+    persistSpeedDial(speedDialShortcuts.filter((item) => item.id !== id));
+  }, [persistSpeedDial, speedDialShortcuts]);
+
+
   const handleAddTab = useCallback(() => {
     if (tabsRef.current.length >= MAX_OPEN_TABS) {
       showFloatingToast({
@@ -2590,7 +2643,9 @@ export const AssistantMiniBrowser = forwardRef<
       }}
       className={`app-card overflow-hidden flex flex-col border border-white/60 shadow-[0_18px_48px_rgba(37,99,235,0.18)] transition-[box-shadow,border-color] duration-200 ${browserFullScreen ? 'fixed inset-x-0 top-[var(--content-safe-top,44px)] bottom-0 z-[90] h-auto w-full min-h-0 rounded-none border-0' : ''} ${
         fullScreenMode
-          ? 'h-[calc(100dvh-var(--content-safe-top,44px)-var(--vl-bottom-nav-height,110px))] min-h-0'
+          ? (bottomNavHidden
+              ? 'h-[calc(100dvh-var(--content-safe-top,44px))] min-h-0'
+              : 'h-[calc(100dvh-var(--content-safe-top,44px)-var(--vl-bottom-nav-height,110px))] min-h-0')
           : expanded
             ? 'h-[76svh] min-h-[420px]'
             : 'h-[56svh] min-h-[380px]'
@@ -2602,8 +2657,8 @@ export const AssistantMiniBrowser = forwardRef<
           onSubmit={(e) => { e.preventDefault(); addressInputRef.current?.blur(); setKeyboardInputFocused(false); runSearch(activeTab.inputValue, { source: 'web' }); }}
           className="vl-web-address-bar shrink-0 flex items-center gap-1.5 px-2 py-2 border-b border-white/35 bg-gradient-to-r from-sky-500/15 via-indigo-500/10 to-violet-500/15"
         >
-          <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} aria-label="Quay lại" className="p-2 rounded-xl hover:bg-white/55 disabled:opacity-30 shrink-0">
-            <ArrowLeft className="w-4 h-4" />
+          <button type="button" onClick={handleGoHome} aria-label="Trang chủ Web" title="Trang chủ Web" className="shrink-0 rounded-xl border border-white/55 bg-white/55 p-1.5 shadow-[0_3px_8px_rgba(30,64,175,.18)] active:scale-95">
+            <Icon3D name="home" size={32} className="drop-shadow-[0_3px_3px_rgba(30,64,175,.28)]" />
           </button>
           <button
             type="button"
@@ -3556,6 +3611,66 @@ export const AssistantMiniBrowser = forwardRef<
                 dùng tìm kiếm thật và liên kết công khai chính thức — không tạo sản phẩm hay giá giả.
               </p>
             </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wide opacity-75">Trang web đã ghim</p>
+                <span className="text-[10px] app-text-muted">{speedDialShortcuts.length}/24</span>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {speedDialShortcuts.map((shortcut) => (
+                  <div key={shortcut.id} className="group relative min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => openPageInternally(shortcut.url, shortcut.title)}
+                      title={shortcut.url}
+                      className="flex min-h-[82px] w-full flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/65 bg-gradient-to-br from-white/80 via-sky-50/75 to-violet-100/75 px-1.5 py-2 text-center shadow-[0_5px_14px_rgba(59,76,190,.12)] backdrop-blur-xl active:scale-[.97]"
+                    >
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/80 bg-gradient-to-br from-blue-500 via-indigo-600 to-violet-600 text-lg font-black text-white shadow-[0_4px_10px_rgba(59,76,190,.3)]">
+                        {shortcut.title.trim().charAt(0).toLocaleUpperCase()}
+                      </span>
+                      <span className="w-full truncate text-[10px] font-extrabold">{shortcut.title}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSpeedDialShortcut(shortcut.id)}
+                      aria-label={`Bỏ ghim ${shortcut.title}`}
+                      title="Bỏ ghim"
+                      className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full border border-white bg-rose-600 text-white shadow-md"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={openSpeedDialForm}
+                  disabled={speedDialShortcuts.length >= 24}
+                  className="flex min-h-[82px] flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-indigo-300/80 bg-gradient-to-br from-white/55 to-violet-100/60 px-1.5 py-2 text-indigo-700 shadow-sm disabled:opacity-40"
+                >
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/80 bg-white/75 shadow-inner"><Plus className="h-6 w-6" /></span>
+                  <span className="text-[10px] font-extrabold">Thêm trang</span>
+                </button>
+              </div>
+              {speedDialFormOpen && (
+                <div className="rounded-2xl border border-indigo-200/80 bg-white/85 p-3 shadow-lg backdrop-blur-xl">
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-xs font-black">Ghim trang web</p>
+                    <button type="button" onClick={() => setSpeedDialFormOpen(false)} aria-label="Đóng form ghim trang" className="rounded-full p-1 text-slate-500"><X className="h-4 w-4" /></button>
+                  </div>
+                  <div className="space-y-2">
+                    <input value={speedDialTitle} onChange={(event) => setSpeedDialTitle(event.target.value)} maxLength={48} placeholder="Tên trang (ví dụ: YouTube)" aria-label="Tên trang web ghim" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-indigo-400" />
+                    <input value={speedDialUrl} onChange={(event) => setSpeedDialUrl(event.target.value)} inputMode="url" placeholder="https://example.com" aria-label="Địa chỉ trang web ghim" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-indigo-400" />
+                    {speedDialError && <p role="alert" className="text-[10px] font-semibold text-rose-600">{speedDialError}</p>}
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setSpeedDialFormOpen(false)} className="rounded-xl bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-600">Hủy</button>
+                      <button type="button" onClick={handleAddSpeedDialShortcut} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[11px] font-extrabold text-white shadow-md">Ghim trang</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
 
             <div className="space-y-1.5">
               <p className="text-[11px] font-extrabold uppercase tracking-wide opacity-75">

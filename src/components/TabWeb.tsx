@@ -205,6 +205,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState, savedVolume, videoMuted, videoPlaybackRate,
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
     enabled: !assistantMediaSafeMode,
+    singleWebViewYouTube: isNativeAndroid(),
   });
 
   // Keep the Media3 picture inside the existing React video rectangle.
@@ -213,12 +214,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const shouldShowNativeSurface = isNativeAndroid()
       && !assistantMediaSafeMode
       && isTabActive
-      // MainActivity-owned PiP still needs the active surface (notably the
-      // native YouTube WebView). Only a separate NativeVideoPlayerActivity
-      // temporarily takes ownership of the Media3 output and hides this one.
+      // The native surface in this TabWeb path belongs to direct Media3 media only.
+      // YouTube renders inside the main app WebView to avoid a second overlapping WebView.
       && !nativeVideoActivityActive
       && playerState.activeChannel === 'video'
-      && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);
+      && Boolean(track?.directPlaybackUrl);
     const hideSurface = () => {
       const generation = nextNativeVideoSurfaceLayoutGeneration();
       const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
@@ -249,27 +249,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
         let width = rect.width;
         let height = rect.height;
 
-        // The Android YouTube WebView / Media3 view is a separate native child
-        // brought to the front of the app WebView. CSS z-index cannot place the
-        // React controls above that native child. While fullscreen controls are
-        // visible, bound the native video to the actual video viewport between
-        // the top and bottom control rows. When controls auto-hide, restore the
-        // full host bounds so no empty black strip remains.
-        if (videoFullscreen && videoFullscreenControlsVisible) {
-          const section = videoPopupRef.current;
-          const topControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-top="true"]');
-          const bottomControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-bottom="true"]');
-          const topRect = topControls?.getBoundingClientRect();
-          const bottomRect = bottomControls?.getBoundingClientRect();
-          const videoTop = topRect && topRect.height > 0
-            ? Math.max(rect.top, Math.min(rect.bottom, topRect.bottom))
-            : rect.top;
-          const videoBottom = bottomRect && bottomRect.height > 0
-            ? Math.min(rect.bottom, Math.max(videoTop, bottomRect.top))
-            : rect.bottom;
-          y = videoTop;
-          height = Math.max(1, videoBottom - videoTop);
-        }
+        // The native Media3 surface follows the measured React host in non-fullscreen
+        // mode. YouTube itself stays inside this app WebView, including fullscreen;
+        // no second native YouTube WebView is positioned underneath the React controls.
+
 
         const generation = nextNativeVideoSurfaceLayoutGeneration();
         // DOMRect coordinates are CSS pixels. Pass the browser's actual CSS-to-device
@@ -280,15 +263,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
         );
         const bounds = { x, y, width, height, visible: width > 1 && height > 1, generation, pixelRatio };
         const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation, pixelRatio };
-        if (track?.directPlaybackUrl) {
-          // Hide the previously active native player surface before placing Media3.
-          void nativeSetYouTubeSurfaceBounds(hidden);
-          void nativeSetVideoSurfaceBounds(bounds);
-        } else {
-          // YouTube uses its own WebView; never leave the Media3 PlayerView visible behind it.
-          void nativeSetVideoSurfaceBounds(hidden);
-          void nativeSetYouTubeSurfaceBounds(bounds);
-        }
+        // The separate native YouTube WebView is not used by TabWeb anymore.
+        // Keep it hidden and position only the Media3 surface for direct video URLs.
+        void nativeSetYouTubeSurfaceBounds(hidden);
+        void nativeSetVideoSurfaceBounds(bounds);
       });
     };
     syncBounds();
@@ -300,11 +278,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(syncBounds);
       observer.observe(host);
-      const section = videoPopupRef.current;
-      const topControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-top="true"]');
-      const bottomControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-bottom="true"]');
-      if (topControls) observer.observe(topControls);
-      if (bottomControls) observer.observe(bottomControls);
     }
     return () => {
       disposed = true;
@@ -325,7 +298,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     systemPipActive,
     nativeVideoActivityActive,
     videoFullscreen,
-    videoFullscreenControlsVisible,
     assistantMediaSafeMode,
   ]);
 
@@ -535,6 +507,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
       return true;
     });
   }, [videoFullscreen, isTabActive]);
+
+  // If Android cannot confirm landscape, cancel CSS fullscreen instead of
+  // leaving the user on a black portrait screen.
+  useEffect(() => {
+    const handleNativeFullscreenFailure = () => setUnifiedVideoFullscreen(false);
+    window.addEventListener('vl-native-video-fullscreen-failed', handleNativeFullscreenFailure);
+    return () => window.removeEventListener('vl-native-video-fullscreen-failed', handleNativeFullscreenFailure);
+  }, []);
 
   // Reset fullscreen safely when leaving Web tab or when video stops
   useEffect(() => {

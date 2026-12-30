@@ -1,0 +1,40 @@
+{
+  "id": "lich-su",
+  "title": "Lịch sử",
+  "description": "Phương pháp đọc và hiểu lịch sử",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "lich-su-1",
+      "question": "đọc sử liệu",
+      "answer": "Cần xác định tác giả, thời điểm tạo lập, mục đích, đối tượng tiếp nhận và khoảng cách giữa sự kiện với lúc ghi chép.",
+      "keywords": [
+        "sử liệu",
+        "lịch sử"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "lich-su-2",
+      "question": "đối chiếu nguồn",
+      "answer": "Một sự kiện nên được đối chiếu nhiều nguồn độc lập; tách dữ kiện có chứng cứ khỏi diễn giải và tranh luận của sử gia.",
+      "keywords": [
+        "đối chiếu",
+        "nguồn lịch sử"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "lich-su-3",
+      "question": "niên đại",
+      "answer": "Khi ghi niên đại cần nói rõ lịch đang dùng (dương lịch, âm lịch), quy ước trước/sau Công nguyên và độ chắc chắn của mốc thời gian.",
+      "keywords": [
+        "niên đại",
+        "mốc thời gian"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

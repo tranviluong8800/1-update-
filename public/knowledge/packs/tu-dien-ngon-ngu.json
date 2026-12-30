@@ -1,0 +1,40 @@
+{
+  "id": "tu-dien-ngon-ngu",
+  "title": "Từ điển – ngôn ngữ",
+  "description": "Cách dùng từ và giao tiếp",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "tu-dien-ngon-ngu-1",
+      "question": "từ đồng nghĩa",
+      "answer": "Từ đồng nghĩa có nghĩa gần nhau nhưng sắc thái, ngữ cảnh và mức độ trang trọng có thể khác. Nên chọn từ theo câu cụ thể.",
+      "keywords": [
+        "đồng nghĩa",
+        "từ vựng"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "tu-dien-ngon-ngu-2",
+      "question": "dịch thuật kỹ thuật",
+      "answer": "Khi dịch thuật ngữ kỹ thuật, giữ nhất quán một thuật ngữ cho cùng một bộ phận; lần đầu có thể ghi tiếng Việt kèm thuật ngữ gốc trong ngoặc.",
+      "keywords": [
+        "dịch thuật",
+        "thuật ngữ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "tu-dien-ngon-ngu-3",
+      "question": "viết hướng dẫn thao tác",
+      "answer": "Hướng dẫn tốt nêu điều kiện trước khi làm, từng bước theo thứ tự, tiêu chí hoàn thành và cảnh báo an toàn tại đúng bước liên quan.",
+      "keywords": [
+        "hướng dẫn",
+        "quy trình"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

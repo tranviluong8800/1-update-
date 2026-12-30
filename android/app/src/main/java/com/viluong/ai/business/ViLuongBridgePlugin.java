@@ -205,6 +205,8 @@ public class ViLuongBridgePlugin extends Plugin {
     private static volatile String pendingVoiceCommand = null;
     private static volatile boolean pendingVoiceLocked = false;
     private static volatile String pendingVoiceTrigger = null;
+    private static final String PAYMENT_ALERT_ACTION_PREFS = "vl_payment_alert_action_queue";
+    private static final String KEY_PENDING_PAYMENT_ALERT_ACTION = "pending_action_json";
     private final AtomicLong speechSessionSeq = new AtomicLong(0L);
     private volatile boolean isSpeechActive = false;
 
@@ -308,6 +310,7 @@ public class ViLuongBridgePlugin extends Plugin {
         activeInstance = this;
         AiForegroundService.loadConfig(getContext());
         flushPendingMediaSessionActions();
+        flushPendingMachinePaymentAlertAction();
         if (pendingVoiceCommand != null && !pendingVoiceCommand.trim().isEmpty()) {
             long sid = pendingVoiceSessionId;
             String cmd = pendingVoiceCommand;
@@ -344,6 +347,7 @@ public class ViLuongBridgePlugin extends Plugin {
             AiForegroundService.reconcileBackgroundService(getContext(), "plugin_resume");
             emitAssistantBackgroundStateChanged(getContext(), "plugin_resume");
             emitQuickSettingsFeatureStateChanged(getContext(), "plugin_resume");
+            flushPendingMachinePaymentAlertAction();
         } catch (Throwable ignored) {
         }
     }
@@ -388,6 +392,23 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean spokenByNative,
         String profileId
     ) {
+        emitNotificationEvent(uniqueKey, notifId, postTime, pkg, appName, sender,
+                message, logLine, spokenByNative, profileId, false);
+    }
+
+    public static void emitNotificationEvent(
+        String uniqueKey,
+        int notifId,
+        long postTime,
+        String pkg,
+        String appName,
+        String sender,
+        String message,
+        String logLine,
+        boolean spokenByNative,
+        String profileId,
+        boolean assistantWorkOverlayShown
+    ) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null) {
             try {
@@ -402,6 +423,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 data.put("message", message);
                 data.put("logLine", logLine);
                 data.put("spokenByNative", spokenByNative);
+                data.put("assistantWorkOverlayShown", assistantWorkOverlayShown);
                 inst.notifyListeners("nativeNotification", data, true);
             } catch (Throwable ignored) {
             }
@@ -435,6 +457,55 @@ public class ViLuongBridgePlugin extends Plugin {
         pendingVoiceLocked = isLocked;
         pendingVoiceTrigger = trig;
         return false;
+    }
+
+    public static void emitMachinePaymentAlertAction(
+            Context context, String action, String notificationId, String profileId,
+            String packageName, String appName, String sender, String message, boolean bankSource
+    ) {
+        if (context == null) return;
+        try {
+            JSObject data = new JSObject();
+            data.put("action", action == null ? "skip" : action);
+            data.put("notificationId", notificationId == null ? "" : notificationId);
+            data.put("profileId", profileId == null ? "0" : profileId);
+            data.put("packageName", packageName == null ? "" : packageName);
+            data.put("appName", appName == null ? "" : appName);
+            data.put("sender", sender == null ? "" : sender);
+            data.put("message", message == null ? "" : message);
+            data.put("bankSource", bankSource);
+            ViLuongBridgePlugin inst = getLiveBridgeInstance();
+            if (inst != null) {
+                inst.notifyListeners("machinePaymentAlertAction", data, true);
+            } else {
+                context.getSharedPreferences(PAYMENT_ALERT_ACTION_PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(KEY_PENDING_PAYMENT_ALERT_ACTION, data.toString()).apply();
+            }
+            if ("create".equals(action)) {
+                Intent open = new Intent(context, MainActivity.class);
+                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                context.startActivity(open);
+            }
+        } catch (Throwable error) {
+            Log.e(TAG, "Could not dispatch native machine payment alert action", error);
+        }
+    }
+
+    private void flushPendingMachinePaymentAlertAction() {
+        try {
+            String raw = getContext().getSharedPreferences(
+                    PAYMENT_ALERT_ACTION_PREFS, Context.MODE_PRIVATE
+            ).getString(KEY_PENDING_PAYMENT_ALERT_ACTION, "");
+            if (raw == null || raw.trim().isEmpty()) return;
+            JSObject data = new JSObject(raw);
+            notifyListeners("machinePaymentAlertAction", data, true);
+            getContext().getSharedPreferences(
+                    PAYMENT_ALERT_ACTION_PREFS, Context.MODE_PRIVATE
+            ).edit().remove(KEY_PENDING_PAYMENT_ALERT_ACTION).apply();
+        } catch (Throwable error) {
+            Log.w(TAG, "Pending machine payment action could not be restored", error);
+        }
     }
 
     public static void emitFloatingBubbleState(long sessionId, String state, String text) {
@@ -2132,7 +2203,19 @@ public class ViLuongBridgePlugin extends Plugin {
             || pkgLower.contains("messenger")
             || pkgLower.contains("telegram")
             || pkgLower.contains("whatsapp")
-            || pkgLower.contains("viber")) {
+            || pkgLower.contains("viber")
+            || pkgLower.contains("wechat")
+            || pkgLower.contains("weixin")
+            || pkgLower.contains("tencent.mm")
+            || pkgLower.contains("instagram")
+            || pkgLower.contains("threads")
+            || pkgLower.contains("line")
+            || pkgLower.contains("signal")
+            || pkgLower.contains("discord")
+            || pkgLower.contains("skype")
+            || pkgLower.contains("kakao")
+            || pkgLower.contains("snapchat")
+            || pkgLower.contains("imo")) {
             return "social";
         }
         return isSystem ? "system" : "business";
@@ -3734,9 +3817,27 @@ public class ViLuongBridgePlugin extends Plugin {
         int quietEnd = call.getInt("quietEndHour", 7);
         boolean bankTransferEnabled = call.getBoolean("bankTransferEnabled", true);
         boolean depositDebtEnabled = call.getBoolean("depositDebtEnabled", true);
+        boolean missedCallEnabled = call.getBoolean("missedCallEnabled", true);
+        boolean unansweredMessageEnabled = call.getBoolean("unansweredMessageEnabled", true);
+        boolean unansweredMessageReminderEnabled = call.getBoolean("unansweredMessageReminderEnabled", true);
+        boolean repeatUnansweredMessageReminderEnabled = call.getBoolean("repeatUnansweredMessageReminderEnabled", false);
+        boolean respectDeviceDnd = call.getBoolean("respectDeviceDoNotDisturb", false);
+        String messagePackagesCsv = call.getString("messagePackagesCsv", "com.zing.zalo,com.facebook.orca,com.facebook.mlite,com.google.android.apps.messaging");
         NotificationReaderService.setProactiveAssistantEnabled(getContext(), enabled, voiceEnabled, quietEnabled, quietStart, quietEnd);
-        NotificationReaderService.setProactiveAssistantGroupsEnabled(getContext(), bankTransferEnabled, depositDebtEnabled);
-        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); result.put("bankTransferEnabled", bankTransferEnabled); result.put("depositDebtEnabled", depositDebtEnabled); call.resolve(result);
+        NotificationReaderService.setProactiveAssistantGroupsEnabled(getContext(), bankTransferEnabled, depositDebtEnabled, missedCallEnabled, unansweredMessageEnabled, messagePackagesCsv);
+        NotificationReaderService.setUnansweredMessageReminderConfig(getContext(), unansweredMessageReminderEnabled, repeatUnansweredMessageReminderEnabled);
+        getContext().getSharedPreferences(NotificationReaderService.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean(NotificationReaderService.KEY_RESPECT_DEVICE_DND, respectDeviceDnd).apply();
+        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); result.put("bankTransferEnabled", bankTransferEnabled); result.put("depositDebtEnabled", depositDebtEnabled); result.put("missedCallEnabled", missedCallEnabled); result.put("unansweredMessageEnabled", unansweredMessageEnabled); result.put("unansweredMessageReminderEnabled", unansweredMessageReminderEnabled); result.put("repeatUnansweredMessageReminderEnabled", repeatUnansweredMessageReminderEnabled); call.resolve(result);
+    }
+
+    @PluginMethod
+    public void cancelUnansweredMessageReminder(PluginCall call) {
+        String notificationKey = call.getString("notificationKey", "");
+        NotificationReaderService.cancelUnansweredMessageReminder(getContext(), notificationKey);
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
     }
 
     @PluginMethod
@@ -5958,6 +6059,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 jsItem.put("message", item.optString("message", ""));
                 jsItem.put("logLine", item.optString("logLine", ""));
                 jsItem.put("timestamp", item.optLong("timestamp", 0L));
+                jsItem.put("assistantWorkBackgroundHandled", item.optBoolean("assistantWorkBackgroundHandled", false));
                 arr.put(jsItem);
             } catch (Exception ignored) {
             }
@@ -7132,9 +7234,10 @@ public class ViLuongBridgePlugin extends Plugin {
         Activity activity = getActivity();
         JSObject ret = new JSObject();
         if (activity instanceof MainActivity) {
-            ((MainActivity) activity).setVideoOrientationMode(mode, () -> {
-                ret.put("ok", true);
+            ((MainActivity) activity).setVideoOrientationMode(mode, success -> {
+                ret.put("ok", success);
                 ret.put("mode", "landscape".equalsIgnoreCase(mode) ? "landscape" : "auto");
+                if (!success) ret.put("error", "Android không xác nhận được hướng màn hình yêu cầu.");
                 call.resolve(ret);
             });
             return;
@@ -7163,8 +7266,12 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
         Activity activity = getActivity();
         if (activity instanceof MainActivity) {
-            ((MainActivity) activity).setImmersiveVideoMode(enabled, () -> {
-                JSObject ret = new JSObject(); ret.put("ok", true); ret.put("enabled", enabled); call.resolve(ret);
+            ((MainActivity) activity).setImmersiveVideoMode(enabled, success -> {
+                JSObject ret = new JSObject();
+                ret.put("ok", success);
+                ret.put("enabled", enabled);
+                if (!success) ret.put("error", "Android không hoàn tất được chế độ toàn màn hình.");
+                call.resolve(ret);
             });
         } else {
             JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", "MainActivity không khả dụng."); call.resolve(ret);

@@ -1137,7 +1137,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       setActiveEmbed(null);
       setShowMiniBrowser(false);
       onSetWebMediaPlayerVisible(true);
-      onNavigateTab('web');
+      onNavigateTab('web', { assistantMovieSession: true });
 
       const outcome = await playOrSearchMedia(query, 'movie', {
         openSearchAutomatically: false,
@@ -3459,7 +3459,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         missCountRef.current = nextMiss;
         if (nextMiss >= 3) {
           missCountRef.current = 0;
-          const boosted = Math.min(60, (settings.micSensitivityBoostPercent ?? 0) + 20);
+          const boosted = Math.min(100, (settings.micSensitivityBoostPercent ?? 0) + 20);
           onUpdateSettings({ micSensitivityBoostPercent: boosted });
           const hint = 'Anh bấm giữ nút nguồn 2 giây hoặc lắc máy 2 cái để gọi em nhé.';
           showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: hint });

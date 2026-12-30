@@ -41,8 +41,18 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
     const enqueueNativeFullscreenTransition = (active: boolean) => {
       const applyTransition = async () => {
         if (active) {
-          await nativeSetImmersiveVideoMode(true);
-          await nativeSetVideoOrientation('landscape');
+          // Rotate first. Never hide system bars or paint the immersive window
+          // until Android has positively confirmed a stable landscape layout.
+          const landscapeReady = await nativeSetVideoOrientation('landscape');
+          if (!landscapeReady) {
+            window.dispatchEvent(new Event('vl-native-video-fullscreen-failed'));
+            return;
+          }
+          const immersiveReady = await nativeSetImmersiveVideoMode(true);
+          if (!immersiveReady) {
+            window.dispatchEvent(new Event('vl-native-video-fullscreen-failed'));
+            return;
+          }
         } else {
           await nativeSetImmersiveVideoMode(false);
           await nativeSetVideoOrientation('auto');
@@ -145,9 +155,8 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         // Android fullscreen is already made immersive by the native window.
         // WebView's VisualViewport can continue reporting the pre-immersive
         // safe rectangle (or stale offsets) after rotation; applying those
-        // insets here shrinks the portal and the separately-positioned native
-        // YouTube WebView, producing a large black band. Use the full layout
-        // viewport on Android and retain VisualViewport handling in browsers.
+        // insets here shrinks the single app-WebView player surface. Use the full
+        // layout viewport on Android and retain VisualViewport handling in browsers.
         const insets = isNativeAndroid()
           ? { left: 0, top: 0, right: 0, bottom: 0 }
           : computeVideoViewportInsets(

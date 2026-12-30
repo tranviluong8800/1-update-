@@ -78,6 +78,17 @@ public class MainActivity extends BridgeActivity {
     private Float originalVideoWindowBrightness = null;
     private boolean videoPictureInPictureRequested = false;
     private boolean videoFullscreenWindowActive = false;
+
+    /** Read on the UI thread by the native YouTube surface layout owner. */
+    public boolean isVideoFullscreenWindowActive() {
+        return videoFullscreenWindowActive;
+    }
+
+    /** Includes Chromium WebView custom-view fullscreen, not only the native Media3 player. */
+    private boolean isAnyVideoFullscreenActive() {
+        return videoFullscreenWindowActive
+            || EmbeddedBrowserManager.getInstance().isCustomViewFullscreenActive();
+    }
     // Restore the device's previous cutout policy after video fullscreen exits.
     // -1 means this Activity has not acquired the fullscreen cutout override.
     private int savedVideoCutoutMode = -1;
@@ -102,30 +113,46 @@ public class MainActivity extends BridgeActivity {
     private volatile WindowInsetsCompat lastWindowInsets = null;
 
 
-    /** Wait for two stable native decor frames after Android changes the video window. */
-    private void runAfterVideoWindowLayoutSettles(boolean requireLandscape, Runnable callback) {
+    /** Wait for a stable native decor layout and verify landscape before fullscreen proceeds. */
+    private void runAfterVideoWindowLayoutSettles(boolean requireLandscape, Consumer<Boolean> callback) {
         if (callback == null) return;
         runOnUiThread(() -> {
-            final View decor = getWindow() != null ? getWindow().getDecorView() : null;
-            if (decor == null || isFinishing() || isDestroyed()) { callback.run(); return; }
+            final Window window = getWindow();
+            final View decor = window != null ? window.getDecorView() : null;
+            if (decor == null || isFinishing() || isDestroyed()) {
+                callback.accept(false);
+                return;
+            }
             final int[] previous = { -1, -1 };
             final int[] stableFrames = { 0 };
             final long startedAt = android.os.SystemClock.uptimeMillis();
             final Runnable[] check = new Runnable[1];
             check[0] = () -> {
-                if (isFinishing() || isDestroyed()) { callback.run(); return; }
-                int width = decor.getWidth();
-                int height = decor.getHeight();
-                boolean orientationReady = !requireLandscape
-                    || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+                if (isFinishing() || isDestroyed()) {
+                    callback.accept(false);
+                    return;
+                }
+                final int width = decor.getWidth();
+                final int height = decor.getHeight();
+                final boolean landscape = getResources().getConfiguration().orientation
+                    == Configuration.ORIENTATION_LANDSCAPE && width > height;
+                final boolean orientationReady = !requireLandscape || landscape;
                 if (width > 0 && height > 0 && orientationReady
-                    && width == previous[0] && height == previous[1]) stableFrames[0]++;
-                else stableFrames[0] = 0;
+                    && width == previous[0] && height == previous[1]) {
+                    stableFrames[0]++;
+                } else {
+                    stableFrames[0] = 0;
+                }
                 previous[0] = width;
                 previous[1] = height;
-                if (stableFrames[0] >= 2
-                    || android.os.SystemClock.uptimeMillis() - startedAt >= 2200L) {
-                    callback.run();
+
+                if (stableFrames[0] >= 3) {
+                    callback.accept(true);
+                } else if (android.os.SystemClock.uptimeMillis() - startedAt >= 8000L) {
+                    android.util.Log.e("ViLuongMainActivity",
+                        "Video window layout did not settle; landscape=" + landscape
+                            + ", decor=" + width + "x" + height);
+                    callback.accept(false);
                 } else {
                     decor.postOnAnimation(check[0]);
                 }
@@ -135,7 +162,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     /** Hide system bars and suppress light/cutout gutters while video is fullscreen. */
-    public void setImmersiveVideoMode(boolean enabled, Runnable onSettled) {
+    public void setImmersiveVideoMode(boolean enabled, Consumer<Boolean> onSettled) {
         runOnUiThread(() -> {
             try {
                 videoFullscreenWindowActive = enabled;
@@ -158,7 +185,7 @@ public class MainActivity extends BridgeActivity {
                             + findViewById(android.R.id.content).getPaddingBottom()
                         : "none"));
                 Window window = getWindow();
-                if (window == null) return;
+                if (window == null) { if (onSettled != null) onSettled.accept(false); return; }
                 View decor = window.getDecorView();
                 View content = findViewById(android.R.id.content);
                 if (enabled) {
@@ -227,7 +254,7 @@ public class MainActivity extends BridgeActivity {
                     final View restoreDecor = decor;
                     final View restoreContent = content;
                     Runnable restoreInsets = () -> {
-                        if (videoFullscreenWindowActive || isFinishing() || isDestroyed()) return;
+                        if (isAnyVideoFullscreenActive() || isFinishing() || isDestroyed()) return;
                         if (restoreDecor != null) ViewCompat.requestApplyInsets(restoreDecor);
                         if (restoreContent != null) ViewCompat.requestApplyInsets(restoreContent);
                     };
@@ -235,20 +262,26 @@ public class MainActivity extends BridgeActivity {
                     uiHandler.postDelayed(restoreInsets, 180L);
                     uiHandler.postDelayed(restoreInsets, 420L);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongMainActivity", "Could not apply immersive video mode", error);
+                if (onSettled != null) onSettled.accept(false);
+                return;
             }
             runAfterVideoWindowLayoutSettles(false, onSettled);
         });
     }
 
     /** Lock landscape for fullscreen video controls, or restore sensor orientation. */
-    public void setVideoOrientationMode(String mode, Runnable onSettled) {
+    public void setVideoOrientationMode(String mode, Consumer<Boolean> onSettled) {
         runOnUiThread(() -> {
             try {
                 setRequestedOrientation("landscape".equalsIgnoreCase(mode)
                     ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                     : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongMainActivity", "Could not request video orientation " + mode, error);
+                if (onSettled != null) onSettled.accept(false);
+                return;
             }
             runAfterVideoWindowLayoutSettles("landscape".equalsIgnoreCase(mode), onSettled);
         });
@@ -428,7 +461,7 @@ public class MainActivity extends BridgeActivity {
             String statusHex = prefs.getString(KEY_STATUS_BAR_COLOR, DEFAULT_STATUS_BAR_HEX);
             String navHex = prefs.getString(KEY_NAV_BAR_COLOR, DEFAULT_NAV_BAR_HEX);
             boolean darkIcons = prefs.getBoolean(KEY_DARK_ICONS, true);
-            if (videoFullscreenWindowActive) {
+            if (isAnyVideoFullscreenActive()) {
                 Window window = getWindow();
                 if (window != null) window.getDecorView().setBackgroundColor(Color.BLACK);
                 View content = findViewById(android.R.id.content);
@@ -453,7 +486,7 @@ public class MainActivity extends BridgeActivity {
      * to translate them into the WebView's own viewport coordinate space.
      */
     private void publishMagicCutoutMetrics(WindowInsetsCompat insets) {
-        if (insets == null || videoFullscreenWindowActive) return;
+        if (insets == null || isAnyVideoFullscreenActive()) return;
         try {
             android.webkit.WebView webView =
                 getBridge() != null ? getBridge().getWebView() : null;
@@ -532,11 +565,18 @@ public class MainActivity extends BridgeActivity {
                 pillTop = Math.max(minPillTop, Math.min(maxPillTop, pillTop));
             }
 
-            // Preserve the existing content-safe band and its 6px breathing gap.
-            float contentSafeTop = Math.max(
-                safeTop,
-                pillTop + pillHeight + 6f
-            );
+            // Only a cutout intersecting the physical TOP edge may reserve vertical
+            // content space. In landscape, a punch-hole/camera cutout moves to a
+            // SIDE edge; its Y coordinate is not a safe-top inset. Using its
+            // vertical center here creates the large blank band seen across every tab.
+            boolean cutoutTouchesTopEdge = union != null
+                && cutoutTop <= safeTop + 24f
+                && cutoutBottom > safeTop
+                && cutoutLeft < viewportWidth
+                && cutoutRight > 0f;
+            float contentSafeTop = cutoutTouchesTopEdge
+                ? Math.max(safeTop, pillTop + pillHeight + 6f)
+                : safeTop;
 
             String script = String.format(Locale.US,
                 "(function(){var v={left:%.2f,top:%.2f,right:%.2f,bottom:%.2f,"
@@ -585,7 +625,7 @@ public class MainActivity extends BridgeActivity {
                 ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
                     lastWindowInsets = windowInsets;
                     publishMagicCutoutMetrics(windowInsets);
-                    if (videoFullscreenWindowActive) {
+                    if (isAnyVideoFullscreenActive()) {
                         Insets cutoutInsets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                         );
@@ -601,9 +641,18 @@ public class MainActivity extends BridgeActivity {
                     );
                     Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
                     int bottom = Math.max(sysInsets.bottom, imeInsets.bottom);
-                    // Keep WebView origin at the physical screen top so the camera capsule can align with DisplayCutout.
-                    // App content receives the safe top through --safe-top in CSS instead of native child padding.
-                    view.setPadding(sysInsets.left, 0, sysInsets.right, bottom);
+                    // In landscape, Android may report the camera/display-cutout safe area
+                    // as a large left or right inset. Applying it as root padding creates a
+                    // permanent blank vertical gutter across every app tab and the WebView.
+                    // The exact cutout geometry is already published to the web layer above,
+                    // so keep the native app viewport edge-to-edge horizontally in landscape.
+                    boolean landscape = getResources().getConfiguration().orientation
+                        == Configuration.ORIENTATION_LANDSCAPE;
+                    int horizontalLeft = landscape ? 0 : sysInsets.left;
+                    int horizontalRight = landscape ? 0 : sysInsets.right;
+                    // App content receives safe-area metrics through CSS rather than native
+                    // horizontal padding, preventing the entire app from shrinking in landscape.
+                    view.setPadding(horizontalLeft, 0, horizontalRight, bottom);
                     return WindowInsetsCompat.CONSUMED;
                 });
                 ViewCompat.requestApplyInsets(contentView);
@@ -1121,6 +1170,26 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable error) {
             android.util.Log.w("ViLuongMainActivity", "Could not save Native Shell tab state", error);
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // MainActivity handles orientation changes itself (Manifest configChanges).
+        // Re-dispatch insets after Android has resized the decor/WebView so CSS
+        // receives the new top/side cutout geometry instead of stale portrait data.
+        Runnable refreshViewportInsets = () -> {
+            if (isFinishing() || isDestroyed() || isAnyVideoFullscreenActive()) return;
+            View content = findViewById(android.R.id.content);
+            if (content != null) ViewCompat.requestApplyInsets(content);
+            WindowInsetsCompat latest = content != null
+                ? ViewCompat.getRootWindowInsets(content)
+                : null;
+            if (latest != null) publishMagicCutoutMetrics(latest);
+        };
+        uiHandler.post(refreshViewportInsets);
+        uiHandler.postDelayed(refreshViewportInsets, 180L);
+        uiHandler.postDelayed(refreshViewportInsets, 420L);
     }
 
     @Override

@@ -324,20 +324,23 @@ export function _applyNativeMusicState(payload: {
           if (existing) return existing;
           const title = String(item.title || 'Đang phát nhạc');
           const artist = String(item.artist || 'Nghệ sĩ');
+          const directAudioUrl = String(item.fullTrackAudioUrl || '');
+          const isDirectNativeTrack = /^https?:\/\//i.test(directAudioUrl);
           return {
             id: String(item.id || `native-${title}`),
             kind: 'music' as const,
             title,
             artist,
-            sourceId: 'itunes_preview' as const,
-            sourceLabel: 'Apple Music · Nghe thử 30s',
-            playableInApp: true,
-            isSearchOnly: false,
-            audioPreviewUrl: String(item.audioPreviewUrl || ''),
+            sourceId: (item.sourceId || 'external_search') as MediaTrackItem['sourceId'],
+            sourceLabel: String(item.sourceLabel || (isDirectNativeTrack ? 'Nguồn âm thanh trực tiếp · Media3' : 'Nguồn phát hệ thống')),
+            playableInApp: isDirectNativeTrack,
+            isSearchOnly: !isDirectNativeTrack,
+            ...(isDirectNativeTrack ? { fullTrackAudioUrl: directAudioUrl } : {}),
+            mediaMimeType: String(item.mediaMimeType || ''),
             durationSec: typeof item.durationSec === 'number' ? item.durationSec : undefined,
-            externalUrl: `https://music.youtube.com/search?q=${encodeURIComponent(`${title} ${artist}`)}`,
+            externalUrl: String(item.externalUrl || `https://music.youtube.com/search?q=${encodeURIComponent(`${title} ${artist}`)}`),
             externalOptions: buildOfficialExternalOptions(`${title} ${artist}`, 'music'),
-          };
+          } as MediaTrackItem;
         });
       }
     } catch {

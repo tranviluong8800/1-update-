@@ -14,6 +14,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.net.Uri;
+import android.provider.ContactsContract;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,6 +24,13 @@ import android.os.UserHandle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
+
+import androidx.work.Data;
+import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.PeriodicWorkRequest;
+import androidx.work.WorkManager;
+
+import java.util.concurrent.TimeUnit;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -78,6 +87,21 @@ public class NotificationReaderService extends NotificationListenerService {
     public static final String KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED =
             "proactive_notif_deposit_debt_enabled";
 
+    public static final String KEY_PROACTIVE_MISSED_CALL_ENABLED =
+            "proactive_notif_missed_call_enabled";
+
+    public static final String KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED =
+            "proactive_notif_unanswered_message_enabled";
+
+    public static final String KEY_PROACTIVE_MESSAGE_PACKAGES =
+            "proactive_notif_message_packages";
+
+    public static final String KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED =
+            "unanswered_message_reminder_enabled";
+    public static final String KEY_RESPECT_DEVICE_DND = "respect_device_dnd";
+    public static final String KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED =
+            "repeat_unanswered_message_reminder_enabled";
+
     public static final String KEY_PROACTIVE_QUIET_ENABLED =
             "proactive_notif_quiet_enabled";
 
@@ -97,6 +121,9 @@ public class NotificationReaderService extends NotificationListenerService {
 
     private static final String PROACTIVE_CHANNEL_ID =
             "vl_proactive_work";
+    private static final String MACHINE_PAYMENT_CHANNEL_ID = "vl_machine_payment_alerts";
+    // A new channel ID is intentional: Android does not allow the app to raise
+    // the importance of an already-created user channel programmatically.
 
     private static final long DEDUPE_WINDOW_MS = 3000L;
     private static final long SPOKEN_NOTIFICATION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -1180,6 +1207,172 @@ public class NotificationReaderService extends NotificationListenerService {
                 || combined.contains("incallui");
     }
 
+    private boolean postBackgroundProactiveReminder(
+            String packageName,
+            String appName,
+            String sender,
+            String message,
+            boolean missedCall
+    ) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return false;
+        if (prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false) && isDeviceInDoNotDisturb(this)) return false;
+        boolean voiceEnabled = prefs.getBoolean(KEY_PROACTIVE_VOICE_ENABLED, true)
+                && !isInProactiveQuietHours(prefs);
+        AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+        boolean appForeground = coordinator != null && coordinator.isAppInForeground();
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        boolean locked = keyguard != null && keyguard.isKeyguardLocked();
+        if (appForeground && !locked) return false;
+
+        String cleanSender = sender == null ? "" : sender.trim();
+        String cleanApp = appName == null || appName.trim().isEmpty() ? packageName : appName.trim();
+        String eventType = missedCall ? "missed_call" : "unanswered_message";
+        String dedupeSource = packageName + "|" + eventType + "|" + cleanSender + "|" + (message == null ? "" : message);
+        String dedupeKey = "proactive_bg_" + sha256NotificationContent("", dedupeSource);
+        long now = System.currentTimeMillis();
+        long lastShown = prefs.getLong(dedupeKey, 0L);
+        if (lastShown > 0L && now - lastShown < 10L * 60L * 1000L) return true;
+
+        boolean notificationPosted = false;
+        boolean voiceQueued = false;
+        String title;
+        String body;
+        String speech;
+        if (missedCall) {
+            title = "Cuộc gọi nhỡ";
+            body = cleanSender.isEmpty() ? cleanApp : cleanSender + " · " + cleanApp;
+            speech = "Trợ lý AI Vĩ Lương Business phát hiện anh có cuộc gọi nhỡ "
+                    + (cleanApp.toLowerCase(Locale.ROOT).contains("phone") || cleanApp.toLowerCase(Locale.ROOT).contains("điện thoại") ? "" : cleanApp + " ")
+                    + (cleanSender.isEmpty() ? "nhưng chưa lấy được tên hoặc số người gọi" : "từ " + cleanSender)
+                    + ". Anh kiểm tra lại giúp em nhé.";
+        } else {
+            title = "Tin nhắn mới · chưa xác nhận đã trả lời";
+            body = (cleanSender.isEmpty() ? cleanApp : cleanSender) + " · " + cleanApp
+                    + ". Mở ứng dụng để kiểm tra.";
+            speech = "Trợ lý AI Vĩ Lương Business phát hiện anh có tin nhắn "
+                    + cleanApp
+                    + (cleanSender.isEmpty() ? "" : " từ " + cleanSender)
+                    + " chưa đọc. Anh kiểm tra giúp em nhé.";
+        }
+
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                        PROACTIVE_CHANNEL_ID,
+                        "Nhắc việc chủ động",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                );
+                channel.setDescription("Nhắc tin nhắn cần kiểm tra và cuộc gọi nhỡ");
+                manager.createNotificationChannel(channel);
+            }
+            Intent openIntent = new Intent(this, MainActivity.class);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            if (manager != null) {
+                PendingIntent pendingIntent = PendingIntent.getActivity(
+                        this,
+                        Math.abs(dedupeKey.hashCode()),
+                        openIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
+                );
+                Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? new Notification.Builder(this, PROACTIVE_CHANNEL_ID)
+                        : new Notification.Builder(this);
+                builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setStyle(new Notification.BigTextStyle().bigText(body))
+                        .setContentIntent(pendingIntent)
+                        .setAutoCancel(true)
+                        .setCategory(Notification.CATEGORY_MESSAGE)
+                        .setOnlyAlertOnce(true);
+                manager.notify(Math.abs(dedupeKey.hashCode()), builder.build());
+                notificationPosted = true;
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "PROACTIVE_BACKGROUND_NOTIFICATION_FAILED", error);
+        }
+
+        // Reuse the existing shared AudioCoordinator/TTS. Never create another
+        // TTS engine or take the microphone. AudioCoordinator serializes this
+        // prompt behind Notification Reader speech and pauses while Media3 plays.
+        if (voiceEnabled) {
+            AudioCoordinator audio = coordinator != null
+                    ? coordinator
+                    : AudioCoordinator.getInstance(getApplicationContext());
+            audio.enqueueAssistantSpeech(speech, false, "proactive-bg-" + Math.abs(dedupeKey.hashCode()), null);
+            voiceQueued = true;
+        }
+        boolean handled = notificationPosted || voiceQueued;
+        if (handled) prefs.edit().putLong(dedupeKey, now).apply();
+        return handled;
+    }
+
+    private String resolvePhoneContactName(String rawNumberOrName) {
+        String value = rawNumberOrName == null ? "" : rawNumberOrName.trim();
+        if (value.isEmpty() || !value.matches("^[+0-9][0-9 .()\\-]{6,}$")) return value;
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return value;
+        }
+        android.database.Cursor cursor = null;
+        try {
+            Uri lookupUri = Uri.withAppendedPath(
+                    ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                    Uri.encode(value)
+            );
+            cursor = getContentResolver().query(
+                    lookupUri,
+                    new String[]{ContactsContract.PhoneLookup.DISPLAY_NAME},
+                    null, null, null
+            );
+            if (cursor != null && cursor.moveToFirst()) {
+                String contactName = cursor.getString(0);
+                if (contactName != null && !contactName.trim().isEmpty()) return contactName.trim();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "CONTACT_LOOKUP_FAILED", error);
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return value;
+    }
+
+    private boolean isMissedCallNotification(
+            String pkg, String appName, String sender, String message
+    ) {
+        String combined = stripAccentsLower(
+                String.valueOf(pkg) + " " + String.valueOf(appName) + " "
+                        + String.valueOf(sender) + " " + String.valueOf(message)
+        );
+        boolean callApp = combined.contains("com.zing.zalo")
+                || combined.contains("zalo")
+                || combined.contains("com.facebook.orca")
+                || combined.contains("messenger")
+                || combined.contains("org.telegram.messenger")
+                || combined.contains("telegram")
+                || combined.contains("com.whatsapp")
+                || combined.contains("whatsapp")
+                || combined.contains("com.viber.voip")
+                || combined.contains("viber")
+                || combined.contains("com.google.android.dialer")
+                || combined.contains("com.android.dialer")
+                || combined.contains("com.android.phone")
+                || combined.contains("incallui")
+                || combined.contains("dialer");
+        boolean missed = combined.contains("cuoc goi nho")
+                || combined.contains("cuoc goi bi nho")
+                || combined.contains("bo lo cuoc goi")
+                || combined.contains("bo lo mot cuoc goi")
+                || combined.contains("ban da bo lo cuoc goi")
+                || combined.contains("ban da bo lo mot cuoc goi")
+                || combined.contains("missed call")
+                || combined.contains("missed audio call")
+                || combined.contains("missed voice call")
+                || combined.contains("missed video call");
+        return callApp && missed;
+    }
+
     private static String stripAccentsLower(String input) {
 
         if (input == null) {
@@ -1590,7 +1783,8 @@ public class NotificationReaderService extends NotificationListenerService {
             String sender,
             String message,
             String logLine,
-            String spokenText
+            String spokenText,
+            boolean dndSuppressedAtArrival
     ) {
 
         try {
@@ -1621,6 +1815,7 @@ public class NotificationReaderService extends NotificationListenerService {
             item.put("appName", appName);
             item.put("sender", sender);
             item.put("message", message);
+            item.put("dndSuppressedAtArrival", dndSuppressedAtArrival);
             item.put("logLine", logLine);
 
             item.put(
@@ -1708,6 +1903,33 @@ public class NotificationReaderService extends NotificationListenerService {
                 Log.w(TAG, "Unable to persist encrypted notification snapshot to Room", error);
             }
         });
+    }
+
+    private void markRecentNotificationAssistantWorkBackgroundHandled(String uniqueKey) {
+        if (uniqueKey == null || uniqueKey.trim().isEmpty()) return;
+        try {
+            boolean usePrivateRecentPrefs = migrateLegacyRecentNotificationPrefs(this);
+            SharedPreferences prefs = getSharedPreferences(
+                    usePrivateRecentPrefs ? RECENT_PREFS_NAME : PREFS_NAME,
+                    Context.MODE_PRIVATE
+            );
+            JSONArray recent = new JSONArray(prefs.getString(KEY_RECENT_NOTIF_JSON, "[]"));
+            boolean changed = false;
+            for (int i = 0; i < recent.length(); i++) {
+                JSONObject item = recent.optJSONObject(i);
+                if (item != null && uniqueKey.equals(item.optString("uniqueKey", ""))) {
+                    item.put("assistantWorkBackgroundHandled", true);
+                    changed = true;
+                    break;
+                }
+            }
+            if (changed) {
+                prefs.edit().putString(KEY_RECENT_NOTIF_JSON, recent.toString()).apply();
+                persistRecentNotificationsToRoom(recent);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not persist background Assistant Work completion marker", error);
+        }
     }
 
     public static List<JSONObject> getStoredRecentNotifications(
@@ -1800,6 +2022,11 @@ public class NotificationReaderService extends NotificationListenerService {
                 )
 
                 .apply();
+        if (!enabled) {
+            WorkManager.getInstance(context).cancelAllWorkByTag(
+                    UnansweredMessageReminderWorker.WORK_TAG
+            );
+        }
     }
 
     public static void setProactiveAssistantGroupsEnabled(
@@ -1807,11 +2034,86 @@ public class NotificationReaderService extends NotificationListenerService {
             boolean bankTransferEnabled,
             boolean depositDebtEnabled
     ) {
+        setProactiveAssistantGroupsEnabled(
+                context, bankTransferEnabled, depositDebtEnabled, true, true,
+                "com.zing.zalo,com.facebook.orca,com.facebook.mlite,com.google.android.apps.messaging"
+        );
+    }
+
+    public static void setProactiveAssistantGroupsEnabled(
+            Context context,
+            boolean bankTransferEnabled,
+            boolean depositDebtEnabled,
+            boolean missedCallEnabled,
+            boolean unansweredMessageEnabled,
+            String messagePackagesCsv
+    ) {
         if (context == null) return;
+        Set<String> packages = new HashSet<>();
+        if (messagePackagesCsv != null) {
+            for (String raw : messagePackagesCsv.split(",")) {
+                String value = raw == null ? "" : raw.trim();
+                if (!value.isEmpty() && value.length() <= 180) packages.add(value);
+            }
+        }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_PROACTIVE_BANK_TRANSFER_ENABLED, bankTransferEnabled)
                 .putBoolean(KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED, depositDebtEnabled)
+                .putBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, missedCallEnabled)
+                .putBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, unansweredMessageEnabled)
+                .putStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, packages)
                 .apply();
+        if (!unansweredMessageEnabled || packages.isEmpty()) {
+            WorkManager.getInstance(context).cancelAllWorkByTag(
+                    UnansweredMessageReminderWorker.WORK_TAG
+            );
+        }
+    }
+
+    public static void setUnansweredMessageReminderConfig(
+            Context context,
+            boolean enabled,
+            boolean repeatEnabled
+    ) {
+        if (context == null) return;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, enabled)
+                .putBoolean(KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, repeatEnabled)
+                .apply();
+        WorkManager manager = WorkManager.getInstance(context);
+        if (!enabled) {
+            manager.cancelAllWorkByTag(UnansweredMessageReminderWorker.WORK_TAG);
+            manager.cancelAllWorkByTag(UnansweredMessageReminderWorker.PERIODIC_WORK_TAG);
+        } else if (!repeatEnabled) {
+            // Keep each pending 10-minute first reminder; cancel only recurring jobs.
+            manager.cancelAllWorkByTag(UnansweredMessageReminderWorker.PERIODIC_WORK_TAG);
+        }
+    }
+
+    public static void cancelUnansweredMessageReminder(Context context, String notificationKey) {
+        if (context == null || notificationKey == null || notificationKey.trim().isEmpty()) return;
+        WorkManager manager = WorkManager.getInstance(context);
+        manager.cancelUniqueWork(UnansweredMessageReminderWorker.uniqueWorkName(notificationKey));
+        manager.cancelUniqueWork(UnansweredMessageReminderWorker.uniquePeriodicWorkName(notificationKey));
+    }
+
+    private boolean isProactiveMessagePackage(String packageName, int profileId, SharedPreferences prefs) {
+        if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
+                || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)
+                || !prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
+                || packageName == null) return false;
+        Set<String> configured;
+        if (!prefs.contains(KEY_PROACTIVE_MESSAGE_PACKAGES)) {
+            configured = new HashSet<>(Arrays.asList(
+                    "com.zing.zalo", "com.facebook.orca", "com.facebook.mlite",
+                    "com.google.android.apps.messaging"
+            ));
+        } else {
+            configured = prefs.getStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, new HashSet<>());
+        }
+        int currentProfileId = Math.max(0, android.os.Process.myUid() / 100000);
+        return configured != null && (configured.contains(monitoredAppKey(profileId, packageName))
+                || (profileId == currentProfileId && configured.contains(packageName)));
     }
 
     private boolean isInProactiveQuietHours(
@@ -1881,6 +2183,43 @@ public class NotificationReaderService extends NotificationListenerService {
         ).matcher(source).matches();
     }
 
+    private boolean isSmsBankTransactionNotification(
+            String appName,
+            String sender,
+            String message
+    ) {
+        String source = stripAccentsLower(
+                (appName == null ? "" : appName) + " "
+                        + (sender == null ? "" : sender)
+        );
+        boolean smsSource = Pattern.compile(
+                "(?s).*(com\\.google\\.android\\.apps\\.messaging|com\\.android\\.messaging|com\\.samsung\\.android\\.messaging|com\\.miui\\.sms|com\\.coloros\\.sms|com\\.oppo\\.messaging|sms|tin nhan|messages).*"
+        ).matcher(source).matches();
+        if (!smsSource) return false;
+
+        String normalized = stripAccentsLower(message == null ? "" : message);
+        boolean incoming = Pattern.compile(
+                "(\\+\\s*\\d|ghi co|bao co|nhan duoc|tien vao|tien den|chuyen den|cong tien|credit)"
+        ).matcher(normalized).find();
+        boolean bankMarker = Pattern.compile(
+                "(vcb|vietcombank|acb|mbbank|mb bank|techcombank|bidv|vietinbank|tpbank|vpbank|sacombank|agribank|bien dong so du|thong bao giao dich|bao co|ghi co|tai khoan)"
+        ).matcher(normalized).find()
+                || Pattern.compile(
+                "(vcb|vietcombank|acb|mbbank|techcombank|bidv|vietinbank|tpbank|vpbank|sacombank|agribank)"
+        ).matcher(source).find();
+        Matcher amountMatcher = Pattern.compile("\\d{1,3}(?:[.,]\\d{3})+|\\d{5,}").matcher(message == null ? "" : message);
+        long amount = 0L;
+        while (amountMatcher.find()) {
+            try {
+                long parsed = Long.parseLong(amountMatcher.group().replaceAll("[^0-9]", ""));
+                if (parsed > amount) amount = parsed;
+            } catch (Exception ignored) {}
+        }
+        return incoming && bankMarker && amount >= 50000L
+                && !Pattern.compile("(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)")
+                        .matcher(normalized).find();
+    }
+
     private boolean isStrictMachinePaymentNotification(
             String appName,
             String sender,
@@ -1893,20 +2232,24 @@ public class NotificationReaderService extends NotificationListenerService {
                         + (sender == null ? "" : sender)
         );
 
-        // Match concrete machine/product phrases. A sender merely named "May"
-        // or a generic notification containing the word "máy" is not enough.
+        boolean bankSource = Pattern.compile(
+                "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|\\bmb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
+        ).matcher(normalizedSource).matches();
+        // Vietnamese bank transfer memos are often short and unaccented.
+        // Treat "coc", "mua" and "tien may" as strong payment context only
+        // when the notification is from a bank source.
+        boolean hasStrongPaymentMemo = Pattern.compile(
+                "(?s).*(\\bcoc\\b|\\bmua\\b|tien may).*"
+        ).matcher(normalizedMessage).matches();
+
         boolean hasMachineContext = Pattern.compile(
                 "(?s).*(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may).*"
-        ).matcher(normalizedMessage).matches();
+        ).matcher(normalizedMessage).matches() || (bankSource && hasStrongPaymentMemo);
         if (!hasMachineContext) return false;
 
         boolean hasExplicitPaymentAction = Pattern.compile(
                 "(?s).*(chuyen khoan|chuyen tien|\\bck\\b|gui tien|gui coc|nhan tien|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no).*"
         ).matcher(normalizedMessage).matches();
-
-        boolean bankSource = Pattern.compile(
-                "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|\\bmb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
-        ).matcher(normalizedSource).matches();
 
         if (!bankSource) {
             // Chat/SMS: only an explicit transfer/deposit/payment phrase qualifies.
@@ -1914,15 +2257,29 @@ public class NotificationReaderService extends NotificationListenerService {
         }
 
         long incomingAmount = 0L;
+        // Prefer the explicit credited amount (+5,000,000 or "so tien: ...")
+        // so a long account number elsewhere in the alert is never treated as
+        // the transfer amount.
         Matcher amountMatcher = Pattern.compile(
-                "\\d{1,3}(?:[.,]\\d{3})+|\\d{5,}"
+                "(?:\\+\\s*|(?:so tien|amount|gd|giao dich)\\s*[:=]?\\s*)(\\d{1,3}(?:[.,]\\d{3})+|\\d{5,})",
+                Pattern.CASE_INSENSITIVE
         ).matcher(rawMessage);
-        while (amountMatcher.find()) {
+        if (amountMatcher.find()) {
             try {
-                String digits = amountMatcher.group().replaceAll("[^0-9]", "");
-                long parsed = Long.parseLong(digits);
-                if (parsed > incomingAmount) incomingAmount = parsed;
+                incomingAmount = Long.parseLong(amountMatcher.group(1).replaceAll("[^0-9]", ""));
             } catch (Exception ignored) {
+            }
+        }
+        if (incomingAmount == 0L) {
+            Matcher currencyAmountMatcher = Pattern.compile(
+                    "(\\d{1,3}(?:[.,]\\d{3})+|\\d{5,})\\s*(?:vnd|vnđ|đ|dong|đồng)",
+                    Pattern.CASE_INSENSITIVE
+            ).matcher(rawMessage);
+            if (currencyAmountMatcher.find()) {
+                try {
+                    incomingAmount = Long.parseLong(currencyAmountMatcher.group(1).replaceAll("[^0-9]", ""));
+                } catch (Exception ignored) {
+                }
             }
         }
         boolean hasMinimumAmount = incomingAmount >= 50_000L;
@@ -1931,8 +2288,8 @@ public class NotificationReaderService extends NotificationListenerService {
                 "(\\+\\s*\\d|ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)"
         ).matcher(normalizedMessage).find();
 
-        // An incoming bank credit plus a machine-specific memo is sufficient,
-        // even if the short memo does not repeat "chuyển khoản/đặt cọc".
+        // An incoming bank credit plus a strong short memo is sufficient,
+        // even if the memo does not repeat "chuyển khoản/đặt cọc".
         return hasMinimumAmount && hasIncomingMoneySignal;
     }
 
@@ -2002,10 +2359,6 @@ public class NotificationReaderService extends NotificationListenerService {
 
         Set<String> disabled = loadDisabledPackages();
 
-        if (disabled.contains(profilePackageKey) || disabled.contains(pkg)) {
-            return;
-        }
-
         SharedPreferences prefs = getSharedPreferences(
                 PREFS_NAME,
                 Context.MODE_PRIVATE
@@ -2019,14 +2372,44 @@ public class NotificationReaderService extends NotificationListenerService {
         String appName = pkg;
 
         try {
-
             PackageManager pm = getPackageManager();
-
             appName = pm.getApplicationLabel(
                     pm.getApplicationInfo(pkg, 0)
             ).toString();
-
         } catch (Exception ignored) {
+        }
+
+        // Assistant Work payment classification is independent from Notification
+        // Reader's app allowlist. A bank/Zalo source can be disabled for ordinary
+        // read-aloud and still be checked for an explicitly identified machine
+        // payment when its corresponding proactive category is enabled.
+        boolean proactiveAssistantEnabled =
+                prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true);
+        String paymentSourceIdentity = appName + " " + pkg;
+        boolean smsBankTransaction = isSmsBankTransactionNotification(paymentSourceIdentity, sender, message);
+        boolean bankSourceNotification = isBankSourceNotification(paymentSourceIdentity, sender)
+                || smsBankTransaction;
+        boolean strictMachinePayment = proactiveAssistantEnabled
+                && (isStrictMachinePaymentNotification(paymentSourceIdentity, sender, message)
+                    || smsBankTransaction);
+        boolean proactiveMachinePaymentNotification = strictMachinePayment
+                && (bankSourceNotification
+                    ? prefs.getBoolean(KEY_PROACTIVE_BANK_TRANSFER_ENABLED, true)
+                    : prefs.getBoolean(KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED, true));
+
+        // Assistant Work has its own allowlist and category switches. Turning
+        // an app OFF in Notification Reader must not silently turn off a
+        // separately enabled message/call/payment reminder for that package.
+        boolean proactiveMessageAllowed = isProactiveMessagePackage(pkg, profileId, prefs);
+        boolean proactiveMissedCallAllowed =
+                isMissedCallNotification(pkg, appName, sender, message)
+                && proactiveAssistantEnabled
+                && prefs.getBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, true);
+        if ((disabled.contains(profilePackageKey) || disabled.contains(pkg))
+                && !proactiveMessageAllowed
+                && !proactiveMissedCallAllowed
+                && !proactiveMachinePaymentNotification) {
+            return;
         }
 
         boolean matchesMode;
@@ -2073,7 +2456,13 @@ public class NotificationReaderService extends NotificationListenerService {
         // Notification Reader is deliberately limited to reading notifications
         // from the user's selected sources. Assistant Work has a separate History
         // workflow and must never create an order prompt from this listener.
-        if (!matchesMode) {
+        boolean missedCallNotification = isMissedCallNotification(pkg, appName, sender, message)
+                && prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
+                && prefs.getBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, true);
+        boolean proactiveMessageNotification = isProactiveMessagePackage(pkg, profileId, prefs);
+        if (!matchesMode && !missedCallNotification
+                && !proactiveMessageNotification
+                && !proactiveMachinePaymentNotification) {
             return;
         }
 
@@ -2082,7 +2471,10 @@ public class NotificationReaderService extends NotificationListenerService {
         boolean globalTtsEnabled = prefs.getBoolean(KEY_TTS_ENABLED, true) && !"off".equals(readMode);
         boolean readerTileEnabled = isReaderEnabled(this);
         boolean dndSuppressed = shouldSuppressSpeechForDnd(this);
-        boolean willSpeakNative = globalTtsEnabled && readerTileEnabled && !dndSuppressed;
+        // Admission to Assistant Work must not implicitly opt a package into
+        // Notification Reader speech. Reader TTS only speaks sources that
+        // independently match its own selected/important/all mode.
+        boolean willSpeakNative = matchesMode && globalTtsEnabled && readerTileEnabled && !dndSuppressed;
 
         long now = System.currentTimeMillis();
 
@@ -2148,6 +2540,9 @@ public class NotificationReaderService extends NotificationListenerService {
         String cleanSender = sender != null
                 ? sender.trim()
                 : "";
+        if (isMissedCallNotification(pkg, cleanApp, cleanSender, message)) {
+            cleanSender = resolvePhoneContactName(cleanSender);
+        }
 
         String cleanMsg = message
                 .replaceAll("\\s+", " ")
@@ -2180,10 +2575,11 @@ public class NotificationReaderService extends NotificationListenerService {
                 postTime,
                 pkg,
                 cleanApp,
-                sender,
+                cleanSender,
                 cleanMsg,
                 logLine,
-                spoken
+                spoken,
+                prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false) && isDeviceInDoNotDisturb(this)
         );
 
         // Notification Reader only speaks the selected notification text.
@@ -2195,20 +2591,6 @@ public class NotificationReaderService extends NotificationListenerService {
                         + " globalTtsEnabled=" + globalTtsEnabled
                         + ", readerTileEnabled=" + readerTileEnabled
                         + ", willSpeakNative=" + willSpeakNative
-        );
-
-        // Emit to WebView/JS regardless of foreground, background or lock state.
-        ViLuongBridgePlugin.emitNotificationEvent(
-                uniqueKey,
-                notifId,
-                postTime,
-                pkg,
-                appName,
-                sender,
-                message,
-                logLine,
-                willSpeakNative,
-                String.valueOf(profileId)
         );
 
         // Notification Reader only performs TTS. Assistant Work independently scans
@@ -2233,20 +2615,272 @@ public class NotificationReaderService extends NotificationListenerService {
                     "Skipped normal notification TTS because Quick Settings reader Tile is OFF."
             );
         }
+
+        // Queue the proactive voice after the reader's own utterance has entered
+        // its queue. AudioCoordinator and NotificationTtsQueue share a speech
+        // turn gate, so the prompt follows the read-out rather than talking over it.
+        // Assistant Work message reminders are history-driven and delayed.
+        // Never speak/post a second message alert from the notification callback:
+        // Notification Reader alone owns the immediate original-message TTS.
+        if (missedCallNotification) {
+            boolean handledInBackground = postBackgroundProactiveReminder(
+                    pkg, cleanApp, cleanSender, cleanMsg, true
+            );
+            if (handledInBackground) {
+                markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
+            }
+        }
+        boolean paymentOverlayShown = false;
+        if (proactiveMachinePaymentNotification) {
+            paymentOverlayShown = postBackgroundMachinePaymentReminder(
+                    pkg, cleanApp, cleanSender, cleanMsg, bankSourceNotification,
+                    uniqueKey, String.valueOf(profileId)
+            );
+            if (paymentOverlayShown) {
+                markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
+            }
+        }
+
+        // Keep the original notification in History. Avoid a second Assistant
+        // Work prompt when the native overlay actually appeared.
+        ViLuongBridgePlugin.emitNotificationEvent(
+                uniqueKey,
+                notifId,
+                postTime,
+                pkg,
+                appName,
+                sender,
+                message,
+                logLine,
+                willSpeakNative,
+                String.valueOf(profileId),
+                paymentOverlayShown
+        );
+
+        if (proactiveMessageNotification) {
+            scheduleUnansweredMessageRepeat(
+                    sbn.getKey(), uniqueKey, pkg, profileId, cleanApp, cleanSender, cleanMsg
+            );
+        }
+    }
+
+    /**
+     * Background/lock-screen payment prompts belong to Assistant Work, not
+     * Notification Reader. Reuse the existing AudioCoordinator and its shared
+     * TTS queues; this method never creates a second TTS engine or microphone.
+     */
+    private boolean postBackgroundMachinePaymentReminder(
+            String packageName,
+            String appName,
+            String sender,
+            String message,
+            boolean bankSource,
+            String notificationId,
+            String profileId
+    ) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return false;
+        // Respect the user's device-DND preference for payment prompts as well
+        // as speech. The notification remains captured in History by the caller.
+        if (prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false)
+                && isDeviceInDoNotDisturb(this)) {
+            Log.i(TAG, "PROACTIVE_MACHINE_PAYMENT_SUPPRESSED_BY_DND");
+            return false;
+        }
+
+        boolean voiceEnabled = prefs.getBoolean(KEY_PROACTIVE_VOICE_ENABLED, true)
+                && !isInProactiveQuietHours(prefs);
+        AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+        boolean appForeground = coordinator != null && coordinator.isAppInForeground();
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        boolean locked = keyguard != null && keyguard.isKeyguardLocked();
+        // Show above every foreground app, including Vĩ Lương Business itself.
+
+        String cleanSender = sender == null ? "" : sender.trim();
+        String cleanApp = appName == null || appName.trim().isEmpty()
+                ? (packageName == null ? "ứng dụng" : packageName)
+                : appName.trim();
+        String eventType = bankSource ? "bank_transfer_machine" : "deposit_debt_machine";
+        String dedupeSource = String.valueOf(packageName) + "|" + eventType + "|"
+                + cleanSender + "|" + (message == null ? "" : message);
+        String dedupeKey = "proactive_bg_" + sha256NotificationContent("", dedupeSource);
+        long now = System.currentTimeMillis();
+        long lastHandled = prefs.getLong(dedupeKey, 0L);
+        if (lastHandled > 0L && now - lastHandled < 10L * 60L * 1000L) {
+            return prefs.getBoolean(dedupeKey + "_overlay_shown", false);
+        }
+
+        String title = bankSource ? "Có chuyển khoản liên quan tiền máy" : "Khách báo cọc/thanh toán tiền máy";
+        String who = cleanSender.isEmpty() ? "khách hàng" : cleanSender;
+        // Do not expose account numbers, balances or full private message text
+        // on the lock screen or through spoken reminders.
+        String body = who + " · " + cleanApp + " · Có nội dung liên quan thanh toán máy.";
+        String speech = bankSource
+                ? "Anh Lương ơi, có thông báo ngân hàng liên quan đến thanh toán máy. "
+                    + "Anh mở lịch sử thông báo để kiểm tra giao dịch và xác nhận giúp em nhé."
+                : "Anh Lương ơi, khách " + who
+                    + " vừa nhắn xác nhận nội dung liên quan đến đặt cọc hoặc thanh toán tiền máy. "
+                    + "Anh có muốn mở trợ lý để xử lý đơn hàng không ạ?";
+
+        // Assistant Work payment prompts use the existing FloatingBubbleService.
+        // The original Messenger/Zalo/SMS/bank notification is not modified.
+        boolean overlayPosted = FloatingBubbleService.showMachinePaymentAlert(
+                getApplicationContext(), notificationId, profileId, packageName,
+                cleanApp, cleanSender, message, bankSource
+        );
+        if (!overlayPosted) {
+            Log.w(TAG, "PROACTIVE_MACHINE_PAYMENT_OVERLAY_NOT_SHOWN: overlay permission/service unavailable");
+            postMachinePaymentHeadsUpFallback(title, body, notificationId);
+        }
+
+        boolean voiceQueued = false;
+        if (voiceEnabled) {
+            AudioCoordinator audio = coordinator != null
+                    ? coordinator
+                    : AudioCoordinator.getInstance(getApplicationContext());
+            audio.enqueueAssistantSpeech(
+                    speech,
+                    false,
+                    "proactive-machine-payment-" + (dedupeKey.hashCode() & 0x7fffffff),
+                    null
+            );
+            voiceQueued = true;
+        }
+        boolean handled = overlayPosted || voiceQueued;
+        if (handled) {
+            prefs.edit().putLong(dedupeKey, now)
+                    .putBoolean(dedupeKey + "_overlay_shown", overlayPosted).apply();
+            Log.i(TAG, "PROACTIVE_MACHINE_PAYMENT_HANDLED: source="
+                    + (bankSource ? "bank" : "customer_message")
+                    + ", overlayPosted=" + overlayPosted
+                    + ", voiceQueued=" + voiceQueued
+                    + ", appForeground=" + appForeground
+                    + ", locked=" + locked);
+        }
+        return overlayPosted;
+    }
+
+    /**
+     * If Android cannot attach the existing assistant overlay, use a dedicated
+     * high-importance heads-up notification as a visible fallback. Keep lock-screen
+     * text privacy-safe; opening it takes the user into the existing app.
+     */
+    private void postMachinePaymentHeadsUpFallback(String title, String body, String notificationId) {
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                        MACHINE_PAYMENT_CHANNEL_ID,
+                        "Cảnh báo thanh toán tiền máy",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Cảnh báo chuyển khoản, đặt cọc hoặc thanh toán liên quan đến đơn máy.");
+                channel.setShowBadge(true);
+                manager.createNotificationChannel(channel);
+            }
+            Intent openIntent = new Intent(this, MainActivity.class);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                    this,
+                    Math.abs(String.valueOf(notificationId).hashCode()),
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                            | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
+            );
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, MACHINE_PAYMENT_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            Notification notification = builder
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(new Notification.BigTextStyle().bigText(body))
+                    .setContentIntent(pendingIntent)
+                    .setAutoCancel(true)
+                    .setCategory(Notification.CATEGORY_REMINDER)
+                    .setPriority(Notification.PRIORITY_HIGH)
+                    .setDefaults(Notification.DEFAULT_ALL)
+                    .build();
+            manager.notify(0x564c0000 | (String.valueOf(notificationId).hashCode() & 0x0000ffff), notification);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not post machine-payment heads-up fallback", error);
+        }
+    }
+
+    private void scheduleUnansweredMessageRepeat(
+            String systemNotificationKey,
+            String notificationKey,
+            String packageName,
+            int profileId,
+            String appName,
+            String sender,
+            String message
+    ) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
+                || (prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false) && isDeviceInDoNotDisturb(this))
+                || !prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
+                || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
+            return;
+        }
+        // One delayed reminder per conversation, not one per notification.
+        // A new message from the same sender replaces the pending timer and updates
+        // the batch payload while preserving app/profile separation.
+        String normalizedSender = sender == null ? "" : sender.trim().toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("\\s+", " ");
+        String safeKey = "unanswered|" + profileId + "|" + packageName + "|" + normalizedSender;
+        if (normalizedSender.isEmpty()) {
+            safeKey = notificationKey == null ? safeKey + "|" + message : notificationKey;
+        }
+        if (systemNotificationKey != null && !systemNotificationKey.trim().isEmpty()) {
+            prefs.edit().putString("unanswered_repeat_map_" + systemNotificationKey, safeKey).apply();
+        }
+        String workName = UnansweredMessageReminderWorker.uniqueWorkName(safeKey);
+        Data input = new Data.Builder()
+                .putString(UnansweredMessageReminderWorker.KEY_NOTIFICATION_KEY, safeKey)
+                .putString(UnansweredMessageReminderWorker.KEY_PACKAGE_NAME, packageName)
+                .putString(UnansweredMessageReminderWorker.KEY_PROFILE_ID, String.valueOf(profileId))
+                .putString(UnansweredMessageReminderWorker.KEY_APP_NAME, appName)
+                .putString(UnansweredMessageReminderWorker.KEY_SENDER, sender)
+                .putString(UnansweredMessageReminderWorker.KEY_MESSAGE, message)
+                .putBoolean(UnansweredMessageReminderWorker.KEY_START_REPEAT, true)
+                .build();
+        androidx.work.OneTimeWorkRequest firstReminder =
+                new androidx.work.OneTimeWorkRequest.Builder(UnansweredMessageReminderWorker.class)
+                        .setInitialDelay(10L, TimeUnit.MINUTES)
+                        .setInputData(input)
+                        .addTag(UnansweredMessageReminderWorker.WORK_TAG)
+                        .build();
+        WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
+                workName, androidx.work.ExistingWorkPolicy.REPLACE, firstReminder
+        );
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         super.onNotificationRemoved(sbn);
-        // The legacy callback has no removal reason. Keep the ledger entry so
-        // an app refresh/repost cannot replay a message as a new notification.
+        // The legacy callback has no removal reason.
+        // Never clear the read-once ledger on dismissal, click, timeout or repost.
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rankingMap, int reason) {
         super.onNotificationRemoved(sbn, rankingMap, reason);
-        // Never clear the read-once ledger on dismissal, click, timeout or repost.
-        // A notification identity remains spoken-once for its full 24-hour TTL.
+        if (sbn == null) return;
+        // A tap opens the source conversation; app-side cancellation commonly
+        // follows a read. A swipe/dismissal alone does not stop the repeat cycle.
+        if (reason == REASON_CLICK || reason == REASON_APP_CANCEL
+                || reason == REASON_APP_CANCEL_ALL) {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String mapKey = "unanswered_repeat_map_" + sbn.getKey();
+            String reminderKey = sbn.getTag();
+            if (reminderKey == null || reminderKey.trim().isEmpty()) {
+                reminderKey = prefs.getString(mapKey, sbn.getKey());
+            }
+            cancelUnansweredMessageReminder(getApplicationContext(), reminderKey);
+            prefs.edit().remove(mapKey).apply();
+        }
     }
 
     // ---------------------------------------------------------------------

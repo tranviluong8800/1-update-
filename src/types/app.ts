@@ -163,12 +163,17 @@ export interface NotificationLogEntry {
   logLine: string;
   timestampMs?: number;
   packageName?: string;
+  profileId?: string;
   sender?: string;
   message?: string;
   readAt?: string;
   source?: 'native' | 'internal';
   assistantWorkEligible?: boolean;
   assistantWorkScanned?: boolean;
+  /** Native background/lock-screen Assistant Work already issued its prompt for this event. */
+  assistantWorkBackgroundHandled?: boolean;
+  /** Event arrived while Android Do Not Disturb was active and must not be replayed later. */
+  dndSuppressedAtArrival?: boolean;
 }
 
 export interface AssistantPlaceCard {
@@ -485,6 +490,8 @@ export interface AppSettings {
   firebaseSyncEnabled: boolean;
   driveBackupEnabled: boolean;
   autoBackupEnabled?: boolean;
+  /** Include notification history in scheduled Google Drive backups. */
+  autoSyncNotificationHistory?: boolean;
   autoSyncCustomersToContacts?: boolean;
   autoBackupHour?: number;
   lastBackupFileName?: string;
@@ -503,11 +510,22 @@ export interface AppSettings {
   autoOrderFromBankEnabled?: boolean;
   proactiveNotifAssistantEnabled?: boolean;
   proactiveNotifVoiceEnabled?: boolean;
+  /** Master switch for unanswered-message reminders, separate from missed calls and general notification reading. */
+  unansweredMessageReminderEnabled?: boolean;
+  /** Repeat message reminders every 15 minutes until the user opens the notification or confirms it handled. */
+  repeatUnansweredMessageReminderEnabled?: boolean;
+  /** Suppress proactive reminders for events arriving while Android Do Not Disturb is active. */
+  respectDeviceDoNotDisturb?: boolean;
+  /** Package allowlist for unanswered-message reminders; independent from the general notification reader. */
+  unansweredReplyReminderPackages?: string[];
   proactiveNotifGroups?: {
     bank_transfer: boolean;
     deposit_debt: boolean;
     customer_inquiry: boolean;
     delivery_warranty: boolean;
+    /** Independent Assistant Work switches for call and message notifications. */
+    missed_call?: boolean;
+    unanswered_message?: boolean;
   };
   proactiveQuietHoursEnabled?: boolean;
   proactiveQuietStartHour?: number;

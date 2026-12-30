@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const app = readFileSync('src/App.tsx', 'utf8');
 const types = readFileSync('src/types/app.ts', 'utf8');
+const historyUi = readFileSync('src/components/TabHistory.tsx', 'utf8');
 
 assert.ok(types.includes("source?: 'native' | 'internal'"), 'History entries must retain whether they came from Android Notification Reader.');
 assert.ok(types.includes('assistantWorkEligible?: boolean'), 'History entries must distinguish new Assistant Work candidates from restored history.');
@@ -40,8 +41,9 @@ assert.ok(scanner.includes('analyzeNotificationForProactivePrompt(\n        hist
 assert.ok(scanner.includes('assistantWorkEligible: false, assistantWorkScanned: true'), 'History entries must be marked scanned before prompts are emitted.');
 assert.ok(scanner.includes("label: 'Tạo đơn máy'"), 'Machine-payment History must offer an explicit create-order action.');
 assert.ok(scanner.includes("label: 'Không'"), 'Assistant Work must offer an explicit No/dismiss action.');
-assert.ok(scanner.includes('handleCreateOrderFromProactiveSuggestion(savedSuggestion)'), 'Create-order confirmation must use the existing order prefill path.');
-assert.ok(scanner.includes('handleDismissProactiveSuggestion(savedSuggestion.id)'), 'No must dismiss the pending Assistant Work suggestion.');
+assert.ok(scanner.includes('handleCreateOrderFromProactiveSuggestion(finalSuggestion)'), 'Create-order confirmation must use the existing order prefill path.');
+assert.ok(scanner.includes('(!nativeUnansweredMessage || isMachinePayment)'), 'A chat alert merged into a bank-payment case must still surface the payment prompt instead of being hidden by the generic message delay.');
+assert.ok(scanner.includes('handleDismissProactiveSuggestion(finalSuggestion.id)'), 'No must dismiss the pending Assistant Work suggestion.');
 const clearStart = app.indexOf('const clearProactiveVoiceSession = (suggestionId: string)');
 const clearEnd = app.indexOf('const handleCreateOrderFromProactiveSuggestion', clearStart);
 const clearVoice = app.slice(clearStart, clearEnd);
@@ -62,7 +64,7 @@ assert.ok(app.slice(dismissStart, dismissEnd).includes('clearProactiveVoiceSessi
 const replayStart = app.indexOf('const handleReplayProactiveSuggestion');
 const replayEnd = app.indexOf('const handleProactiveVoiceReply', replayStart);
 assert.ok(app.slice(replayStart, replayEnd).includes("status: 'pending' as const"), 'Replaying a deferred suggestion must re-arm its voice confirmation state.');
-assert.ok(scanner.includes("if (current?.status === 'pending') beginProactiveVoiceReply(savedSuggestion);"), 'A user action during prompt playback must prevent a stale onEnd callback from reopening the microphone.');
+assert.ok(scanner.includes("if (current?.status === 'pending') beginProactiveVoiceReply(finalSuggestion);"), 'A user action during prompt playback must prevent a stale onEnd callback from reopening the microphone.');
 assert.ok(scanner.includes("if (current?.status !== 'pending') return;"), 'Queued Assistant Work TTS must be skipped after the user dismisses or resolves the suggestion.');
 
 const voiceStart = app.indexOf('const beginProactiveVoiceReply = (sug: ProactiveNotifSuggestion)');
@@ -81,4 +83,16 @@ assert.ok(!app.includes('proactiveReplyRetryRef'), 'The Assistant Work retry sta
 assert.ok(app.includes('if (/\\b(khong|khong can|bo qua|huy)\\b/.test(normalized))'), 'A spoken No must dismiss the pending suggestion.');
 assert.ok(app.includes("const inquiry = fromSystemStatusBar ? null : detectCustomerInquiry("), 'Notification Reader must not generate customer inquiry prompts itself.');
 
-console.log('Assistant Work History scan and Reader separation: 43 assertions passed.');
+
+assert.ok(app.includes('role="dialog"') && app.includes('Thông báo thanh toán máy đang chờ xử lý'), 'The app must render a real app-wide payment prompt instead of only setting unused banner state.');
+assert.ok(app.includes('onClick={() => handleCreateOrderFromProactiveSuggestion(activeProactiveBanner)}'), 'The app-wide payment prompt must open the existing order-prefill flow.');
+assert.ok(app.includes('onClick={() => handleDeferProactiveSuggestion(activeProactiveBanner.id)}') && app.includes('Để sau'), 'The app-wide payment prompt must persist a deferred suggestion for later handling.');
+assert.ok(app.includes('pendingPaymentPromptShownRef') && app.includes('if (pending) setActiveProactiveBanner(pending)'), 'Opening the app must restore an unresolved payment prompt from History.');
+assert.ok(historyUi.includes('label="Tôn trọng giờ không làm phiền"'), 'The DND checkbox must use the shorter exact Vietnamese label.');
+assert.ok(historyUi.includes('sug.extracted.totalReceivedAmount') && historyUi.includes('sug.relatedEvidence?.length'), 'History must show the total verified bank receipts and the number of notifications aggregated into the customer case.');
+assert.ok(historyUi.includes('sug.possibleDuplicate'), 'History must warn when a bank transfer may duplicate a previous receipt.');
+assert.ok(historyUi.includes('viewingSuggestion.relatedEvidence?.map') && historyUi.includes('evidence.message'), 'History details must expose each linked chat and bank notification as separate evidence.');
+
+assert.ok(!historyUi.includes('label="Tôn trọng giờ Không làm phiền của điện thoại"'), 'The old overflowing DND label must be removed.');
+
+console.log('Assistant Work History scan, payment prompt visibility and Reader separation: 49 assertions passed.');

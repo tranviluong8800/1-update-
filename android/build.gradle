@@ -16,7 +16,12 @@ plugins {
 apply from: "variables.gradle"
 
 allprojects {
-    repositories { google(); mavenCentral() }
+    repositories {
+        google()
+        mavenCentral()
+        // GeckoView is used only by Android instrumentation tests during the parallel engine trial.
+        maven { url 'https://maven.mozilla.org/maven2/' }
+    }
 }
 
 def resolveJvmTarget21 = { Project proj, Object targetObj ->

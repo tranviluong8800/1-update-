@@ -613,7 +613,7 @@ body.vl-video-fullscreen-active > [data-vl-video-player="true"] {
 }
 
 
-/* Fullscreen video paints the complete WebView/root surface black. */
+/* Generic fullscreen surfaces retain the original black backing. */
 html.vl-video-fullscreen-active,
 html.vl-video-fullscreen-active body,
 html.vl-video-fullscreen-active #root,
@@ -626,7 +626,6 @@ body.vl-video-fullscreen-active .app-canvas,
   background: #000000 !important;
   background-color: #000000 !important;
 }
-
 
 /* Saved order cards: stable responsive layouts for 1 / 2 / 3 columns. */
 .saved-orders-grid {
@@ -1736,6 +1735,14 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   max-height: 100dvh !important;
 }
 
+
+/* When the 7-tab bar auto-hides, reclaim only its reserved bottom strip.
+   Keep the safe-top inset and do not alter the dedicated video-fullscreen path. */
+@media (max-width: 1023px) {
+  .app-canvas > main.app-main-scroll-region.vl-bottom-nav-reclaimed {
+    max-height: calc(100dvh - var(--content-safe-top, 44px)) !important;
+  }
+}
 
 /* Floating controls must never occupy the 7-tab navigation hit area. */
 @media (max-width: 1023px) {

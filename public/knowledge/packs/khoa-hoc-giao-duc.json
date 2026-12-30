@@ -1,0 +1,40 @@
+{
+  "id": "khoa-hoc-giao-duc",
+  "title": "Khoa học – giáo dục",
+  "description": "Phương pháp học và tư duy khoa học",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "khoa-hoc-giao-duc-1",
+      "question": "phương pháp khoa học",
+      "answer": "Một quy trình khoa học thường gồm quan sát, đặt câu hỏi, nêu giả thuyết, thiết kế kiểm tra, thu thập dữ liệu, phân tích và công bố giới hạn kết luận.",
+      "keywords": [
+        "phương pháp khoa học",
+        "giả thuyết"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "khoa-hoc-giao-duc-2",
+      "question": "tương quan và nhân quả",
+      "answer": "Hai đại lượng biến đổi cùng nhau chưa đủ chứng minh đại lượng này gây ra đại lượng kia. Cần kiểm soát yếu tố gây nhiễu và thiết kế kiểm chứng phù hợp.",
+      "keywords": [
+        "tương quan",
+        "nhân quả"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "khoa-hoc-giao-duc-3",
+      "question": "ghi chép thí nghiệm",
+      "answer": "Ghi ngày giờ, thiết bị, điều kiện, quy trình, dữ liệu thô và mọi thay đổi. Không sửa dữ liệu gốc; ghi chú riêng các lần hiệu chỉnh.",
+      "keywords": [
+        "thí nghiệm",
+        "ghi chép"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

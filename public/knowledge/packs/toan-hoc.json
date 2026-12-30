@@ -1,0 +1,40 @@
+{
+  "id": "toan-hoc",
+  "title": "Toán học",
+  "description": "Toán học ứng dụng",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "toan-hoc-1",
+      "question": "phần trăm",
+      "answer": "Tỷ lệ phần trăm = phần cần xét chia tổng tham chiếu rồi nhân 100%. Luôn xác định đúng mẫu số trước khi so sánh.",
+      "keywords": [
+        "phần trăm",
+        "tỷ lệ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "toan-hoc-2",
+      "question": "diện tích hình chữ nhật",
+      "answer": "Diện tích hình chữ nhật bằng chiều dài nhân chiều rộng; hai kích thước phải cùng hệ đơn vị.",
+      "keywords": [
+        "diện tích",
+        "hình chữ nhật"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "toan-hoc-3",
+      "question": "sai số tương đối",
+      "answer": "Sai số tương đối thường được tính bằng sai số tuyệt đối chia giá trị tham chiếu; có thể biểu diễn dưới dạng phần trăm.",
+      "keywords": [
+        "sai số",
+        "tính toán"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

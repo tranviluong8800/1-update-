@@ -1,0 +1,45 @@
+{
+  "id": "bách-khoa",
+  "title": "Bách khoa tổng hợp",
+  "description": "Kiến thức nền tảng đa lĩnh vực",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "bách-khoa-1",
+      "question": "khái niệm vật liệu",
+      "answer": "Vật liệu là chất hoặc tổ hợp chất được dùng để chế tạo sản phẩm. Có thể phân nhóm thành kim loại, polymer, gốm, composite và vật liệu tự nhiên.",
+      "keywords": [
+        "vật liệu",
+        "chất liệu",
+        "polymer",
+        "kim loại"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bách-khoa-2",
+      "question": "đơn vị SI",
+      "answer": "Hệ SI dùng các đơn vị cơ bản như mét (m), kilôgam (kg), giây (s), ampe (A), kelvin (K), mol (mol) và candela (cd).",
+      "keywords": [
+        "đơn vị",
+        "si",
+        "mét",
+        "kg"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bách-khoa-3",
+      "question": "đo lường",
+      "answer": "Một phép đo nên ghi rõ giá trị, đơn vị, dụng cụ và điều kiện đo. Độ phân giải của dụng cụ không đồng nghĩa với độ chính xác.",
+      "keywords": [
+        "đo",
+        "đo lường",
+        "sai số"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

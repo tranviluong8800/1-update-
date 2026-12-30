@@ -1,0 +1,111 @@
+{
+  "id": "general",
+  "title": "Bách khoa – khoa học – giáo dục",
+  "description": "Kiến thức tổng hợp, lịch sử, địa lý, thiên văn, toán, vật lý, hóa học, sinh học và kỹ năng học tập.",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; cần đối chiếu manual nhà sản xuất và quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "general-1",
+      "question": "Bách khoa",
+      "answer": "Vật liệu là chất hoặc tổ hợp chất dùng để chế tạo sản phẩm; có thể phân nhóm thành kim loại, polymer, gốm, composite và vật liệu tự nhiên.",
+      "keywords": [
+        "vật liệu",
+        "polymer",
+        "kim loại"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-2",
+      "question": "Khoa học",
+      "answer": "Quy trình khoa học gồm quan sát, đặt câu hỏi, nêu giả thuyết, kiểm tra, thu thập dữ liệu, phân tích và nêu giới hạn kết luận.",
+      "keywords": [
+        "phương pháp khoa học",
+        "giả thuyết"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-3",
+      "question": "Lịch sử",
+      "answer": "Đọc sử liệu cần xác định tác giả, thời điểm, mục đích và đối chiếu nhiều nguồn độc lập; tách dữ kiện khỏi diễn giải.",
+      "keywords": [
+        "sử liệu",
+        "lịch sử"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-4",
+      "question": "Địa lý",
+      "answer": "Vĩ độ đo góc bắc hoặc nam so với xích đạo; kinh độ đo góc đông hoặc tây so với kinh tuyến gốc.",
+      "keywords": [
+        "kinh độ",
+        "vĩ độ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-5",
+      "question": "Thiên văn",
+      "answer": "Mùa trên Trái Đất chủ yếu do trục quay nghiêng so với mặt phẳng quỹ đạo, làm thay đổi góc chiếu và thời gian chiếu sáng.",
+      "keywords": [
+        "mùa",
+        "trái đất"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-6",
+      "question": "Toán học",
+      "answer": "Tỷ lệ phần trăm = phần cần xét chia tổng tham chiếu rồi nhân 100%. Cần xác định đúng mẫu số.",
+      "keywords": [
+        "phần trăm",
+        "tỷ lệ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-7",
+      "question": "Vật lý",
+      "answer": "Với phần tử thuần trở trong điều kiện phù hợp, định luật Ôm U = I × R; U tính bằng volt, I bằng ampere, R bằng ohm.",
+      "keywords": [
+        "định luật ôm",
+        "điện trở"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-8",
+      "question": "Hóa học",
+      "answer": "Đọc nhãn và phiếu an toàn SDS; dùng thông gió, phương tiện bảo hộ đúng chỉ dẫn. Không trộn hóa chất khi chưa xác nhận tương thích.",
+      "keywords": [
+        "an toàn hóa chất",
+        "sds"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-9",
+      "question": "Sinh học",
+      "answer": "Hệ sinh thái gồm quần xã sinh vật và môi trường vật lý tương tác qua dòng năng lượng và chu trình vật chất.",
+      "keywords": [
+        "hệ sinh thái",
+        "sinh học"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "general-10",
+      "question": "Giáo dục",
+      "answer": "Ghi chép thí nghiệm cần có ngày giờ, thiết bị, điều kiện, quy trình và dữ liệu thô; không sửa dữ liệu gốc mà không lưu dấu vết.",
+      "keywords": [
+        "thí nghiệm",
+        "ghi chép"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}

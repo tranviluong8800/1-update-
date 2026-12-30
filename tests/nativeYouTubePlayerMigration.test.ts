@@ -39,14 +39,21 @@ assert.ok(bridge.includes('nativeVideoSurfaceOwnerGeneration'));
 assert.ok(bridge.includes('stopPreviousMedia.putExtra("control", "stop")'));
 assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitVideoPipModeChanged(inPictureInPictureMode)'));
 assert.ok(tabWeb.includes('!nativeVideoActivityActive'));
-assert.ok(tabWeb.includes('MainActivity-owned PiP still needs the active surface'));
+assert.ok(tabWeb.includes('The native surface in this TabWeb path belongs to direct Media3 media only.'));
+assert.ok(tabWeb.includes('singleWebViewYouTube: isNativeAndroid()'),
+  'TabWeb must use one app WebView for Android YouTube fullscreen.');
 assert.ok(bridge.includes('nativeVideoSurfaceView.setVisibility(View.GONE)'));
 
-// The Android React hook must route YouTube IDs to the native host, not load the JS API in React.
-assert.ok(engine.includes('isNativeAndroid() && track.youtubeVideoId'));
-assert.ok(engine.includes('nativeStartYouTubePlayer'));
-assert.ok(engine.includes('nativeControlYouTubePlayer'));
-assert.ok(tabWeb.includes('nativeSetYouTubeSurfaceBounds'));
+// TabWeb uses the same app WebView for YouTube, so it never overlays a second
+// native WebView during fullscreen. The dedicated native host remains available
+// only as a compatibility path for callers that do not request singleWebViewYouTube.
+assert.ok(engine.includes('singleWebViewYouTube?: boolean'));
+assert.ok(engine.includes('isNativeAndroid() && track.youtubeVideoId && !singleWebViewYouTube'));
+assert.ok(engine.includes('loadYouTubeIframeApi'));
+assert.ok(tabWeb.includes('singleWebViewYouTube: isNativeAndroid()'));
+assert.ok(tabWeb.includes('nativeSetYouTubeSurfaceBounds(hidden)'));
+assert.doesNotMatch(tabWeb, /nativeSetYouTubeSurfaceBounds\(bounds\)/);
+assert.doesNotMatch(tabWeb, /nativeYouTubeFullscreen=/);
 
 // The existing React UI and direct-media Media3 path remain present.
 assert.ok(tabWeb.includes('VideoPlayerSurface'));

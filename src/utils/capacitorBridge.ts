@@ -35,6 +35,7 @@ export interface NativeNotificationEvent {
   message: string;
   logLine?: string;
   spokenByNative?: boolean;
+  assistantWorkOverlayShown?: boolean;
 }
 
 export interface PermissionStatusesResult {
@@ -444,7 +445,8 @@ export interface ViLuongBridgePlugin {
   getAdaptiveVoiceDiagnostics: () => Promise<AdaptiveVoiceDiagnosticsSnapshot>;
   testOfflineKws: () => Promise<OfflineKwsTestResult>;
   stopOfflineKwsTest: () => Promise<{ ok: boolean; stopping: boolean }>;
-  setProactiveNotificationConfig: (options: { enabled: boolean; voiceEnabled: boolean; quietHoursEnabled: boolean; quietStartHour: number; quietEndHour: number; bankTransferEnabled?: boolean; depositDebtEnabled?: boolean }) => Promise<{ ok: boolean; enabled: boolean; voiceEnabled: boolean; quietHoursEnabled: boolean }>;
+  setProactiveNotificationConfig: (options: { enabled: boolean; voiceEnabled: boolean; quietHoursEnabled: boolean; quietStartHour: number; quietEndHour: number; bankTransferEnabled?: boolean; depositDebtEnabled?: boolean; missedCallEnabled?: boolean; unansweredMessageEnabled?: boolean; unansweredMessageReminderEnabled?: boolean; repeatUnansweredMessageReminderEnabled?: boolean; respectDeviceDoNotDisturb?: boolean; messagePackagesCsv?: string }) => Promise<{ ok: boolean; enabled: boolean; voiceEnabled: boolean; quietHoursEnabled: boolean }>;
+  cancelUnansweredMessageReminder?: (options: { notificationKey: string }) => Promise<{ ok: boolean }>;
   getBluetoothStatus: () => Promise<{
     supported: boolean;
     enabled: boolean;
@@ -621,6 +623,8 @@ export interface ViLuongBridgePlugin {
       message: string;
       logLine: string;
       timestamp: number;
+      assistantWorkBackgroundHandled?: boolean;
+      dndSuppressedAtArrival?: boolean;
     }>;
   }>;
   speakNotificationTts?: (options: { text: string; interruptReplayBatch?: boolean }) => Promise<{ queued: boolean; reason?: string }>;
@@ -736,6 +740,7 @@ export interface ViLuongBridgePlugin {
   addListener: (
     eventName:
       | 'nativeNotification'
+      | 'machinePaymentAlertAction'
       | 'nativeVoiceCommand'
       | 'floatingBubbleState'
       | 'nativeTtsState'
@@ -1058,11 +1063,16 @@ export function createUnifiedSpeechRecCtor(): SpeechRecConstructor | null {
       private stopped = false;
       private startInFlight = false;
       private activeSessionId: number | null = null;
+      // Android has already released the recognizer when it emits a final result.
+      // TabAssistant calls stop() synchronously from onresult; do not send a second
+      // native stop that can race the next follow-up recognition session.
+      private finalResultReceived = false;
 
       async start() {
         this.stopped = false;
         this.startInFlight = true;
         this.activeSessionId = null;
+        this.finalResultReceived = false;
         this.cleanupHandles();
         audioTaskManager.setVoiceMicStage('MIC_STARTED');
         if (!ViLuongBridge) {
@@ -1087,6 +1097,7 @@ export function createUnifiedSpeechRecCtor(): SpeechRecConstructor | null {
               }
               const transcript = data?.text || '';
               if (!transcript) return;
+              if (data?.isFinal) this.finalResultReceived = true;
               audioTaskManager.setVoiceMicStage('SPEECH_RECOGNIZED');
               this.onresult({
                 resultIndex: 0,
@@ -1254,7 +1265,7 @@ export function createUnifiedSpeechRecCtor(): SpeechRecConstructor | null {
 
       stop() {
         const sessionId = this.activeSessionId;
-        const shouldStopNative = this.startInFlight || sessionId !== null;
+        const shouldStopNative = !this.finalResultReceived && (this.startInFlight || sessionId !== null);
         this.stopped = true;
         this.activeSessionId = null;
         this.cleanupHandles();
@@ -3151,14 +3162,26 @@ export async function nativeSetVideoScreenBrightness(value: number): Promise<voi
   try { await ViLuongBridge.setVideoScreenBrightness({ value: Math.round(value) }); } catch { /* CSS brightness remains as a web fallback */ }
 }
 
-export async function nativeSetImmersiveVideoMode(enabled: boolean): Promise<void> {
-  if (!isNativeAndroid() || !ViLuongBridge?.setImmersiveVideoMode) return;
-  try { await ViLuongBridge.setImmersiveVideoMode({ enabled }); } catch { /* browser fullscreen still works */ }
+export async function nativeSetImmersiveVideoMode(enabled: boolean): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  if (!ViLuongBridge?.setImmersiveVideoMode) return false;
+  try {
+    const result = await ViLuongBridge.setImmersiveVideoMode({ enabled });
+    return result?.ok === true;
+  } catch {
+    return false;
+  }
 }
 
-export async function nativeSetVideoOrientation(mode: 'landscape' | 'auto'): Promise<void> {
-  if (!isNativeAndroid() || !ViLuongBridge?.setVideoOrientation) return;
-  try { await ViLuongBridge.setVideoOrientation({ mode }); } catch { /* screen.orientation remains the web fallback */ }
+export async function nativeSetVideoOrientation(mode: 'landscape' | 'auto'): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  if (!ViLuongBridge?.setVideoOrientation) return false;
+  try {
+    const result = await ViLuongBridge.setVideoOrientation({ mode });
+    return result?.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 export async function nativeOpenWebDownloads(): Promise<{ opened: boolean; error?: string }> {

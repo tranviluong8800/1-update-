@@ -152,7 +152,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_STOP)
                 .setDisplayName("Dừng")
                 .setSessionCommand(stopCommand)
-                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_BACK })
+                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_OVERFLOW })
                 .build();
         mediaSession = new MediaSession.Builder(this, player)
             .setCallback(new MediaSession.Callback() {
@@ -525,6 +525,12 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             long duration = active ? player.getDuration() : 0L;
             if (duration == C.TIME_UNSET || duration < 0L) duration = 0L;
 
+            boolean mediaIsPlaying = active && player.isPlaying();
+            AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+            if (coordinator != null) {
+                coordinator.setMediaPlayingState(mediaIsPlaying);
+            }
+
             payload.put("active", active);
             payload.put("channel", channel);
             payload.put("trackId", active ? item.optString("id", "") : "");
@@ -597,11 +603,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         Log.w(TAG, "MEDIA3_LIFECYCLE onTaskRemoved channel=" + channel
             + " state=" + (player == null ? "null" : playbackStateName(player.getPlaybackState()))
             + " isPlaying=" + (player != null && player.isPlaying()));
-        // Audio music may continue under MediaSessionService. A video Activity
-        // dismissed from Recents must not leave its soundtrack running.
-        if ("video".equals(channel) && player != null) {
-            stopAndClear(false);
-        }
+        // Keep the single Media3 session alive when the app task is dismissed.
+        // This is required for direct-video audio to continue in the background
+        // and for Android's lock-screen media controls to remain attached to the
+        // active session. Explicit Stop/Back still clears playback through the
+        // normal transport-control path; process-death policy remains non-sticky.
         super.onTaskRemoved(rootIntent);
     }
 
@@ -610,6 +616,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             + " state=" + (player == null ? "null" : playbackStateName(player.getPlaybackState()))
             + " isPlaying=" + (player != null && player.isPlaying()));
         mainHandler.removeCallbacks(progressTicker);
+        AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+        if (coordinator != null) coordinator.setMediaPlayingState(false);
         ExoPlayer oldPlayer = player;
         player = null;
         if (oldPlayer != null) {

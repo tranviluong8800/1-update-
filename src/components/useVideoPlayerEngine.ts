@@ -17,9 +17,10 @@ type Args = {
   setVideoPlaybackRate: (rate: number) => void;
   setAvailableVideoPlaybackRates: (rates: number[]) => void;
   enabled?: boolean;
+  singleWebViewYouTube?: boolean;
 };
 
-export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true }: Args) {
+export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true, singleWebViewYouTube = false }: Args) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
   const forcePlayOnRetryRef = useRef(false);
@@ -121,7 +122,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     }
     if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
     const resumeSnapshot = resumeSnapshotRef.current;
-    if (isNativeAndroid() && track.youtubeVideoId) {
+    const releaseLegacyNativeYouTube = isNativeAndroid()
+      && singleWebViewYouTube
+      && Boolean(track.youtubeVideoId)
+      ? nativeStopYouTubePlayer()
+      : Promise.resolve();
+    if (isNativeAndroid() && track.youtubeVideoId && !singleWebViewYouTube) {
       let cancelled = false;
       let listener: { remove: () => Promise<void> } | null = null;
       const snapshot = nativeYouTubeSnapshotRef.current;
@@ -288,6 +294,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       const host = hostRef.current;
       if (!host) return;
       try {
+      // Await removal of the legacy native YouTube WebView before creating the
+      // IFrame inside the app WebView; never let both video surfaces overlap.
+      await releaseLegacyNativeYouTube;
+      if (cancelled || hostRef.current !== host) return;
       const YT = await loadYouTubeIframeApi();
       if (cancelled || hostRef.current !== host) return;
       if (!YT?.Player) {
@@ -429,7 +439,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       audioTaskManager.unregisterMediaController(controller);
       stopEngine();
     };
-  }, [enabled, playerState.video.currentTrack?.id, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
+  }, [enabled, singleWebViewYouTube, playerState.video.currentTrack?.id, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {

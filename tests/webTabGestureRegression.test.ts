@@ -44,6 +44,15 @@ assert.match(capacitorBridge, /nativeSetEmbeddedBrowserFullscreen/, 'React must 
 assert.match(miniBrowser, /payload\.event === 'browser_edge_back'/, 'Native left-edge Back must reach the browser controller.');
 assert.match(miniBrowser, /nativeSetEmbeddedBrowserFullscreen\(browserFullScreen\)/, 'Browser fullscreen state must disable native tab paging.');
 assert.match(browser, /window\.__vlCanSwitchTab\(/, 'The webpage must decide whether it retains horizontal swipes.');
+assert.match(browser, /window\.__vlCanSwitchTab=function\(dx,x,y\)[\s\S]*?document\.elementFromPoint\(x,y\+window\.scrollY\)/,
+  'Native swipe routing must hit-test the original WebView coordinates so cross-origin CAPTCHA iframes are protected.');
+assert.match(browser, /canvas,iframe,svg,\[draggable=true\].*?\[class\*=captcha i\]/,
+  'Canvas, iframe, draggable and CAPTCHA surfaces must retain their full pointer/touch gesture without triggering app navigation.');
+assert.match(browser, /catch\(e\)\{return false;\}\}\)\(\)";/,
+  'Gesture ownership errors must fail closed so CAPTCHA drags cannot fall through to native tab navigation.');
+assert.match(browser, /window\.__vlCanSwitchTab\(" \+ dx \+ "," \+ \(tabSwipeStartX \/ density\) \+ "," \+ \(tabSwipeStartY \/ density\) \+ "\) : false/,
+  'If the page-side gesture ownership check is unavailable, native fallback must fail closed instead of hijacking a page drag.');
+
 assert.match(browser, /st\.overflowX==='auto'\|\|st\.overflowX==='scroll'/, 'Horizontal scroll containers must retain available swipes.');
 assert.match(browser, /dx<0&&n\.scrollLeft<max-3/, 'A carousel that can still scroll left must retain the swipe.');
 assert.match(browser, /dx>0&&n\.scrollLeft>3/, 'A carousel that can still scroll right must retain the swipe.');
