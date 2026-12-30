@@ -238,3 +238,38 @@ const suppressedMessage = analyzeNotificationForProactivePrompt({
 });
 assert.equal(suppressedMessage, null,
   'Disabling the unanswered-message group must suppress its Assistant Work candidate.');
+
+const zaloMachineDeposit = analyzeNotificationForProactivePrompt({
+  id: 'zalo-machine-deposit-1',
+  packageName: 'com.zing.zalo',
+  appName: 'Zalo',
+  sender: 'Khách C',
+  message: 'Em vừa chuyển khoản cọc máy may 1 kim 5 triệu nhé anh.',
+  timestamp: new Date().toISOString(),
+  readAloud: false,
+}, [], proactiveTestSettings);
+assert.equal(zaloMachineDeposit?.group, 'deposit_debt',
+  'Zalo machine deposit/payment messages must be classified before generic unanswered-message reminders.');
+
+const bankMachineTransfer = analyzeNotificationForProactivePrompt({
+  id: 'bank-machine-transfer-1',
+  packageName: 'com.vietcombank.vcb',
+  appName: 'Vietcombank',
+  sender: 'Biến động số dư',
+  message: 'TK 123456 +5,000,000 VND. ND: coc may may 1 kim',
+  timestamp: new Date().toISOString(),
+  readAloud: false,
+}, [], proactiveTestSettings);
+assert.equal(bankMachineTransfer?.group, 'bank_transfer',
+  'Incoming bank credits with an explicit machine-payment memo must produce a bank-transfer candidate.');
+
+assert.ok(listenerNative.includes('isStrictMachinePaymentNotification(appName, sender, message)')
+  || listenerNative.includes('isStrictMachinePaymentNotification(paymentSourceIdentity, sender, message)'),
+  'Native Notification Listener must actually invoke the strict machine-payment classifier.');
+assert.ok(listenerNative.includes('postBackgroundMachinePaymentReminder')
+  && listenerNative.includes('KEY_PROACTIVE_BANK_TRANSFER_ENABLED')
+  && listenerNative.includes('KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED'),
+  'Native background Assistant Work must route enabled bank/deposit payment notifications to the existing shared TTS coordinator.');
+assert.ok(listenerNative.includes('AudioCoordinator.getInstance(getApplicationContext())')
+  && listenerNative.includes('audio.enqueueAssistantSpeech'),
+  'Background payment reminders must reuse the shared AudioCoordinator rather than create another speech engine.');
