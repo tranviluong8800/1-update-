@@ -5379,6 +5379,10 @@ export default function App() {
     setProactiveSuggestions(nextList);
     setActiveProactiveBanner((cur) => (cur?.id === suggestionId ? null : cur));
     setViewingProactiveOriginal((cur) => (cur?.id === suggestionId ? null : cur));
+    if (isNativeAndroid()) {
+      const bridge = getBridge();
+      void bridge?.cancelUnansweredMessageReminder?.({ notificationKey: suggestionId }).catch(() => {});
+    }
     showCapsuleNotice({
       severity: 'success',
       title: 'Đã cập nhật trạng thái',
