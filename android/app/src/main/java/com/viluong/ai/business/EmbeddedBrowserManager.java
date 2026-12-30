@@ -628,6 +628,47 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    private static boolean isYouTubeWatchPageUrl(String rawUrl) {
+        try {
+            Uri parsed = Uri.parse(rawUrl == null ? "" : rawUrl);
+            String host = parsed.getHost();
+            String path = parsed.getPath();
+            String normalizedHost = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            String normalizedPath = path == null ? "" : path.toLowerCase(Locale.ROOT);
+            boolean youtubeHost = normalizedHost.equals("youtube.com")
+                || normalizedHost.endsWith(".youtube.com")
+                || normalizedHost.equals("youtu.be");
+            return youtubeHost && (normalizedPath.equals("/watch")
+                || normalizedPath.startsWith("/shorts/")
+                || normalizedPath.startsWith("/live/"));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Seek the active YouTube HTML5 player from a deliberate horizontal swipe.
+     * This is limited to actual watch/shorts/live pages; ordinary website
+     * carousels and horizontal navigation retain their existing touch behavior.
+     */
+    private void seekYouTubeBySwipe(WebView owner, float deltaX, float density) {
+        if (owner == null || Math.abs(deltaX) < 1f) return;
+        final double seekSeconds = Math.max(-90d, Math.min(90d,
+            (deltaX / Math.max(0.5f, density)) * 0.12d));
+        final String script =
+            "(function(){try{var d=" + seekSeconds + ";"
+            + "var p=document.getElementById('movie_player');"
+            + "if(p&&typeof p.seekBy==='function'){p.seekBy(d);return true;}"
+            + "var v=document.querySelector('video');if(v&&Number.isFinite(v.duration)&&v.duration>0){"
+            + "v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+d));return true;}"
+            + "return false;}catch(e){return false;}})()";
+        try {
+            owner.evaluateJavascript(script, null);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "YouTube swipe seek failed", error);
+        }
+    }
+
     private static boolean isYouTubeMediaUrl(String rawUrl) {
         try {
             String host = Uri.parse(rawUrl == null ? "" : rawUrl).getHost();
@@ -972,6 +1013,10 @@ public final class EmbeddedBrowserManager {
                     if (deliberateVerticalSwipe && !browserFullscreenMode) {
                         tabSwipeDispatched = true;
                         dispatchBrowserVerticalSwipe(dy < 0f ? "up" : "down");
+                    } else if (deliberateHorizontalSwipe && isYouTubeWatchPageUrl(currentUrl)) {
+                        // On YouTube playback pages, horizontal swipes seek instead of
+                        // switching app tabs. The page still receives the original touch stream.
+                        seekYouTubeBySwipe(this, dx, density);
                     } else if (deliberateHorizontalSwipe && withinSafeGestureArea) {
                         // Preserve browser Back only for a rightward gesture beginning
                         // in the left safe rail. Other horizontal swipes switch app tabs
