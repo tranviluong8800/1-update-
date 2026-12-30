@@ -227,7 +227,29 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
           <LiquidToggle checked={settings.proactiveNotifVoiceEnabled !== false} onChange={() => onUpdateSettings({ proactiveNotifVoiceEnabled: settings.proactiveNotifVoiceEnabled === false })} ariaLabel="Bật tắt giọng nói trợ lý chủ động" />
         </div>
 
-        <div className="app-card-muted p-3.5 space-y-2.5">
+        <div className="app-card-muted p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold">Bật nhắc tin nhắn chưa trả lời</p>
+              <p className="text-[11px] app-text-muted">Chỉ theo dõi và nhắc các ứng dụng được tích chọn bên dưới.</p>
+            </div>
+            <LiquidToggle
+              checked={settings.unansweredMessageReminderEnabled !== false}
+              onChange={() => onUpdateSettings({
+                unansweredMessageReminderEnabled: settings.unansweredMessageReminderEnabled === false,
+              })}
+              ariaLabel="Bật tắt nhắc tin nhắn chưa trả lời"
+            />
+          </div>
+          <LiquidCheckbox
+            checked={settings.repeatUnansweredMessageReminderEnabled === true}
+            onChange={() => onUpdateSettings({
+              repeatUnansweredMessageReminderEnabled: settings.repeatUnansweredMessageReminderEnabled !== true,
+            })}
+            label="Cho phép nhắc lại mỗi 15 phút nếu tin nhắn chưa được mở"
+          />
+          <p className="text-[11px] app-text-muted">Bật ô này để lặp lại thông báo và lời nhắc bằng giọng nói sau mỗi 15 phút. Tắt ô này chỉ nhắc một lần, không lặp.</p>
+          <div className="border-t border-white/10 pt-3 space-y-2.5">
           <div>
             <p className="text-xs font-extrabold">Ứng dụng được phép theo dõi tin nhắn chưa trả lời</p>
             <p className="text-[11px] app-text-muted">Chỉ những ứng dụng được chọn mới được đưa vào danh sách nhắc trả lời. Thông báo ngân hàng, mua sắm và giao hàng không thuộc chức năng này.</p>
@@ -248,6 +270,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
               })}
               label="Cuộc gọi nhỡ"
             />
+          </div>
           </div>
         </div>
 
