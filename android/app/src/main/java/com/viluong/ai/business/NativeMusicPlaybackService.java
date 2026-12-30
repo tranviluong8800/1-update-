@@ -97,9 +97,25 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         }
 
         @Override public void onPlayerError(PlaybackException error) {
-            lastError = "Playback error: " + String.valueOf(error.getMessage());
+            lastError = "Media3 error " + error.errorCode + " (" + error.getErrorCodeName()
+                + "): " + String.valueOf(error.getMessage());
             userPaused = true;
-            Log.e(TAG, "Media3 playback failed: " + lastError, error);
+            Log.e(TAG, "MEDIA3_DIAGNOSTIC channel=" + channel + " code=" + error.errorCode
+                + " codeName=" + error.getErrorCodeName() + " cause=" + String.valueOf(error.getCause()), error);
+            publish(false);
+        }
+
+        @Override public void onPlaybackStateChanged(int playbackState) {
+            Log.i(TAG, "MEDIA3_STATE channel=" + channel + " state=" + playbackStateName(playbackState)
+                + " playWhenReady=" + (player != null && player.getPlayWhenReady())
+                + " isPlaying=" + (player != null && player.isPlaying())
+                + " positionMs=" + (player == null ? 0L : player.getCurrentPosition()));
+            publish(false);
+        }
+
+        @Override public void onIsPlayingChanged(boolean isPlaying) {
+            Log.i(TAG, "MEDIA3_IS_PLAYING channel=" + channel + " isPlaying=" + isPlaying
+                + " playWhenReady=" + (player != null && player.getPlayWhenReady()));
             publish(false);
         }
 
@@ -250,17 +266,21 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             String id = item.optString("id", "track-" + i);
             String title = item.optString("title", "Âm thanh");
             String artist = item.optString("artist", "Vĩ Lương Business");
+            String mimeType = item.optString("mediaMimeType", "").trim();
             MediaMetadata metadata = new MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle("Vĩ Lương Business")
                 .build();
 
-            mediaItems.add(new MediaItem.Builder()
+            MediaItem.Builder mediaItem = new MediaItem.Builder()
                 .setMediaId(id)
                 .setUri(Uri.parse(url))
-                .setMediaMetadata(metadata)
-                .build());
+                .setMediaMetadata(metadata);
+            if (!mimeType.isEmpty() && !mimeType.endsWith("/*")) mediaItem.setMimeType(mimeType);
+            Log.i(TAG, "MEDIA3_SOURCE channel=music id=" + id + " mimeType="
+                + (mimeType.isEmpty() ? "auto" : mimeType) + " urlHost=" + Uri.parse(url).getHost());
+            mediaItems.add(mediaItem.build());
             accepted.put(new JSONObject(item.toString()));
         }
 
@@ -469,6 +489,16 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             || "file".equalsIgnoreCase(scheme);
     }
 
+    private static String playbackStateName(int state) {
+        switch (state) {
+            case Player.STATE_IDLE: return "IDLE";
+            case Player.STATE_BUFFERING: return "BUFFERING";
+            case Player.STATE_READY: return "READY";
+            case Player.STATE_ENDED: return "ENDED";
+            default: return "UNKNOWN(" + state + ")";
+        }
+    }
+
     private void syncQueueIndex() {
         if (player == null || player.getCurrentMediaItem() == null) return;
         String currentId = player.getCurrentMediaItem().mediaId;
@@ -507,6 +537,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             payload.put("index", queueIndex);
             payload.put("queueJson", queue.toString());
             payload.put("error", lastError);
+            payload.put("playbackState", player.getPlaybackState());
+            payload.put("playbackStateName", playbackStateName(player.getPlaybackState()));
+            payload.put("errorCode", lastError.startsWith("Media3 error ") ? lastError : "");
             payload.put("hasAudioFocus", player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_IDLE);
             payload.put("byUser", byUser);
             payload.put("stoppedTrackId", byUser ? lastStoppedTrackId : "");
@@ -531,7 +564,10 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 .putBoolean(KEY_EXPLICITLY_STOPPED, explicitlyStopped)
                 .putBoolean(KEY_USER_PAUSED, userPaused)
                 .putString(KEY_STOPPED_TRACK_ID, lastStoppedTrackId)
-                .putString(KEY_CHANNEL, channel);
+                .putString(KEY_CHANNEL, channel)
+                .putInt("playback_state", player == null ? Player.STATE_IDLE : player.getPlaybackState())
+                .putString("playback_state_name", player == null ? "IDLE" : playbackStateName(player.getPlaybackState()))
+                .putString("last_error", lastError);
             editor.apply();
         } catch (Throwable error) {
             Log.w(TAG, "Could not persist Media3 state", error);
