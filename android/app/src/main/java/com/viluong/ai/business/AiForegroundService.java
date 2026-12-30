@@ -553,13 +553,28 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     );
                 }
             } else {
-                svc.startLowPowerNoiseGateLoop();
-            }
-            if (svc.mainHandler != null) {
-                svc.mainHandler.post(() -> {
-                    svc.ensureForegroundStartedSafely(false, null);
-                    svc.refreshPersistentNotificationOnMain();
-                });
+                // Promote the service before touching AudioRecord. Android 14+
+                // rejects microphone capture from a background process unless the
+                // microphone FGS type is already active. Never reverse this order.
+                if (svc.mainHandler != null) {
+                    svc.mainHandler.post(() -> {
+                        svc.ensureForegroundStartedSafely(false, null);
+                        boolean mayCaptureMic = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                            || svc.micFgsActive
+                            || ViLuongBridgePlugin.isAppInForeground();
+                        if (isWakeWordListeningActive() && mayCaptureMic) {
+                            svc.startLowPowerNoiseGateLoop();
+                        } else if (isWakeWordListeningActive()) {
+                            audioRecordHealthy = false;
+                            lastAudioRecordError = "Đang chờ Android cấp microphone FGS. Gọi trợ lý qua VoiceInteractionService hoặc mở ứng dụng để tiếp tục nghe nền.";
+                            AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
+                                lastAudioRecordError
+                            );
+                        }
+                        svc.refreshPersistentNotificationOnMain();
+                    });
+                }
             }
         }
     }
@@ -947,10 +962,22 @@ public class AiForegroundService extends Service implements SensorEventListener 
         if (svc != null) {
             if (svc.mainHandler != null) {
                 svc.mainHandler.post(() -> {
+                    // Permission refresh can arrive while the app is backgrounded.
+                    // Promote first, then verify the actual FGS type before opening mic.
                     svc.ensureForegroundStartedSafely(false, null);
                     svc.syncProximitySensorRegistrationOnMain();
-                    if (isWakeWordListeningActive()) {
+                    boolean mayCaptureMic = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        || svc.micFgsActive
+                        || ViLuongBridgePlugin.isAppInForeground();
+                    if (isWakeWordListeningActive() && mayCaptureMic) {
                         svc.startLowPowerNoiseGateLoop();
+                    } else if (isWakeWordListeningActive()) {
+                        audioRecordHealthy = false;
+                        lastAudioRecordError = "Đang chờ Android cấp microphone FGS sau khi cấp quyền.";
+                        AdaptiveVoiceDiagnosticProbe.recordTransition(
+                            AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
+                            lastAudioRecordError
+                        );
                     }
                     svc.refreshPersistentNotificationOnMain();
                 });
@@ -1670,8 +1697,22 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
             NotificationReaderService.ensureRebindIfPermitted(this);
             scheduleNotificationListenerKeepAlive();
-            if (isWakeWordListeningActive()) {
+            // onStartCommand has already attempted foreground promotion above.
+            // On Android 14+, do not start AudioRecord unless microphone FGS was
+            // actually granted (boot starts may only receive mediaPlayback).
+            boolean mayCaptureMic = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                || micFgsActive
+                || ViLuongBridgePlugin.isAppInForeground();
+            if (isWakeWordListeningActive() && mayCaptureMic) {
                 startLowPowerNoiseGateLoop();
+            } else if (isWakeWordListeningActive()) {
+                audioRecordHealthy = false;
+                lastAudioRecordError = "Service đang chờ quyền microphone FGS; chưa mở AudioRecord.";
+                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                    AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
+                    lastAudioRecordError
+                );
+                Log.w(TAG, "WAKE_CAPTURE_DEFERRED: foreground service is running without microphone type.");
             }
             refreshPersistentNotificationOnMain();
         } catch (Throwable e) {
