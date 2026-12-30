@@ -192,7 +192,7 @@ export function loadCustomerInquiries(): CustomerInquiryRecord[] {
   }
 }
 
-function saveCustomerInquiries(items: CustomerInquiryRecord[]): void {
+export function saveCustomerInquiries(items: CustomerInquiryRecord[]): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_INQUIRIES)));
