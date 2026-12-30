@@ -91,6 +91,7 @@ assert.ok(app.includes('pendingPaymentPromptShownRef') && app.includes('if (pend
 assert.ok(historyUi.includes('label="Tôn trọng giờ không làm phiền"'), 'The DND checkbox must use the shorter exact Vietnamese label.');
 assert.ok(historyUi.includes('sug.extracted.totalReceivedAmount') && historyUi.includes('sug.relatedEvidence?.length'), 'History must show the total verified bank receipts and the number of notifications aggregated into the customer case.');
 assert.ok(historyUi.includes('sug.possibleDuplicate'), 'History must warn when a bank transfer may duplicate a previous receipt.');
+assert.ok(historyUi.includes('viewingSuggestion.relatedEvidence?.map') && historyUi.includes('evidence.message'), 'History details must expose each linked chat and bank notification as separate evidence.');
 
 assert.ok(!historyUi.includes('label="Tôn trọng giờ Không làm phiền của điện thoại"'), 'The old overflowing DND label must be removed.');
 
