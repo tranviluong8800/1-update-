@@ -946,6 +946,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         `WorkManager: ${(communicationDiag.unansweredReminderWork || []).map((w) => `${w.state}(lần ${w.attempt})`).join(', ') || 'Không có tác vụ đang lưu'}`,
         `Micro được cấp quyền: ${communicationDiag.microphonePermissionGranted ? 'Có' : 'Không'}; AudioCoordinator: ${communicationDiag.audioCoordinatorCreated ? 'Đã tạo' : 'Chưa tạo'}; Mic mode: ${communicationDiag.assistantMicMode || 'Không rõ'}; command busy: ${communicationDiag.assistantCommandMicBusy ? 'Có' : 'Không'}`,
         `Assistant TTS ready: ${communicationDiag.assistantNativeTtsReady ? 'Có' : 'Không'}; lỗi: ${communicationDiag.assistantTtsError || 'Không có'}`,
+        `Mic lifecycle gần nhất:\n${(communicationDiag.recentMicEvents || []).join('\n') || 'Chưa có sự kiện mic được ghi nhận'}`,
         `Lỗi truy vấn WorkManager: ${communicationDiag.workManagerQueryError || 'Không có'}; lỗi snapshot voice: ${communicationDiag.voiceDiagnosticsError || 'Không có'}`,
       ].join('\\n') : 'Chưa tải dữ liệu chẩn đoán ba phân hệ.',
       '',
