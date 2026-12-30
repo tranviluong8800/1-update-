@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -1304,6 +1305,35 @@ public class NotificationReaderService extends NotificationListenerService {
         return handled;
     }
 
+    private String resolvePhoneContactName(String rawNumberOrName) {
+        String value = rawNumberOrName == null ? "" : rawNumberOrName.trim();
+        if (value.isEmpty() || !value.matches("^[+0-9][0-9 .()\\-]{6,}$")) return value;
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return value;
+        }
+        android.database.Cursor cursor = null;
+        try {
+            Uri lookupUri = Uri.withAppendedPath(
+                    ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                    Uri.encode(value)
+            );
+            cursor = getContentResolver().query(
+                    lookupUri,
+                    new String[]{ContactsContract.PhoneLookup.DISPLAY_NAME},
+                    null, null, null
+            );
+            if (cursor != null && cursor.moveToFirst()) {
+                String contactName = cursor.getString(0);
+                if (contactName != null && !contactName.trim().isEmpty()) return contactName.trim();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "CONTACT_LOOKUP_FAILED", error);
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return value;
+    }
+
     private boolean isMissedCallNotification(
             String pkg, String appName, String sender, String message
     ) {
@@ -2488,6 +2518,9 @@ public class NotificationReaderService extends NotificationListenerService {
         String cleanSender = sender != null
                 ? sender.trim()
                 : "";
+        if (isMissedCallNotification(pkg, cleanApp, cleanSender, message)) {
+            cleanSender = resolvePhoneContactName(cleanSender);
+        }
 
         String cleanMsg = message
                 .replaceAll("\\s+", " ")
