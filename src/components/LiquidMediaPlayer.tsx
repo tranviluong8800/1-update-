@@ -392,6 +392,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           title: item.title,
           artist: item.artist,
           fullTrackAudioUrl: item.fullTrackAudioUrl as string,
+          thumbnailUrl: item.thumbnailUrl,
           mediaMimeType: item.mediaMimeType,
           durationSec: Number(item.durationSec),
         }));
