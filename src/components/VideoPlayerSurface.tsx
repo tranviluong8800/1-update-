@@ -52,7 +52,13 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       nativeFullscreenOpsRef.current = nativeFullscreenOpsRef.current.then(
         applyTransition,
         applyTransition,
-      );
+      ).then(() => {
+        // Android bridge resolves after its decor dimensions settle; remeasure the
+        // WebView viewport only after that native transition has completed.
+        if (!active && fullscreenActiveRef.current) return;
+        window.dispatchEvent(new Event('vl-native-video-window-settled'));
+        window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      });
     };
 
     const setRef = (node: HTMLElement | null) => {
