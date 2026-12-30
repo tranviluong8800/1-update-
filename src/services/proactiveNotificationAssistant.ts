@@ -260,6 +260,23 @@ export function mergeProactiveSuggestion(
   for (const previous of existingSuggestions) {
     if (!activeStatuses.includes(previous.status)) continue;
     if (nowMs - previous.timestampMs > 7 * 24 * 60 * 60 * 1000) continue;
+
+    // Unanswered-message reminders are conversation batches, not customer records.
+    // Match only the same chat app, Android profile and sender; never merge with
+    // payment/inquiry groups or with a batch the user has already marked replied.
+    if (candidate.group === 'unanswered_message' || previous.group === 'unanswered_message') {
+      const sameConversation = candidate.group === 'unanswered_message' &&
+        previous.group === 'unanswered_message' &&
+        candidate.packageName === previous.packageName &&
+        String(candidate.profileId || '0') === String(previous.profileId || '0') &&
+        normalizeIdentityName(candidate.sender) === normalizeIdentityName(previous.sender) &&
+        normalizeIdentityName(candidate.sender).length >= 2;
+      if (sameConversation && (!best || best.score < 110)) {
+        best = { item: previous, score: 110, matchedBy: 'chat_sender' };
+      }
+      continue;
+    }
+
     const previousPhone = normalizeIdentityPhone(previous.extracted.phone);
     const previousName = getSuggestionIdentityName(previous);
     let score = 0;
@@ -372,11 +389,13 @@ export function mergeProactiveSuggestion(
     shortSummary: isPayment
       ? `${customerName || 'Khách hàng'} · ${productName || 'Thanh toán máy'} · ${paymentLabel || (amount ? amount.toLocaleString('vi-VN') + 'đ' : 'Có giao dịch')}`
       : `${customerName || candidate.sender} · ${productName || 'Nội dung trao đổi'} · ${nextEvidence.length} thông báo đã gom`,
-    speechPrompt: isPayment
-      ? hasBankEvidence
-        ? `Anh Lương ơi, em đã gom thông tin của ${customerName || 'khách hàng'} từ hội thoại và thông báo ngân hàng. ${paymentLabel ? `Tổng tiền vào đã đối chiếu: ${paymentLabel}.` : ''} Anh kiểm tra hồ sơ trước khi tạo đơn nhé.`
-        : `Anh Lương ơi, em đã gom các tin nhắn liên quan đặt cọc hoặc mua máy của ${customerName || 'khách hàng'}. Đây chưa phải xác nhận tiền đã vào ngân hàng. Anh kiểm tra hồ sơ trước khi tạo đơn nhé.`
-      : candidate.speechPrompt,
+    speechPrompt: candidate.group === 'unanswered_message' && previous.group === 'unanswered_message'
+      ? `Trợ lý AI Vĩ Lương Business phát hiện ${nextEvidence.length} tin nhắn từ ${candidate.sender} trên ${candidate.appName}. Em đã gom chung một lượt nhắc. Anh kiểm tra giúp em nhé.`
+      : isPayment
+        ? hasBankEvidence
+          ? `Anh Lương ơi, em đã gom thông tin của ${customerName || 'khách hàng'} từ hội thoại và thông báo ngân hàng. ${paymentLabel ? `Tổng tiền vào đã đối chiếu: ${paymentLabel}.` : ''} Anh kiểm tra hồ sơ trước khi tạo đơn nhé.`
+          : `Anh Lương ơi, em đã gom các tin nhắn liên quan đặt cọc hoặc mua máy của ${customerName || 'khách hàng'}. Đây chưa phải xác nhận tiền đã vào ngân hàng. Anh kiểm tra hồ sơ trước khi tạo đơn nhé.`
+        : candidate.speechPrompt,
     status: previous.status === 'ordered' ? 'ordered' : candidate.status,
     possibleDuplicate: candidate.possibleDuplicate || previous.possibleDuplicate,
     matchedBy: best.matchedBy,
