@@ -1137,7 +1137,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       setActiveEmbed(null);
       setShowMiniBrowser(false);
       onSetWebMediaPlayerVisible(true);
-      onNavigateTab('web');
+      onNavigateTab('web', { assistantMovieSession: true });
 
       const outcome = await playOrSearchMedia(query, 'movie', {
         openSearchAutomatically: false,
