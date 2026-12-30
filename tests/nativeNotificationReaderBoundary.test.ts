@@ -166,6 +166,8 @@ assert.ok(historyUi.includes("onClick={() => void handleScanReminderApps()}")
   && historyUi.includes("src={app.iconBase64}")
   && historyUi.includes("profileLabel")
   && plugin.includes('pkgLower.contains("wechat")')
+  && plugin.includes('pkgLower.contains("tencent.mm")')
+  && plugin.includes('pkgLower.contains("instagram")')
   && plugin.includes('pkgLower.contains("signal")')
   && app.includes('String(entry.profileId || \'0\') === \'0\''),
   'Reminder settings must scan newly installed messaging apps with icons and keep cloned-profile selection independent.');
