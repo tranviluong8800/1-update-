@@ -503,6 +503,8 @@ export interface AppSettings {
   autoOrderFromBankEnabled?: boolean;
   proactiveNotifAssistantEnabled?: boolean;
   proactiveNotifVoiceEnabled?: boolean;
+  /** Package allowlist for unanswered-message reminders; independent from the general notification reader. */
+  unansweredReplyReminderPackages?: string[];
   proactiveNotifGroups?: {
     bank_transfer: boolean;
     deposit_debt: boolean;
