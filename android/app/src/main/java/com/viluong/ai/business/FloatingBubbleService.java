@@ -142,6 +142,7 @@ public class FloatingBubbleService extends Service {
     private LinearLayout rootLayout;
     private LiquidGlassBubbleView orbView;
     private TextView captionView;
+    private boolean expandedForLockedSession = false;
 
     private TextView trashDropTarget;
     private boolean trashDropTargetAttached = false;
@@ -1824,12 +1825,79 @@ public class FloatingBubbleService extends Service {
         );
     }
 
+    /**
+     * Expand the existing overlay window for lock-screen assistant sessions.
+     * The same WindowManager view is reused: no second bubble/window is created.
+     * The existing animated logo view and shared assistant state engine remain
+     * the single source of truth.
+     */
+    private void expandExistingOverlayForLockedSessionOnMain() {
+        if (expandedForLockedSession || !currentSessionLocked
+                || rootLayout == null || layoutParams == null
+                || windowManager == null) {
+            return;
+        }
+
+        try {
+            expandedForLockedSession = true;
+            rootLayout.setOrientation(LinearLayout.VERTICAL);
+            rootLayout.setGravity(Gravity.CENTER);
+            rootLayout.setPadding(dp(24), dp(36), dp(24), dp(36));
+            rootLayout.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[] {
+                    Color.rgb(5, 10, 28),
+                    Color.rgb(12, 18, 48),
+                    Color.rgb(18, 12, 42)
+                }
+            ));
+
+            View logoContainer = rootLayout.getChildAt(0);
+            if (logoContainer != null) {
+                LinearLayout.LayoutParams logoParams =
+                    new LinearLayout.LayoutParams(dp(252), dp(252));
+                logoParams.gravity = Gravity.CENTER_HORIZONTAL;
+                logoParams.bottomMargin = dp(18);
+                logoContainer.setLayoutParams(logoParams);
+            }
+
+            if (captionView != null) {
+                captionView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+                captionView.setGravity(Gravity.CENTER);
+                captionView.setMaxWidth(dp(320));
+                captionView.setPadding(dp(20), dp(13), dp(20), dp(13));
+            }
+
+            layoutParams.width = WindowManager.LayoutParams.MATCH_PARENT;
+            layoutParams.height = WindowManager.LayoutParams.MATCH_PARENT;
+            layoutParams.x = 0;
+            layoutParams.y = 0;
+            layoutParams.flags |= WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutParams.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            }
+            windowManager.updateViewLayout(rootLayout, layoutParams);
+            rootLayout.setAlpha(0f);
+            rootLayout.animate().alpha(1f).setDuration(220L).start();
+        } catch (Throwable error) {
+            expandedForLockedSession = false;
+            Log.e(TAG, "Unable to expand the existing lock-screen assistant overlay", error);
+        }
+    }
+
     private void applyVisualStateOnMain(
         BubbleState state,
         String caption
     ) {
         currentState = state;
         currentCaption = caption != null ? caption : "";
+
+        if (state != BubbleState.IDLE) {
+            expandExistingOverlayForLockedSessionOnMain();
+        }
 
         if (orbView != null) {
             orbView.setBubbleState(state);
