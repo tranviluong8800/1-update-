@@ -86,7 +86,7 @@ type ReportPeriod = 'today' | '7d' | '1m' | '3m' | '6m' | '1y' | 'all' | 'custom
 function normalizeHistoryText(value: string): string {
   return String(value || '')
     .normalize('NFD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'd')
     .toLowerCase();
@@ -94,8 +94,8 @@ function normalizeHistoryText(value: string): string {
 
 function classifyHistorySource(entry: NotificationLogEntry): Exclude<HistorySourceFilter, 'all'> {
   const source = `${entry.packageName || ''} ${entry.appName || ''}`.toLowerCase();
-  if (/zalo|com\\.zing\\.zalo/.test(source)) return 'zalo';
-  if (/messenger|facebook\\.orca|facebook\\.mlite/.test(source)) return 'messenger';
+  if (/zalo|com\.zing\.zalo/.test(source)) return 'zalo';
+  if (/messenger|facebook\.orca|facebook\.mlite/.test(source)) return 'messenger';
   if (/bank|vietcombank|vcb|mbbank|mb bank|techcombank|bidv|acb|sacombank|vpbank|tpbank|agribank|vib|shb|hdbank|momo|zalopay|viettelpay/.test(source)) return 'bank';
   return 'other';
 }
@@ -103,9 +103,9 @@ function classifyHistorySource(entry: NotificationLogEntry): Exclude<HistorySour
 /** Extract only explicitly currency-labelled or grouped VND amounts; never treat an account/phone number as money. */
 function extractHistoryAmount(raw: string): number | null {
   const text = normalizeHistoryText(raw).replace(/,/g, '.');
-  const unitMatch = text.match(/(?:\\+\\s*)?(\\d[\\d.]*\\d|\\d+)\\s*(trieu|tr|cu|nghin|ngan|k|vnd|dong|d)\\b/i);
+  const unitMatch = text.match(/(?:\+\s*)?(\d[\d.]*\d|\d+)\s*(trieu|tr|cu|nghin|ngan|k|vnd|dong|d)\b/i);
   if (unitMatch) {
-    const number = Number(unitMatch[1].replace(/\\./g, ''));
+    const number = Number(unitMatch[1].replace(/\./g, ''));
     if (!Number.isFinite(number) || number <= 0) return null;
     const unit = unitMatch[2].toLowerCase();
     if (unit === 'trieu' || unit === 'tr' || unit === 'cu') return Math.round(number * 1000000);
@@ -114,12 +114,12 @@ function extractHistoryAmount(raw: string): number | null {
   }
   const labelled = text.match(/(?:\\+\\s*|(?:so tien|amount|ghi co|bao co)\\s*[:=]?\\s*)(\\d{1,3}(?:\\.\\d{3})+)/i);
   if (labelled) {
-    const amount = Number(labelled[1].replace(/\\./g, ''));
+    const amount = Number(labelled[1].replace(/\./g, ''));
     return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null;
   }
-  const groupedCurrency = text.match(/(\\d{1,3}(?:\\.\\d{3})+)\\s*(?:vnd|dong|d)\\b/i);
+  const groupedCurrency = text.match(/(\d{1,3}(?:\.\d{3})+)\s*(?:vnd|dong|d)\b/i);
   if (groupedCurrency) {
-    const amount = Number(groupedCurrency[1].replace(/\\./g, ''));
+    const amount = Number(groupedCurrency[1].replace(/\./g, ''));
     return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null;
   }
   return null;
@@ -130,24 +130,24 @@ function isVerifiedBankReceipt(entry: NotificationLogEntry): boolean {
   if (classifyHistorySource(entry) !== 'bank') return false;
   const text = normalizeHistoryText(`${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`);
   const incoming = /bao co|ghi co|tien vao|nhan duoc|nhan tien|chuyen den|incoming|credit/.test(text)
-    || /\\+\\s*\\d/.test(text);
+    || /\+\s*\d/.test(text);
   const outgoing = /bao no|ghi no|chuyen di|rut tien|thanh toan|outgoing|debit/.test(text);
   return incoming && !outgoing && extractHistoryAmount(text) !== null;
 }
 
 function extractHistoryBankAccount(raw: string): string {
-  const match = normalizeHistoryText(raw).match(/(?:stk|so tai khoan|tai khoan|account|tk)\\D{0,12}([0-9*x ]{6,22})/i);
+  const match = normalizeHistoryText(raw).match(/(?:stk|so tai khoan|tai khoan|account|tk)\D{0,12}([0-9*x ]{6,22})/i);
   return match?.[1]?.trim() || '';
 }
 
 function extractHistoryTransactionCode(raw: string): string {
-  const match = String(raw || '').match(/(?:ma giao dich|ma gd|transaction(?:\\s*id)?|reference|ref|trace|ft)\\s*[:#-]?\\s*([a-z0-9-]{5,})/i);
+  const match = normalizeHistoryText(String(raw || '')).match(/(?:ma giao dich|ma gd|transaction(?:\\s*id)?|reference|ref|trace|ft)\\s*[:#-]?\\s*([a-z0-9-]{5,})/i);
   return match?.[1] || '';
 }
 
 function extractHistoryPayer(entry: NotificationLogEntry): string {
   const raw = `${entry.content || ''} ${entry.message || ''}`;
-  const labelled = raw.match(/(?:nguoi chuyen|ten nguoi chuyen|chu tai khoan chuyen|sender|from)\\s*[:：-]\\s*([^,.;\\n]{3,60})/i);
+  const labelled = raw.match(/(?:người chuyển|nguoi chuyen|tên người chuyển|ten nguoi chuyen|chủ tài khoản chuyển|chu tai khoan chuyen|sender|from)\\s*[:：-]\\s*([^,.;\\n]{3,60})/i);\n]{3,60})/i);
   if (labelled?.[1]) return labelled[1].trim();
   const sender = String(entry.sender || '').trim();
   if (sender && !/^(acb|mb bank|mbbank|vietcombank|vcb|techcombank|bidv|ngan hang|bank)$/i.test(sender)) return sender;
@@ -461,10 +461,10 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     const customerSummaryRows = groupedReceiptsByCustomer.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${item.count}</td><td>${escapeHtml(formatVND(item.amount))}</td></tr>`).join('');
     const paper = reportOrientation === 'landscape' ? 'landscape' : 'portrait';
     const summary = `<section class="summary"><div><b>${filteredLogs.length}</b><span>Thông báo</span></div><div><b>${bankReceiptLogs.length}</b><span>Giao dịch ngân hàng xác nhận</span></div><div><b>${messageLogs.length}</b><span>Tin nhắn Zalo / Messenger</span></div><div><b>${escapeHtml(formatVND(verifiedReceivedTotal))}</b><span>Tổng tiền vào đã xác nhận</span></div></section>`;
-    const bankSummary = reportSections.customerTotals
+    const bankSummary = reportSections.customerTotals && reportSections.bankTransactions
       ? `<h2>Tổng tiền nhận theo ngân hàng</h2><table><thead><tr><th>Ngân hàng</th><th>Số giao dịch</th><th>Tổng tiền nhận</th></tr></thead><tbody>${bankSummaryRows || '<tr><td colspan="3">Không có giao dịch ngân hàng đã xác nhận.</td></tr>'}</tbody></table><h2>Tổng tiền nhận theo khách hàng</h2><table><thead><tr><th>Khách hàng</th><th>Số giao dịch</th><th>Tổng tiền nhận</th></tr></thead><tbody>${customerSummaryRows || '<tr><td colspan="3">Chưa trích xuất được khách hàng từ giao dịch ngân hàng.</td></tr>'}</tbody></table>`
       : '';
-    const details = reportSections.transactionDetails
+    const details = reportSections.transactionDetails && reportSections.bankTransactions
       ? `<h2>Chi tiết giao dịch ngân hàng đã xác nhận</h2><table><thead><tr><th>Ngày giờ</th><th>Ngân hàng</th><th>Người chuyển</th><th>Số tài khoản</th><th>Số tiền</th><th>Mã giao dịch</th><th>Nội dung gốc</th></tr></thead><tbody>${detailRows || '<tr><td colspan="7">Không có giao dịch ngân hàng đã xác nhận.</td></tr>'}</tbody></table>`
       : '';
     const allRows = `<h2>Nhật ký thông báo theo bộ lọc</h2><table><thead><tr><th>Ngày giờ (dd/mm/yyyy hh:mm:ss)</th><th>Nguồn</th><th>Người gửi</th><th>Nội dung gốc</th></tr></thead><tbody>${notificationRows || '<tr><td colspan="4">Không có bản ghi phù hợp.</td></tr>'}</tbody></table>`;
