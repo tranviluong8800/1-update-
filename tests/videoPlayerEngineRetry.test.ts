@@ -21,7 +21,7 @@ assert.match(engine, /if \(playerReadyTimer !== null\) \{ window\.clearTimeout\(
 
 assert.match(engine, /const \[retryVersion, setRetryVersion\] = useState\(0\)/,
   'Video engine must hold a retry generation');
-assert.match(engine, /\[enabled, playerState\.video\.currentTrack\?\.id, playerState\.video\.engineGeneration, playerState\.activeChannel, retryVersion\]/,
+assert.match(engine, /\[enabled, singleWebViewYouTube, playerState\.video\.currentTrack\?\.id, playerState\.video\.engineGeneration, playerState\.activeChannel, retryVersion\]/,
   'Changing suspension state, explicit same-track playback generation or retry generation must remount the video engine');
 assert.match(engine, /if \(!enabled\) \{[\s\S]*?stopEngine\(\);\s*return;/,
   'Disabling the video engine must release the iframe while preserving the mounted TabWeb owner');
