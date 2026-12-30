@@ -8260,7 +8260,15 @@ export default function App() {
                   <p className="text-xs mt-1">Điện thoại: <strong>{activeProactiveBanner.extracted.phone}</strong></p>
                 )}
                 {typeof (activeProactiveBanner.extracted.totalReceivedAmount || activeProactiveBanner.extracted.amount) === 'number' && (
-                  <p className="text-xs mt-1">Tiền đã nhận: <strong>{formatVND(activeProactiveBanner.extracted.totalReceivedAmount || activeProactiveBanner.extracted.amount || 0)}</strong></p>
+                  <p className="text-xs mt-1">
+                    {activeProactiveBanner.group === 'bank_transfer' ? 'Tiền ngân hàng báo Có:' : 'Số tiền được nhắc đến:'}{' '}
+                    <strong>{formatVND(activeProactiveBanner.extracted.totalReceivedAmount || activeProactiveBanner.extracted.amount || 0)}</strong>
+                  </p>
+                )}
+                {activeProactiveBanner.matchedBy && (activeProactiveBanner.relatedEvidence?.length || 0) > 1 && (
+                  <p className="text-xs mt-1 text-emerald-600 dark:text-emerald-300">
+                    Đối chiếu theo {activeProactiveBanner.matchedBy === 'phone' ? 'số điện thoại' : activeProactiveBanner.matchedBy === 'customer_name' ? 'tên khách hàng' : 'tài khoản chat'}.
+                  </p>
                 )}
                 {(activeProactiveBanner.relatedEvidence?.length || 0) > 1 && (
                   <p className="text-xs mt-1 text-violet-600 dark:text-violet-300">Đã gom {activeProactiveBanner.relatedEvidence?.length} thông báo liên quan cùng khách.</p>
