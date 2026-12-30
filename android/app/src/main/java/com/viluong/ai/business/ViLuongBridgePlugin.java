@@ -7132,9 +7132,12 @@ public class ViLuongBridgePlugin extends Plugin {
         Activity activity = getActivity();
         JSObject ret = new JSObject();
         if (activity instanceof MainActivity) {
-            ((MainActivity) activity).setVideoOrientationMode(mode);
-            ret.put("ok", true);
-            ret.put("mode", "landscape".equalsIgnoreCase(mode) ? "landscape" : "auto");
+            ((MainActivity) activity).setVideoOrientationMode(mode, () -> {
+                ret.put("ok", true);
+                ret.put("mode", "landscape".equalsIgnoreCase(mode) ? "landscape" : "auto");
+                call.resolve(ret);
+            });
+            return;
         } else {
             ret.put("ok", false);
             ret.put("error", "MainActivity không khả dụng.");
@@ -7160,8 +7163,9 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
         Activity activity = getActivity();
         if (activity instanceof MainActivity) {
-            ((MainActivity) activity).setImmersiveVideoMode(enabled);
-            JSObject ret = new JSObject(); ret.put("ok", true); ret.put("enabled", enabled); call.resolve(ret);
+            ((MainActivity) activity).setImmersiveVideoMode(enabled, () -> {
+                JSObject ret = new JSObject(); ret.put("ok", true); ret.put("enabled", enabled); call.resolve(ret);
+            });
         } else {
             JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", "MainActivity không khả dụng."); call.resolve(ret);
         }
