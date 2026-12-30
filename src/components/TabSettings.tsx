@@ -2479,7 +2479,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         </div>
       </div>
 
-      {/* Offline knowledge library, kept separate from the business Room database */}
+      {/* Offline knowledge library, placed between AI assistant and voice settings */}
       <div id="settings-offline-knowledge" className="app-card p-4 space-y-3 settings-glass-card border border-sky-300/40">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
