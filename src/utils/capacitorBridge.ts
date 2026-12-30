@@ -2914,7 +2914,7 @@ export async function nativeOpenVideoPlayer(options: {
   try {
     const result = await ViLuongBridge.openNativeVideoPlayer({ ...options, generation: nextNativeVideoSurfaceGeneration() });
     if (!result?.ok) return { ok: false, error: result?.error || 'Android không nhận lệnh mở video.' };
-    const started = await waitForNativeMediaReady('video');
+    const started = await waitForNativeMediaReady('video', undefined, options.url);
     return started.ok ? { ok: true } : { ok: false, error: started.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
@@ -2972,6 +2972,7 @@ export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlayback
 async function waitForNativeMediaReady(
   channel: 'music' | 'video',
   expectedTrackId?: string,
+  expectedSourceUrl?: string,
   timeoutMs = 12000,
 ): Promise<{ ok: boolean; error?: string }> {
   const startedAt = Date.now();
@@ -2980,7 +2981,8 @@ async function waitForNativeMediaReady(
     latest = await nativeGetMusicPlaybackState();
     if (latest?.error) return { ok: false, error: latest.error };
     const matching = Boolean(latest?.active && latest.channel === channel
-      && (!expectedTrackId || latest.trackId === expectedTrackId));
+      && (!expectedTrackId || latest.trackId === expectedTrackId)
+      && (!expectedSourceUrl || latest.audioPreviewUrl === expectedSourceUrl));
     if (matching && latest?.playbackStateName === 'READY' && latest.wantsPlay) {
       return { ok: true };
     }
