@@ -31,7 +31,7 @@ const reminderAppKey = (app: Pick<MonitoredApp, 'profileId' | 'packageName'>) =>
 const isReminderCandidate = (app: MonitoredApp) =>
   app.installed !== false && (
     app.category === 'social' ||
-    /messag|sms|telegram|whatsapp|viber|zalo|wechat|line|signal|discord/i.test(
+    /messag|sms|telegram|whatsapp|viber|zalo|wechat|weixin|tencent\\.mm|line|signal|discord|skype|kakao|snapchat|instagram|threads|imo/i.test(
       `${app.packageName} ${app.name}`
     )
   );
