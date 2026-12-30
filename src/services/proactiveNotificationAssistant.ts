@@ -724,7 +724,10 @@ export function analyzeNotificationForProactivePrompt(
   ]);
   const isMessageApp = messageAppPackages.has(item.packageName || '');
   const isCallEvent = /(cuoc goi|missed call|incoming call|cuoc goi den)/.test(normAll);
-  if (isMessageApp && !isCallEvent && !isIgnoredNonBusinessNotification(item, normAll, normMsg)) {
+  const isCustomerInquiryMessage =
+    /(gia bao nhieu|bao nhieu tien|bao gia|hoi gia|hoi mua|muon mua|tu van|con hang|co ban|loai nao|ban may|may bao nhieu)/.test(normMsg) &&
+    (Boolean(productHint) || /(may|hang|san pham|gia|mua|ban)/.test(normMsg));
+  if (isMessageApp && !isCallEvent && !isCustomerInquiryMessage && !isIgnoredNonBusinessNotification(item, normAll, normMsg)) {
     const senderName = (item.sender || '').trim();
     const senderText = senderName && normalizeAsciiLower(senderName) !== 'thong bao'
       ? ` từ ${senderName}`
