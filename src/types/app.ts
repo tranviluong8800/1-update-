@@ -169,6 +169,8 @@ export interface NotificationLogEntry {
   source?: 'native' | 'internal';
   assistantWorkEligible?: boolean;
   assistantWorkScanned?: boolean;
+  /** Native background/lock-screen Assistant Work already issued its prompt for this event. */
+  assistantWorkBackgroundHandled?: boolean;
 }
 
 export interface AssistantPlaceCard {
