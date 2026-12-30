@@ -126,6 +126,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
     @Override public void onCreate() {
         super.onCreate();
+        Log.i(TAG, "MEDIA3_DIAG service_onCreate pid=" + android.os.Process.myPid());
         trackSelector = new DefaultTrackSelector(this);
         player = new ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
@@ -212,6 +213,14 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         }
 
         String action = intent.getAction();
+        Log.w(TAG, "MEDIA3_DIAG service_intent startId=" + startId
+            + " action=" + action
+            + " control=" + intent.getStringExtra("control")
+            + " byUser=" + intent.getBooleanExtra("byUser", false)
+            + " channel=" + channel
+            + " state=" + (player == null ? "null" : playbackStateName(player.getPlaybackState()))
+            + " playWhenReady=" + (player != null && player.getPlayWhenReady())
+            + " isPlaying=" + (player != null && player.isPlaying()));
         // The superclass must receive media-button intents before our custom
         // service commands so notification/headset actions are never mistaken for Pause.
         if (Intent.ACTION_MEDIA_BUTTON.equals(action)) {
@@ -388,8 +397,17 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     private void handleControl(String action, long positionMs, float requestedVolume, boolean byUser) {
-        if (player == null) return;
+        if (player == null) {
+            Log.w(TAG, "MEDIA3_DIAG control_ignored player=null action=" + action);
+            return;
+        }
         if (action == null) action = "pause";
+        Log.w(TAG, "MEDIA3_DIAG control_received action=" + action
+            + " byUser=" + byUser + " channel=" + channel
+            + " state=" + playbackStateName(player.getPlaybackState())
+            + " playWhenReady=" + player.getPlayWhenReady()
+            + " isPlaying=" + player.isPlaying()
+            + " positionMs=" + player.getCurrentPosition());
 
         switch (action) {
             case "play":
@@ -442,6 +460,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     private void stopAndClear(boolean byUser) {
+        Log.e(TAG, "MEDIA3_DIAG stopAndClear byUser=" + byUser + " channel=" + channel
+            + " state=" + (player == null ? "null" : playbackStateName(player.getPlaybackState()))
+            + " isPlaying=" + (player != null && player.isPlaying()));
         MediaItem current = player == null ? null : player.getCurrentMediaItem();
         if (current != null) lastStoppedTrackId = current.mediaId;
         explicitlyStopped = true;
