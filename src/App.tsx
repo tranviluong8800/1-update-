@@ -5381,7 +5381,7 @@ export default function App() {
     setViewingProactiveOriginal((cur) => (cur?.id === suggestionId ? null : cur));
     if (isNativeAndroid()) {
       const bridge = getBridge();
-      void bridge?.cancelUnansweredMessageReminder?.({ notificationKey: suggestionId }).catch(() => {});
+      void bridge?.cancelUnansweredMessageReminder?.({ notificationKey: current.notificationId }).catch(() => {});
     }
     showCapsuleNotice({
       severity: 'success',
