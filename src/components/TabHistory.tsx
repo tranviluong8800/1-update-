@@ -16,7 +16,8 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { AppSettings, MonitoredApp, NotificationLogEntry } from '../types/app';
+import { AppSettings, MonitoredApp, NotificationLogEntry, Order } from '../types/app';
+import { matchOpenOrdersForTransfer } from '../services/paymentOrderReconciliation';
 import {
   PROACTIVE_GROUP_LABELS,
   ProactiveNotifGroup,
@@ -42,6 +43,8 @@ const isReminderCandidate = (app: MonitoredApp) =>
 
 interface TabHistoryProps {
   logs: NotificationLogEntry[];
+  orders: Order[];
+  onConfirmBankPaymentFromSuggestion: (suggestion: ProactiveNotifSuggestion, orderId: string) => void;
   retentionMonths: 1 | 2 | 3 | 6 | 12;
   onChangeRetentionMonths: (months: 1 | 2 | 3 | 6 | 12) => void;
   onClearAllHistory: () => void;
@@ -93,7 +96,7 @@ function normalizeHistoryText(value: string): string {
 }
 
 function classifyHistorySource(entry: NotificationLogEntry): Exclude<HistorySourceFilter, 'all'> {
-  const source = \`${entry.packageName || ''} ${entry.appName || ''}\`.toLowerCase();
+  const source = `${entry.packageName || ''} ${entry.appName || ''}`.toLowerCase();
   if (/zalo|com\.zing\.zalo/.test(source)) return 'zalo';
   if (/messenger|facebook\.orca|facebook\.mlite/.test(source)) return 'messenger';
   if (/bank|vietcombank|vcb|mbbank|mb bank|techcombank|bidv|acb|sacombank|vpbank|tpbank|agribank|vib|shb|hdbank|momo|zalopay|viettelpay/.test(source)) return 'bank';
@@ -126,7 +129,7 @@ function extractHistoryAmount(raw: string): number | null {
 /** A chat message is never bank proof. Only a positive incoming bank alert with an amount counts as a receipt. */
 function isVerifiedBankReceipt(entry: NotificationLogEntry): boolean {
   if (classifyHistorySource(entry) !== 'bank') return false;
-  const text = normalizeHistoryText(\`${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}\`);
+  const text = normalizeHistoryText(`${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`);
   const incoming = /bao co|ghi co|tien vao|nhan duoc|nhan tien|chuyen den|incoming|credit/.test(text)
     || /\+\s*\d/.test(text);
   const outgoing = /bao no|ghi no|chuyen di|rut tien|thanh toan|outgoing|debit/.test(text);
@@ -144,7 +147,7 @@ function extractHistoryTransactionCode(raw: string): string {
 }
 
 function extractHistoryPayer(entry: NotificationLogEntry): string {
-  const raw = \`${entry.content || ''} ${entry.message || ''}\`;
+  const raw = `${entry.content || ''} ${entry.message || ''}`;
   const labelled = raw.match(/(?:người chuyển|nguoi chuyen|tên người chuyển|ten nguoi chuyen|chủ tài khoản chuyển|chu tai khoan chuyen|sender|from)\s*[:：-]\s*([^,.;\n]{3,60})/i);
   if (labelled?.[1]) return labelled[1].trim();
   const sender = String(entry.sender || '').trim();
@@ -158,6 +161,8 @@ function getHistoryDateKey(timestampMs: number): string {
 
 export const TabHistory: React.FC<TabHistoryProps> = ({
   logs,
+  orders,
+  onConfirmBankPaymentFromSuggestion,
   retentionMonths,
   onChangeRetentionMonths,
   onClearAllHistory,
@@ -188,6 +193,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     customerTotals: true,
     transactionDetails: true,
   });
+  const [selectedPaymentOrders, setSelectedPaymentOrders] = useState<Record<string, string>>({});
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [viewingSuggestion, setViewingSuggestion] =
     useState<ProactiveNotifSuggestion | null>(null);
@@ -1124,10 +1130,28 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
               }];
               const bankEvidence = evidence.filter((entry) => entry.kind === 'bank_transfer');
               const chatEvidence = evidence.filter((entry) => entry.kind !== 'bank_transfer');
-              const bankConfirmed = bankEvidence.length > 0;
+              const uniqueBankEvidence = Array.from(
+                new Map(bankEvidence.map((entry) => [entry.notificationId || entry.fingerprint, entry])).values()
+              );
+              const bankConfirmed = uniqueBankEvidence.length > 0;
               const confirmedAmount = bankConfirmed
-                ? (item.extracted.totalReceivedAmount || bankEvidence.reduce((sum, entry) => sum + (entry.amount || 0), 0))
+                ? (item.extracted.totalReceivedAmount || uniqueBankEvidence.reduce((sum, entry) => sum + (entry.amount || 0), 0))
                 : 0;
+              const orderMatch = matchOpenOrdersForTransfer(orders, {
+                customerName: item.extracted.customerName || item.sender,
+                phone: item.extracted.phone,
+                productName: item.extracted.productName,
+              });
+              const candidateOrders = orderMatch.status === 'matched'
+                ? [orderMatch.order]
+                : orderMatch.status === 'ambiguous' ? orderMatch.candidates : [];
+              const selectedOrderId = selectedPaymentOrders[item.id]
+                || (orderMatch.status === 'matched' ? orderMatch.order.id : '');
+              const selectedOrder = candidateOrders.find((order) => order.id === selectedOrderId);
+              const canConfirmPayment = bankConfirmed && !item.possibleDuplicate
+                && confirmedAmount > 0 && selectedOrder
+                && selectedOrder.remainingAmount > 0.0001
+                && confirmedAmount <= selectedOrder.remainingAmount + 0.0001;
               return (
                 <div key={item.id} className="app-card-muted p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1158,6 +1182,48 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                     <p className="text-xs font-bold text-amber-700 dark:text-amber-300">Chưa có thông báo ngân hàng phù hợp. Không cộng khoản này vào tiền đã nhận và không tự xác nhận đơn.</p>
                   )}
                   {item.possibleDuplicate && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Có dấu hiệu thông báo trùng; cần đối chiếu mã giao dịch trước khi cộng tiền.</p>}
+                  {bankConfirmed && (
+                    <div className="space-y-2 border-t border-white/20 pt-2">
+                      {candidateOrders.length > 0 ? (
+                        <>
+                          <label className="block text-[11px] font-extrabold">
+                            Chọn đơn còn công nợ để ghi nhận khoản tiền vào
+                            <select
+                              value={selectedOrderId}
+                              onChange={(event) => setSelectedPaymentOrders((current) => ({ ...current, [item.id]: event.target.value }))}
+                              className="app-input mt-1 min-h-[40px] w-full px-3 text-xs"
+                            >
+                              <option value="">-- Chọn đúng đơn hàng --</option>
+                              {candidateOrders.map((order) => (
+                                <option key={order.id} value={order.id}>
+                                  #{order.orderCode} · {order.customerName} · {order.productName} · Còn nợ {formatVND(order.remainingAmount)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {selectedOrder && (
+                            <p className="text-[11px] app-text-muted">
+                              Sẽ ghi {formatVND(confirmedAmount)} vào đơn #{selectedOrder.orderCode}. Dư nợ hiện tại: {formatVND(selectedOrder.remainingAmount)}.
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!canConfirmPayment}
+                            onClick={() => onConfirmBankPaymentFromSuggestion(item, selectedOrderId)}
+                            className="btn-glass-3d min-h-[40px] w-full px-3 text-xs font-extrabold disabled:opacity-45"
+                          >
+                            Xác nhận ghi nhận tiền vào đơn
+                          </button>
+                          {selectedOrder && confirmedAmount > selectedOrder.remainingAmount + 0.0001 && (
+                            <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Số tiền thông báo lớn hơn dư nợ. Không tự ghi nhận để tránh sai công nợ.</p>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Chưa tìm thấy đơn còn công nợ phù hợp. Không tạo đơn mới và không tự cộng tiền.</p>
+                      )}
+                      {item.possibleDuplicate && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Giao dịch có khả năng trùng; cần kiểm tra mã giao dịch trước khi ghi nhận.</p>}
+                    </div>
+                  )}
                 </div>
               );
             })}
