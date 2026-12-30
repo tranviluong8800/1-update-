@@ -2523,7 +2523,8 @@ public class NotificationReaderService extends NotificationListenerService {
                 sender,
                 cleanMsg,
                 logLine,
-                spoken
+                spoken,
+                prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false) && isDeviceInDoNotDisturb(this)
         );
 
         // Notification Reader only speaks the selected notification text.
