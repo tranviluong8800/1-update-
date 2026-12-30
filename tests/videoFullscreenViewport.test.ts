@@ -46,10 +46,16 @@ assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px
   'The floating popup must remain draggable while preserving its centered anchor.');
 
 
-assert.ok(tabWeb.includes('Keep the native video surface covering the complete measured player host.'),
-  'Native video surface must remain full-size beneath overlay controls to prevent a black band after controls auto-hide.');
-assert.doesNotMatch(tabWeb, /topControls.*getBoundingClientRect|bottomControls.*getBoundingClientRect/,
-  'Fullscreen controls must not shrink the native video surface bounds.');
+assert.ok(tabWeb.includes('if (videoFullscreen && videoFullscreenControlsVisible)'),
+  'Native fullscreen video bounds must account for visible React controls.');
+assert.ok(tabWeb.includes("section?.querySelector<HTMLElement>('[data-vl-video-controls-top=\\"true\\"]')"),
+  'Native video bounds must read the top controls row from the live fullscreen layout.');
+assert.ok(tabWeb.includes("section?.querySelector<HTMLElement>('[data-vl-video-controls-bottom=\\"true\\"]')"),
+  'Native video bounds must read the bottom seek/control row from the live fullscreen layout.');
+assert.ok(tabWeb.includes('y = videoTop;') && tabWeb.includes('height = Math.max(1, videoBottom - videoTop);'),
+  'Native video surface must stop before the visible controls so React controls are not covered.');
+assert.ok(tabWeb.includes('When controls auto-hide, restore the') && tabWeb.includes('full host bounds'),
+  'Native video surface must return to full size after controls auto-hide to avoid a permanent blank band.');
 
 assert.ok(tabWeb.includes('data-video-display={videoDisplayMode}'),
   'Fullscreen video stage must expose the selected display mode to its real rendering surface.');
