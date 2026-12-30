@@ -2258,15 +2258,29 @@ public class NotificationReaderService extends NotificationListenerService {
         }
 
         long incomingAmount = 0L;
+        // Prefer the explicit credited amount (+5,000,000 or "so tien: ...")
+        // so a long account number elsewhere in the alert is never treated as
+        // the transfer amount.
         Matcher amountMatcher = Pattern.compile(
-                "\\d{1,3}(?:[.,]\\d{3})+|\\d{5,}"
+                "(?:\\+\\s*|(?:so tien|amount|gd|giao dich)\\s*[:=]?\\s*)(\\d{1,3}(?:[.,]\\d{3})+|\\d{5,})",
+                Pattern.CASE_INSENSITIVE
         ).matcher(rawMessage);
-        while (amountMatcher.find()) {
+        if (amountMatcher.find()) {
             try {
-                String digits = amountMatcher.group().replaceAll("[^0-9]", "");
-                long parsed = Long.parseLong(digits);
-                if (parsed > incomingAmount) incomingAmount = parsed;
+                incomingAmount = Long.parseLong(amountMatcher.group(1).replaceAll("[^0-9]", ""));
             } catch (Exception ignored) {
+            }
+        }
+        if (incomingAmount == 0L) {
+            Matcher currencyAmountMatcher = Pattern.compile(
+                    "(\\d{1,3}(?:[.,]\\d{3})+|\\d{5,})\\s*(?:vnd|vnđ|đ|dong|đồng)",
+                    Pattern.CASE_INSENSITIVE
+            ).matcher(rawMessage);
+            if (currencyAmountMatcher.find()) {
+                try {
+                    incomingAmount = Long.parseLong(currencyAmountMatcher.group(1).replaceAll("[^0-9]", ""));
+                } catch (Exception ignored) {
+                }
             }
         }
         boolean hasMinimumAmount = incomingAmount >= 50_000L;
