@@ -1214,8 +1214,9 @@ public class NotificationReaderService extends NotificationListenerService {
         long now = System.currentTimeMillis();
         long lastShown = prefs.getLong(dedupeKey, 0L);
         if (lastShown > 0L && now - lastShown < 10L * 60L * 1000L) return true;
-        prefs.edit().putLong(dedupeKey, now).apply();
 
+        boolean notificationPosted = false;
+        boolean voiceQueued = false;
         String title;
         String body;
         String speech;
@@ -1267,6 +1268,7 @@ public class NotificationReaderService extends NotificationListenerService {
                         .setCategory(Notification.CATEGORY_MESSAGE)
                         .setOnlyAlertOnce(true);
                 manager.notify(Math.abs(dedupeKey.hashCode()), builder.build());
+                notificationPosted = true;
             }
         } catch (Throwable error) {
             Log.w(TAG, "PROACTIVE_BACKGROUND_NOTIFICATION_FAILED", error);
@@ -1280,8 +1282,11 @@ public class NotificationReaderService extends NotificationListenerService {
                     ? coordinator
                     : AudioCoordinator.getInstance(getApplicationContext());
             audio.enqueueAssistantSpeech(speech, false, "proactive-bg-" + Math.abs(dedupeKey.hashCode()), null);
+            voiceQueued = true;
         }
-        return true;
+        boolean handled = notificationPosted || voiceQueued;
+        if (handled) prefs.edit().putLong(dedupeKey, now).apply();
+        return handled;
     }
 
     private boolean isMissedCallNotification(
