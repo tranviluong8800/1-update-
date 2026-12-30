@@ -2979,10 +2979,10 @@ async function waitForNativeMediaReady(
   let latest: NativeMusicPlaybackSnapshot | null = null;
   while (Date.now() - startedAt < timeoutMs) {
     latest = await nativeGetMusicPlaybackState();
-    if (latest?.error) return { ok: false, error: latest.error };
     const matching = Boolean(latest?.active && latest.channel === channel
       && (!expectedTrackId || latest.trackId === expectedTrackId)
       && (!expectedSourceUrl || latest.audioPreviewUrl === expectedSourceUrl));
+    if (matching && latest?.error) return { ok: false, error: latest.error };
     if (matching && latest?.playbackStateName === 'READY' && latest.wantsPlay) {
       return { ok: true };
     }
