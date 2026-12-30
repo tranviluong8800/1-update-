@@ -25,6 +25,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
 
     private static final String CHANNEL_ID = "vl_proactive_work";
     public static final String WORK_TAG = "vl_unanswered_message_repeat";
+    public static final String PERIODIC_WORK_TAG = "vl_unanswered_message_periodic";
     private static final String PREFS_NAME = NotificationReaderService.PREFS_NAME;
 
     public UnansweredMessageReminderWorker(
@@ -45,6 +46,8 @@ public final class UnansweredMessageReminderWorker extends Worker {
         Context context = getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(NotificationReaderService.KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
+                || (!getInputData().getBoolean(KEY_START_REPEAT, false)
+                    && !prefs.getBoolean(NotificationReaderService.KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false))
                 || !prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
             return Result.success();
@@ -148,6 +151,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
                             .setInitialDelay(15L, java.util.concurrent.TimeUnit.MINUTES)
                             .setInputData(repeatInput)
                             .addTag(WORK_TAG)
+                            .addTag(PERIODIC_WORK_TAG)
                             .build();
             androidx.work.WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                     uniquePeriodicWorkName(repeatInput.getString(KEY_NOTIFICATION_KEY)),
