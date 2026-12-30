@@ -6666,7 +6666,12 @@ export default function App() {
       const quiet = isWithinProactiveQuietHours(settingsRef.current);
       const audioSnapshot = audioTaskManager.getSnapshot();
       const alreadyRemindedInBackground = entry.assistantWorkBackgroundHandled === true;
+      // Native unanswered-message history entries are delivered by the delayed
+      // WorkManager reminder only; do not produce a second foreground voice/banner.
+      const nativeUnansweredMessage =
+        candidate.group === 'unanswered_message' && entry.source === 'native';
       const canVoiceNow =
+        !nativeUnansweredMessage &&
         !alreadyRemindedInBackground &&
         document.visibilityState === 'visible' &&
         settingsRef.current.proactiveNotifVoiceEnabled !== false &&
@@ -6680,7 +6685,9 @@ export default function App() {
         ...candidate,
         status: canVoiceNow ? 'pending' : 'deferred',
         deferReason: !canVoiceNow
-          ? voicePromptQueued
+          ? nativeUnansweredMessage
+            ? 'Đã lưu trong Lịch sử và chờ dịch vụ nhắc sau 10 phút — không đọc lại nội dung tin nhắn.'
+            : voicePromptQueued
             ? 'Đang chờ anh trả lời gợi ý trước đó — đã lưu gợi ý tiếp theo.'
             : alreadyRemindedInBackground
               ? 'Đã được nhắc bằng dịch vụ nền/khóa màn hình — chờ anh xác nhận.'
@@ -6708,7 +6715,7 @@ export default function App() {
 
       const isMachinePayment =
         candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt';
-      if (!quiet) {
+      if (!quiet && !nativeUnansweredMessage) {
         setActiveProactiveBanner(savedSuggestion);
         showCapsuleNotice({
           severity: 'info',
