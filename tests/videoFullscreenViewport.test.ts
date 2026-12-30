@@ -78,6 +78,7 @@ assert.ok(tabWeb.includes('gesture.duration <= 0 && videoYtPlayerRef.current && 
 console.log('Video fullscreen viewport edge-sizing regression: 12 assertions passed.');
 
 
+const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
 const nativeBridge = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
 assert.ok(nativeBridge.includes('nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController'),
   'Media3 PlayerView must remain hidden until its MediaController is attached.');
@@ -90,3 +91,12 @@ assert.ok(surfaceSource.includes('isNativeAndroid()')
   'Native Android immersive fullscreen must use the full layout viewport, not stale VisualViewport safe-area insets.');
 assert.doesNotMatch(css, /@media \(orientation: portrait\)\s*\{\s*\.vl-video-fullscreen-shell \.vl-video-fullscreen-host > iframe\s*\{/,
   'Portrait CSS must not override the selected fullscreen aspect/display mode.');
+
+assert.ok(mainActivity.includes('runAfterVideoWindowLayoutSettles')
+  && mainActivity.includes('stableFrames[0] >= 2'),
+  'Android fullscreen transition must wait for stable native decor layout.');
+assert.ok(nativeBridge.includes('setImmersiveVideoMode(enabled, () ->')
+  && nativeBridge.includes('setVideoOrientationMode(mode, () ->'),
+  'Capacitor fullscreen calls must resolve after native layout settles.');
+assert.ok(surfaceSource.includes('vl-native-video-window-settled'),
+  'Native fullscreen completion must trigger a fresh viewport measurement.');
