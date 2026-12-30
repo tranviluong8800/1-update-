@@ -2842,6 +2842,7 @@ export default function App() {
             assistantWorkEligible: true,
             assistantWorkScanned: false,
             assistantWorkBackgroundHandled: Boolean(r.assistantWorkBackgroundHandled),
+            dndSuppressedAtArrival: Boolean(r.dndSuppressedAtArrival),
           }));
         return [...additions, ...safeArray<NotificationLogEntry>(prev)].slice(0, 60);
       });
@@ -4237,6 +4238,7 @@ export default function App() {
           unansweredMessageEnabled: settings.proactiveNotifGroups?.unanswered_message !== false,
           unansweredMessageReminderEnabled: settings.unansweredMessageReminderEnabled !== false,
           repeatUnansweredMessageReminderEnabled: settings.repeatUnansweredMessageReminderEnabled === true,
+          respectDeviceDoNotDisturb: settings.respectDeviceDoNotDisturb === true,
           messagePackagesCsv: (settings.unansweredReplyReminderPackages ?? [
             'com.zing.zalo', 'com.facebook.orca', 'com.facebook.mlite', 'com.google.android.apps.messaging',
           ]).join(','),
@@ -4260,6 +4262,7 @@ export default function App() {
     settings.proactiveNotifGroups?.unanswered_message,
     settings.unansweredMessageReminderEnabled,
     settings.repeatUnansweredMessageReminderEnabled,
+    settings.respectDeviceDoNotDisturb,
     settings.unansweredReplyReminderPackages,
   ]);
 
@@ -6625,6 +6628,8 @@ export default function App() {
         proactiveSuggestionsRef.current
       );
       if (!candidate) continue;
+      // Events received during Android DND stay in History only; never replay after DND ends.
+      if (settingsRef.current.respectDeviceDoNotDisturb === true && entry.dndSuppressedAtArrival) continue;
       // Message reminders must wait 10 minutes from the History timestamp.
       // Re-trigger this history scan when the delay expires; never speak on arrival.
       if (candidate.group === 'unanswered_message') {
