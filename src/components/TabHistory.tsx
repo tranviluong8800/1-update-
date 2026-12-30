@@ -23,6 +23,17 @@ import { formatVND } from '../utils/format';
 import { Icon3D } from './Icon3D';
 import { LiquidCheckbox, LiquidToggle } from './LiquidControls';
 
+const REPLY_REMINDER_APP_OPTIONS = [
+  { packageName: 'com.zing.zalo', label: 'Zalo' },
+  { packageName: 'com.facebook.orca', label: 'Messenger' },
+  { packageName: 'com.facebook.mlite', label: 'Messenger Lite' },
+  { packageName: 'com.google.android.apps.messaging', label: 'Tin nhắn SMS' },
+  { packageName: 'org.telegram.messenger', label: 'Telegram' },
+  { packageName: 'com.whatsapp', label: 'WhatsApp' },
+  { packageName: 'com.viber.voip', label: 'Viber' },
+] as const;
+const DEFAULT_REPLY_REMINDER_PACKAGES = ['com.zing.zalo', 'com.facebook.orca', 'com.facebook.mlite', 'com.google.android.apps.messaging'];
+
 interface TabHistoryProps {
   logs: NotificationLogEntry[];
   retentionMonths: 1 | 2 | 3 | 6 | 12;
@@ -105,6 +116,13 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     delivery_warranty: true,
   };
   const quietEnabled = Boolean(settings.proactiveQuietHoursEnabled);
+  const replyReminderPackages = settings.unansweredReplyReminderPackages ?? DEFAULT_REPLY_REMINDER_PACKAGES;
+  const toggleReplyReminderPackage = (packageName: string) => {
+    const current = new Set(replyReminderPackages);
+    if (current.has(packageName)) current.delete(packageName);
+    else current.add(packageName);
+    onUpdateSettings({ unansweredReplyReminderPackages: Array.from(current) });
+  };
   const quietStart =
     typeof settings.proactiveQuietStartHour === 'number'
       ? settings.proactiveQuietStartHour
@@ -199,6 +217,23 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             <p className="text-[11px] app-text-muted">Tắt để chỉ hiện bong bóng, không đọc và không mở phiên chờ trả lời.</p>
           </div>
           <LiquidToggle checked={settings.proactiveNotifVoiceEnabled !== false} onChange={() => onUpdateSettings({ proactiveNotifVoiceEnabled: settings.proactiveNotifVoiceEnabled === false })} ariaLabel="Bật tắt giọng nói trợ lý chủ động" />
+        </div>
+
+        <div className="app-card-muted p-3.5 space-y-2.5">
+          <div>
+            <p className="text-xs font-extrabold">Ứng dụng được phép theo dõi tin nhắn chưa trả lời</p>
+            <p className="text-[11px] app-text-muted">Chỉ những ứng dụng được chọn mới được đưa vào danh sách nhắc trả lời. Thông báo ngân hàng, mua sắm và giao hàng không thuộc chức năng này.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {REPLY_REMINDER_APP_OPTIONS.map((app) => (
+              <LiquidCheckbox
+                key={app.packageName}
+                checked={replyReminderPackages.includes(app.packageName)}
+                onChange={() => toggleReplyReminderPackage(app.packageName)}
+                label={app.label}
+              />
+            ))}
+          </div>
         </div>
 
         {/* 4 Group Toggles + Quiet Hours */}
