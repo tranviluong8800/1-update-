@@ -155,12 +155,23 @@ assert.ok(appTypes.includes('unansweredMessageReminderEnabled?: boolean')
   && bridge.includes('repeatUnansweredMessageReminderEnabled?: boolean')
   && plugin.includes('repeatUnansweredMessageReminderEnabled'),
   'Both reminder controls must persist through settings and the native bridge.');
-assert.ok(listenerNative.includes('PeriodicWorkRequest.Builder')
-  && listenerNative.includes('15L, TimeUnit.MINUTES')
+assert.ok(repeatWorker.includes('PeriodicWorkRequest.Builder')
+  && repeatWorker.includes('15L,')
+  && listenerNative.includes('10L, TimeUnit.MINUTES')
   && listenerNative.includes('cancelUnansweredMessageReminder')
   && repeatWorker.includes('KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED')
   && repeatWorker.includes('enqueueAssistantSpeech'),
   'Native WorkManager must repeat notification and shared-coordinator voice reminders every 15 minutes only while opted in.');
+assert.ok(historyUi.includes("onClick={() => void handleScanReminderApps()}")
+  && historyUi.includes("src={app.iconBase64}")
+  && historyUi.includes("profileLabel")
+  && plugin.includes('pkgLower.contains("wechat")')
+  && plugin.includes('pkgLower.contains("signal")')
+  && app.includes('String(entry.profileId || \'0\') === \'0\''),
+  'Reminder settings must scan newly installed messaging apps with icons and keep cloned-profile selection independent.');
+assert.ok(repeatWorker.includes('PERIODIC_WORK_TAG')
+  && listenerNative.includes('cancelAllWorkByTag(UnansweredMessageReminderWorker.PERIODIC_WORK_TAG)'),
+  'Disabling repeats must cancel periodic work without cancelling the pending 10-minute first reminder.');
 assert.ok(repeatWorker.includes('manager.notify(notificationKey, notificationId')
   && listenerNative.includes('reason == REASON_CLICK')
   && app.includes('cancelUnansweredMessageReminder?.({ notificationKey: current.notificationId })'),
