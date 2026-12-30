@@ -327,7 +327,19 @@ export function analyzeNotificationForProactivePrompt(
     const group: ProactiveNotifGroup = 'missed_call';
     if (settings.proactiveNotifGroups && settings.proactiveNotifGroups.missed_call === false) return null;
     const caller = (item.sender || '').trim();
-    const callerText = caller && normalizeAsciiLower(caller) !== 'thong bao' ? ` từ ${caller}` : '';
+    const isPhoneCall = /(dialer|incallui|phone|dien thoai|com\.android\.phone|google\.android\.dialer)/.test(normAll);
+    const numberFromText = String(item.message || '').match(/(?:\+?84|0)\d[\d .-]{7,12}\d/)?.[0]?.replace(/[ .-]/g, '') || '';
+    const callerKnown = caller && normalizeAsciiLower(caller) !== 'thong bao' && caller !== appDisplay;
+    const callerText = callerKnown
+      ? `từ ${caller}`
+      : isPhoneCall && numberFromText
+        ? `từ số điện thoại ${numberFromText}`
+        : isPhoneCall
+          ? 'từ một số điện thoại chưa xác định'
+          : `trên ${appDisplay}`;
+    const speechPrompt = isPhoneCall
+      ? `Trợ lý AI Vĩ Lương Business phát hiện anh có cuộc gọi nhỡ ${callerText}. Anh kiểm tra lại giúp em nhé.`
+      : `Trợ lý AI Vĩ Lương Business phát hiện anh có cuộc gọi nhỡ ${appDisplay} ${callerText}. Anh chưa nghe máy, anh kiểm tra lại giúp em nhé.`;
     return {
       id: `pro-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       notificationId: item.id,
@@ -335,14 +347,14 @@ export function analyzeNotificationForProactivePrompt(
       group,
       appName: appDisplay,
       packageName: item.packageName || '',
-      sender: caller || appDisplay,
+      sender: callerKnown ? caller : (numberFromText || appDisplay),
       rawMessage: item.message,
       receivedAt: item.timestamp || new Date().toISOString(),
       timestampMs: Date.now(),
-      speechPrompt: `Anh Lương ơi, anh có một cuộc gọi nhỡ${callerText} trên ${appDisplay}. Anh có muốn gọi lại không ạ?`,
-      shortSummary: `Cuộc gọi nhỡ${callerText} · ${appDisplay}`,
+      speechPrompt,
+      shortSummary: `Cuộc gọi nhỡ · ${callerText}`,
       status: 'pending',
-      extracted: { customerName: caller || undefined, notes: cleanNotes },
+      extracted: { customerName: callerKnown ? caller : undefined, phone: numberFromText || undefined, notes: cleanNotes },
     };
   }
 
@@ -530,7 +542,7 @@ export function analyzeNotificationForProactivePrompt(
       rawMessage: item.message,
       receivedAt: item.timestamp || new Date().toISOString(),
       timestampMs: Date.now(),
-      speechPrompt: `Anh Lương ơi, có tin nhắn mới${senderText} trên ${appDisplay}. Anh kiểm tra và trả lời chưa ạ?`,
+      speechPrompt: `Trợ lý AI Vĩ Lương Business phát hiện anh có tin nhắn ${appDisplay}${senderText} chưa đọc. Anh kiểm tra giúp em nhé.`,
       shortSummary: `Tin nhắn mới${senderText} · ${appDisplay}`,
       status: 'pending',
       extracted: { customerName: senderName || undefined, notes: cleanNotes },
