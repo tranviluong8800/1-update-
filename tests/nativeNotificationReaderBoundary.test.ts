@@ -81,6 +81,10 @@ const media3 = readFileSync(
   'utf8',
 );
 const historyUi = readFileSync(resolve(process.cwd(), 'src/components/TabHistory.tsx'), 'utf8');
+const repeatWorker = readFileSync(
+  resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/UnansweredMessageReminderWorker.java'),
+  'utf8',
+);
 const proactive = readFileSync(resolve(process.cwd(), 'src/services/proactiveNotificationAssistant.ts'), 'utf8');
 const appTypes = readFileSync(resolve(process.cwd(), 'src/types/app.ts'), 'utf8');
 
@@ -142,6 +146,25 @@ assert.ok(plugin.includes('assistantWorkBackgroundHandled')
   'The bridge and History scanner must preserve the native handled marker and show the item without speaking it again.');
 assert.ok(appTypes.includes('assistantWorkBackgroundHandled?: boolean'),
   'Native background handling state must be represented in the History model.');
+assert.ok(historyUi.includes('Bật nhắc tin nhắn chưa trả lời')
+  && historyUi.includes('Cho phép nhắc lại mỗi 15 phút')
+  && historyUi.includes('repeatUnansweredMessageReminderEnabled'),
+  'History settings must expose a dedicated message reminder switch and an opt-in 15-minute repeat checkbox.');
+assert.ok(appTypes.includes('unansweredMessageReminderEnabled?: boolean')
+  && appTypes.includes('repeatUnansweredMessageReminderEnabled?: boolean')
+  && bridge.includes('repeatUnansweredMessageReminderEnabled?: boolean')
+  && plugin.includes('repeatUnansweredMessageReminderEnabled'),
+  'Both reminder controls must persist through settings and the native bridge.');
+assert.ok(listenerNative.includes('PeriodicWorkRequest.Builder')
+  && listenerNative.includes('15L, TimeUnit.MINUTES')
+  && listenerNative.includes('cancelUnansweredMessageReminder')
+  && repeatWorker.includes('KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED')
+  && repeatWorker.includes('enqueueAssistantSpeech'),
+  'Native WorkManager must repeat notification and shared-coordinator voice reminders every 15 minutes only while opted in.');
+assert.ok(repeatWorker.includes('manager.notify(notificationKey, notificationId')
+  && listenerNative.includes('reason == REASON_CLICK')
+  && app.includes('cancelUnansweredMessageReminder?.({ notificationKey: current.notificationId })'),
+  'Opening a reminder or explicitly confirming the reply must stop that message repeat cycle.');
 assert.ok(app.includes('!audioSnap.mediaPlaying')
   && app.includes('!audioSnapshot.mediaPlaying'),
   'Foreground Assistant Work must defer its voice prompt while an app music or video session is active.');
