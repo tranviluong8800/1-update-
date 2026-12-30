@@ -29,6 +29,7 @@ public final class WebViewMediaKeepAliveService extends Service {
     private static final long PAUSE_GRACE_MS = 12_000L;
 
     private static volatile boolean active = false;
+    private static volatile WebViewMediaKeepAliveService instance;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private PowerManager.WakeLock wakeLock;
     private final Runnable delayedStop = () -> {
@@ -41,14 +42,22 @@ public final class WebViewMediaKeepAliveService extends Service {
         return active;
     }
 
-    public static Intent startIntent(android.content.Context context, boolean playing) {
-        return new Intent(context, WebViewMediaKeepAliveService.class)
-            .setAction(playing ? ACTION_START : ACTION_STOP);
+    public static Intent startIntent(android.content.Context context) {
+        return new Intent(context, WebViewMediaKeepAliveService.class).setAction(ACTION_START);
+    }
+
+    public static void requestStopAfterGrace() {
+        WebViewMediaKeepAliveService service = instance;
+        if (service == null) return;
+        service.handler.removeCallbacks(service.delayedStop);
+        service.handler.postDelayed(service.delayedStop, PAUSE_GRACE_MS);
+        Log.i(TAG, "pause received; retaining WebView for " + PAUSE_GRACE_MS + "ms");
     }
 
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         createNotificationChannel();
     }
 
@@ -61,10 +70,6 @@ public final class WebViewMediaKeepAliveService extends Service {
             startForegroundCompat();
             acquireWakeLock();
             Log.i(TAG, "keep-alive active; WebView remains the audio player");
-        } else if (ACTION_STOP.equals(action)) {
-            handler.removeCallbacks(delayedStop);
-            handler.postDelayed(delayedStop, PAUSE_GRACE_MS);
-            Log.i(TAG, "pause received; retaining WebView for " + PAUSE_GRACE_MS + "ms");
         } else {
             stopForegroundCompat();
             stopSelf();
@@ -146,6 +151,7 @@ public final class WebViewMediaKeepAliveService extends Service {
     @Override
     public void onDestroy() {
         stopForegroundCompat();
+        if (instance == this) instance = null;
         Log.i(TAG, "service destroyed");
         super.onDestroy();
     }
