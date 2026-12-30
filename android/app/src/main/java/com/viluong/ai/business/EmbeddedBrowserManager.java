@@ -1614,15 +1614,21 @@ public final class EmbeddedBrowserManager {
             return;
         }
 
-        // Save orientation now, but do not rotate the Activity before Chromium's
-        // custom video surface has been attached. HONOR firmware can invalidate the
-        // SurfaceView when orientation changes during onShowCustomView().
-        previousCustomViewRequestedOrientation = act.getRequestedOrientation();
-        customViewRequestedOrientationSaved = true;
-        final int targetOrientation = requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            || requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_BEHIND
-            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            : requestedOrientation;
+        // Only honor an explicit orientation hint supplied by Chromium/the page.
+        // The two-argument WebChromeClient callback has no orientation request:
+        // do not invent SENSOR_LANDSCAPE for it. On HONOR firmware, forcing an
+        // orientation change while a Chromium video SurfaceView is active can
+        // invalidate the surface and leave an opaque black rectangle over the frame.
+        final boolean hasExplicitOrientation = requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            && requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_BEHIND;
+        final int targetOrientation = requestedOrientation;
+        if (hasExplicitOrientation) {
+            previousCustomViewRequestedOrientation = act.getRequestedOrientation();
+            customViewRequestedOrientationSaved = true;
+        } else {
+            previousCustomViewRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+            customViewRequestedOrientationSaved = false;
+        }
 
         customView = view;
         customViewCallback = callback;
@@ -1680,15 +1686,18 @@ public final class EmbeddedBrowserManager {
         container.requestLayout();
         view.requestLayout();
 
-        // Rotate only after the custom view is in the window and has received its
-        // first layout. This avoids rotating/detaching Chromium's SurfaceView mid-handoff.
+        // Do not cause a configuration change for the common two-argument callback.
+        // If the page explicitly requested an orientation through Chromium's
+        // orientation overload, apply only that declared request after first layout.
         mainHandler.post(() -> {
             if (customView != view || fullscreenContainer != container
                 || act.isFinishing() || act.isDestroyed()) return;
-            try {
-                act.setRequestedOrientation(targetOrientation);
-            } catch (Throwable orientationError) {
-                android.util.Log.w("ViLuongWebView", "Could not apply video fullscreen orientation", orientationError);
+            if (hasExplicitOrientation) {
+                try {
+                    act.setRequestedOrientation(targetOrientation);
+                } catch (Throwable orientationError) {
+                    android.util.Log.w("ViLuongWebView", "Could not apply explicit video fullscreen orientation", orientationError);
+                }
             }
             container.requestLayout();
             view.requestLayout();
