@@ -1619,21 +1619,14 @@ public final class EmbeddedBrowserManager {
             return;
         }
 
-        // Only honor an explicit orientation hint supplied by Chromium/the page.
-        // The two-argument WebChromeClient callback has no orientation request:
-        // do not invent SENSOR_LANDSCAPE for it. On HONOR firmware, forcing an
-        // orientation change while a Chromium video SurfaceView is active can
-        // invalidate the surface and leave an opaque black rectangle over the frame.
-        final boolean hasExplicitOrientation = requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            && requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_BEHIND;
-        final int targetOrientation = requestedOrientation;
-        if (hasExplicitOrientation) {
-            previousCustomViewRequestedOrientation = act.getRequestedOrientation();
-            customViewRequestedOrientationSaved = true;
-        } else {
-            previousCustomViewRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
-            customViewRequestedOrientationSaved = false;
-        }
+        // HTML5 video fullscreen must be landscape even when Chromium invokes the
+        // one-argument callback (which carries no orientation hint). Save the Activity's
+        // current request for an exact restore when fullscreen exits.
+        // Apply the rotation only after the custom surface is attached below, giving
+        // Chromium a stable fullscreen owner before Android changes the viewport.
+        final int targetOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        previousCustomViewRequestedOrientation = act.getRequestedOrientation();
+        customViewRequestedOrientationSaved = true;
 
         customView = view;
         customViewCallback = callback;
@@ -1697,12 +1690,13 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             if (customView != view || fullscreenContainer != container
                 || act.isFinishing() || act.isDestroyed()) return;
-            if (hasExplicitOrientation) {
-                try {
+            try {
+                if (act.getRequestedOrientation() != targetOrientation) {
                     act.setRequestedOrientation(targetOrientation);
-                } catch (Throwable orientationError) {
-                    android.util.Log.w("ViLuongWebView", "Could not apply explicit video fullscreen orientation", orientationError);
                 }
+            } catch (Throwable orientationError) {
+                android.util.Log.e("ViLuongWebView",
+                    "Could not force landscape orientation for HTML5 video fullscreen", orientationError);
             }
             container.requestLayout();
             view.requestLayout();
@@ -1766,11 +1760,9 @@ public final class EmbeddedBrowserManager {
                 window.setStatusBarColor(Color.BLACK);
                 window.setNavigationBarColor(Color.BLACK);
                 if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
-                // Do not force a configuration/orientation change for WebView custom-view
-                // fullscreen. YouTube's player can lose its fullscreen surface and return
-                // to the channel home when HONOR dispatches Activity pause/resume during
-                // the forced landscape transition. Keep the current device orientation;
-                // immersive system bars and the MATCH_PARENT custom view provide fullscreen.
+                // Orientation is requested by showCustomViewInternal only after the
+                // Chromium custom surface has been attached. This method owns window/insets
+                // only; it must not issue a competing orientation request.
             } else {
                 if (!unifiedFullscreenStateSaved) return;
                 Window window = unifiedFullscreenWindow;
