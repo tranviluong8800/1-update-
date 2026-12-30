@@ -13,7 +13,8 @@ export type ProactiveNotifStatus =
   | 'deferred'
   | 'ordered'
   | 'reminded'
-  | 'dismissed';
+  | 'dismissed'
+  | 'replied';
 
 export interface ProactiveNotifExtracted {
   customerName?: string;
