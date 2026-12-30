@@ -284,6 +284,11 @@ public final class EmbeddedBrowserManager {
         return INSTANCE;
     }
 
+    /** True while Chromium owns the Activity content with its fullscreen custom view. */
+    public boolean isCustomViewFullscreenActive() {
+        return customView != null && fullscreenContainer != null;
+    }
+
     private static String normalizeSafeWebUrl(String raw) {
         if (raw == null) return null;
         String trimmed = raw.trim();
