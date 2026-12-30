@@ -121,6 +121,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
     private static final String PROACTIVE_CHANNEL_ID =
             "vl_proactive_work";
+    private static final String MACHINE_PAYMENT_ALERT_CHANNEL_ID = "vl_machine_payment_alerts";
     // A new channel ID is intentional: Android does not allow the app to raise
     // the importance of an already-created user channel programmatically.
 
@@ -2729,6 +2730,7 @@ public class NotificationReaderService extends NotificationListenerService {
         );
         if (!overlayPosted) {
             Log.w(TAG, "PROACTIVE_MACHINE_PAYMENT_OVERLAY_NOT_SHOWN: overlay permission/service unavailable");
+            postMachinePaymentHeadsUpFallback(title, body, notificationId);
         }
 
         boolean voiceQueued = false;
@@ -2756,6 +2758,53 @@ public class NotificationReaderService extends NotificationListenerService {
                     + ", locked=" + locked);
         }
         return overlayPosted;
+    }
+
+    /**
+     * If Android cannot attach the existing assistant overlay, use a dedicated
+     * high-importance heads-up notification as a visible fallback. Keep lock-screen
+     * text privacy-safe; opening it takes the user into the existing app.
+     */
+    private void postMachinePaymentHeadsUpFallback(String title, String body, String notificationId) {
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                        MACHINE_PAYMENT_ALERT_CHANNEL_ID,
+                        "Cảnh báo thanh toán tiền máy",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Cảnh báo chuyển khoản, đặt cọc hoặc thanh toán liên quan đến đơn máy.");
+                channel.setShowBadge(true);
+                manager.createNotificationChannel(channel);
+            }
+            Intent openIntent = new Intent(this, MainActivity.class);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                    this,
+                    Math.abs(String.valueOf(notificationId).hashCode()),
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                            | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
+            );
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, MACHINE_PAYMENT_ALERT_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            Notification notification = builder
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(new Notification.BigTextStyle().bigText(body))
+                    .setContentIntent(pendingIntent)
+                    .setAutoCancel(true)
+                    .setCategory(Notification.CATEGORY_REMINDER)
+                    .setPriority(Notification.PRIORITY_HIGH)
+                    .build();
+            manager.notify(0x564c0000 | (String.valueOf(notificationId).hashCode() & 0x0000ffff), notification);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not post machine-payment heads-up fallback", error);
+        }
     }
 
     private void scheduleUnansweredMessageRepeat(
