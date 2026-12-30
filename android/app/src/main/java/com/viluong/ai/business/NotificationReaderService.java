@@ -2518,12 +2518,13 @@ public class NotificationReaderService extends NotificationListenerService {
         }
         if (proactiveMessageNotification) {
             scheduleUnansweredMessageRepeat(
-                    uniqueKey, pkg, cleanApp, cleanSender, cleanMsg
+                    sbn.getKey(), uniqueKey, pkg, cleanApp, cleanSender, cleanMsg
             );
         }
     }
 
     private void scheduleUnansweredMessageRepeat(
+            String systemNotificationKey,
             String notificationKey,
             String packageName,
             String appName,
@@ -2538,6 +2539,9 @@ public class NotificationReaderService extends NotificationListenerService {
             return;
         }
         String safeKey = notificationKey == null ? packageName + "|" + sender + "|" + message : notificationKey;
+        if (systemNotificationKey != null && !systemNotificationKey.trim().isEmpty()) {
+            prefs.edit().putString("unanswered_repeat_map_" + systemNotificationKey, safeKey).apply();
+        }
         String workName = UnansweredMessageReminderWorker.uniqueWorkName(safeKey);
         Data input = new Data.Builder()
                 .putString(UnansweredMessageReminderWorker.KEY_NOTIFICATION_KEY, safeKey)
@@ -2572,9 +2576,11 @@ public class NotificationReaderService extends NotificationListenerService {
         // follows a read. A swipe/dismissal alone does not stop the repeat cycle.
         if (reason == REASON_CLICK || reason == REASON_APP_CANCEL
                 || reason == REASON_APP_CANCEL_ALL) {
-            WorkManager.getInstance(getApplicationContext()).cancelUniqueWork(
-                    UnansweredMessageReminderWorker.uniqueWorkName(sbn.getKey())
-            );
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String mapKey = "unanswered_repeat_map_" + sbn.getKey();
+            String reminderKey = prefs.getString(mapKey, sbn.getKey());
+            cancelUnansweredMessageReminder(getApplicationContext(), reminderKey);
+            prefs.edit().remove(mapKey).apply();
         }
     }
 
