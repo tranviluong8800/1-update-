@@ -267,11 +267,17 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             String title = item.optString("title", "Âm thanh");
             String artist = item.optString("artist", "Vĩ Lương Business");
             String mimeType = item.optString("mediaMimeType", "").trim();
-            MediaMetadata metadata = new MediaMetadata.Builder()
+            String artworkUrl = item.optString("thumbnailUrl", "").trim();
+            MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
-                .setAlbumTitle("Vĩ Lương Business")
-                .build();
+                .setAlbumTitle("Vĩ Lương Business");
+            // Publish real source artwork to Android MediaSession for lock-screen and
+            // Bluetooth media displays; never synthesize or guess cover artwork.
+            if (isHttpUrl(artworkUrl)) {
+                metadataBuilder.setArtworkUri(Uri.parse(artworkUrl));
+            }
+            MediaMetadata metadata = metadataBuilder.build();
 
             MediaItem.Builder mediaItem = new MediaItem.Builder()
                 .setMediaId(id)
