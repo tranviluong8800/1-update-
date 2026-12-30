@@ -5,7 +5,7 @@ import {
   MediaPlayerState, nextVideoTrack, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
-import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, getBridge } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, getBridge } from '../utils/capacitorBridge';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -39,6 +39,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   isPlayingRef.current = playerState.video.isPlaying;
 
   const stopEngine = () => {
+    if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
     pauseRequestedByInterruptRef.current = false;
     isPlayingRef.current = false;
     readyRef.current = false;
@@ -373,17 +374,20 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (cancelled || playerRef.current !== event.target) return;
               try {
               if (event.data === 1) {
+                if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(true);
                 pauseRequestedByInterruptRef.current = false;
                 const duration = event.target.getDuration();
                 audioTaskManager.notifyMediaPlaybackState(true, false);
                 _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, durationSec: Number.isFinite(duration) && duration > 0 ? duration : undefined, errorMessage: null, endedAtMs: null });
               } else if (event.data === 3) _updateChannelTelemetry('video', { isLoading: true });
               else if (event.data === 2) {
+                if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
                 const interrupted = pauseRequestedByInterruptRef.current;
                 pauseRequestedByInterruptRef.current = false;
                 audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
                 _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
               } else if (event.data === 0) {
+                if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const current = getMediaPlayerState().video;
                 if (current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
@@ -404,6 +408,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
             onError: (event) => {
               if (cancelled) return;
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
+              if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
               const error = new Error('YouTube IFrame playback error code ' + String(event.data));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
               audioTaskManager.notifyMediaPlaybackState(false, false);
