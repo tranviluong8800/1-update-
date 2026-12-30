@@ -2263,7 +2263,10 @@ public class NotificationReaderService extends NotificationListenerService {
         boolean globalTtsEnabled = prefs.getBoolean(KEY_TTS_ENABLED, true) && !"off".equals(readMode);
         boolean readerTileEnabled = isReaderEnabled(this);
         boolean dndSuppressed = shouldSuppressSpeechForDnd(this);
-        boolean willSpeakNative = globalTtsEnabled && readerTileEnabled && !dndSuppressed;
+        // Admission to Assistant Work must not implicitly opt a package into
+        // Notification Reader speech. Reader TTS only speaks sources that
+        // independently match its own selected/important/all mode.
+        boolean willSpeakNative = matchesMode && globalTtsEnabled && readerTileEnabled && !dndSuppressed;
 
         long now = System.currentTimeMillis();
 
