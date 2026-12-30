@@ -11,7 +11,6 @@ import {
 
 type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
   fullscreen: boolean;
-  nativeYouTubeFullscreen?: boolean;
   children: ReactNode;
 };
 
@@ -25,7 +24,7 @@ type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
  * transitions.
  */
 export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProps>(
-  ({ fullscreen, nativeYouTubeFullscreen = false, children, style, ...sectionProps }, forwardedRef) => {
+  ({ fullscreen, children, style, ...sectionProps }, forwardedRef) => {
     const [portalHost] = useState<HTMLDivElement | null>(() =>
       typeof document !== 'undefined' ? document.createElement('div') : null,
     );
@@ -146,9 +145,8 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         // Android fullscreen is already made immersive by the native window.
         // WebView's VisualViewport can continue reporting the pre-immersive
         // safe rectangle (or stale offsets) after rotation; applying those
-        // insets here shrinks the portal and the separately-positioned native
-        // YouTube WebView, producing a large black band. Use the full layout
-        // viewport on Android and retain VisualViewport handling in browsers.
+        // insets here shrinks the single app-WebView player surface. Use the full
+        // layout viewport on Android and retain VisualViewport handling in browsers.
         const insets = isNativeAndroid()
           ? { left: 0, top: 0, right: 0, bottom: 0 }
           : computeVideoViewportInsets(
@@ -196,13 +194,8 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         node.style.removeProperty('--vl-video-viewport-bottom');
       };
 
-      const nativeYouTubeUnderlayActive = fullscreen
-        && nativeYouTubeFullscreen
-        && isNativeAndroid();
       document.documentElement.classList.toggle('vl-video-fullscreen-active', fullscreen);
       document.body.classList.toggle('vl-video-fullscreen-active', fullscreen);
-      document.documentElement.classList.toggle('vl-native-youtube-underlay-active', nativeYouTubeUnderlayActive);
-      document.body.classList.toggle('vl-native-youtube-underlay-active', nativeYouTubeUnderlayActive);
       portalHost.style.zIndex = fullscreen ? '2147483000' : '1';
       portalHost.style.visibility = 'visible';
 
@@ -232,10 +225,8 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         removeViewportSync();
         document.documentElement.classList.remove('vl-video-fullscreen-active');
         document.body.classList.remove('vl-video-fullscreen-active');
-        document.documentElement.classList.remove('vl-native-youtube-underlay-active');
-        document.body.classList.remove('vl-native-youtube-underlay-active');
       };
-    }, [fullscreen, nativeYouTubeFullscreen, portalHost]);
+    }, [fullscreen, portalHost]);
 
     // If the player is removed while fullscreen, restore native window state.
     // This is separate from the dependency cleanup above, which also runs on

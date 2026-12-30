@@ -627,25 +627,6 @@ body.vl-video-fullscreen-active .app-canvas,
   background-color: #000000 !important;
 }
 
-/* Only native YouTube fullscreen is composited over its Android WebView sibling.
-   Keep the app WebView and React player transparent so the native video can show
-   through, while the existing React controls remain drawn above it. */
-html.vl-native-youtube-underlay-active,
-html.vl-native-youtube-underlay-active body,
-html.vl-native-youtube-underlay-active #root,
-html.vl-native-youtube-underlay-active .app-canvas,
-body.vl-native-youtube-underlay-active,
-body.vl-native-youtube-underlay-active #root,
-body.vl-native-youtube-underlay-active .app-canvas,
-body.vl-native-youtube-underlay-active .vl-video-fullscreen-shell,
-body.vl-native-youtube-underlay-active .vl-video-fullscreen-host {
-  background: transparent !important;
-  background-color: transparent !important;
-}
-html.vl-native-youtube-underlay-active .vl-video-fullscreen-shell > .vl-video-fullscreen-stage {
-  background: transparent !important;
-}
-
 /* Saved order cards: stable responsive layouts for 1 / 2 / 3 columns. */
 .saved-orders-grid {
   display: grid;

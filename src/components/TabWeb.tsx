@@ -205,6 +205,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState, savedVolume, videoMuted, videoPlaybackRate,
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
     enabled: !assistantMediaSafeMode,
+    singleWebViewYouTube: isNativeAndroid(),
   });
 
   // Keep the Media3 picture inside the existing React video rectangle.
@@ -213,12 +214,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const shouldShowNativeSurface = isNativeAndroid()
       && !assistantMediaSafeMode
       && isTabActive
-      // MainActivity-owned PiP still needs the active surface (notably the
-      // native YouTube WebView). Only a separate NativeVideoPlayerActivity
-      // temporarily takes ownership of the Media3 output and hides this one.
+      // The native surface in this TabWeb path belongs to direct Media3 media only.
+      // YouTube renders inside the main app WebView to avoid a second overlapping WebView.
       && !nativeVideoActivityActive
       && playerState.activeChannel === 'video'
-      && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);
+      && Boolean(track?.directPlaybackUrl);
     const hideSurface = () => {
       const generation = nextNativeVideoSurfaceLayoutGeneration();
       const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
@@ -263,15 +263,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
         );
         const bounds = { x, y, width, height, visible: width > 1 && height > 1, generation, pixelRatio };
         const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation, pixelRatio };
-        if (track?.directPlaybackUrl) {
-          // Hide the previously active native player surface before placing Media3.
-          void nativeSetYouTubeSurfaceBounds(hidden);
-          void nativeSetVideoSurfaceBounds(bounds);
-        } else {
-          // YouTube uses its own WebView; never leave the Media3 PlayerView visible behind it.
-          void nativeSetVideoSurfaceBounds(hidden);
-          void nativeSetYouTubeSurfaceBounds(bounds);
-        }
+        // The separate native YouTube WebView is not used by TabWeb anymore.
+        // Keep it hidden and position only the Media3 surface for direct video URLs.
+        void nativeSetYouTubeSurfaceBounds(hidden);
+        void nativeSetVideoSurfaceBounds(bounds);
       });
     };
     syncBounds();
@@ -1388,7 +1383,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
-            nativeYouTubeFullscreen={isNativeAndroid() && Boolean(videoTrack.youtubeVideoId) && !videoTrack.directPlaybackUrl}
             data-no-tab-swipe="true"
             aria-label={videoPopupOpen ? "Popup One Play" : "Trình phát One Play trong tab Web"}
             data-vl-video-player="true"

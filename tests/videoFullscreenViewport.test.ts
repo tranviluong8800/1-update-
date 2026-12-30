@@ -52,29 +52,22 @@ assert.doesNotMatch(tabWeb, /if\s*\(videoFullscreen\s*&&\s*videoFullscreenContro
 assert.doesNotMatch(tabWeb, /y = videoTop|videoBottom - videoTop/,
   'Fullscreen controls must not crop the native video surface.');
 const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
-const nativeYouTubeManager = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java'), 'utf8');
-assert.ok(nativeYouTubeManager.includes('isVideoFullscreenWindowActive()')
-  && nativeYouTubeManager.includes('ViewGroup.LayoutParams.MATCH_PARENT'),
-  'Native YouTube fullscreen must fill the Android content viewport rather than reuse stale CSS bounds.');
-assert.ok(nativeYouTubeManager.includes('appWebView.setBackgroundColor(Color.TRANSPARENT)')
-  && nativeYouTubeManager.includes('appWebView.bringToFront()'),
-  'The app WebView must be transparent and layered above the full-size native video so existing React controls remain usable.');
-assert.ok(mainActivity.includes('public boolean isVideoFullscreenWindowActive()'),
-  'MainActivity must expose the current immersive video-window state to the native surface owner.');
+assert.ok(mainActivity.includes('setImmersiveVideoMode(boolean enabled'),
+  'Android must still own immersive bars and orientation for fullscreen video.');
 const videoSurfaceSource = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
-assert.ok(videoSurfaceSource.includes('nativeYouTubeFullscreen')
-  && videoSurfaceSource.includes('vl-native-youtube-underlay-active'),
-  'Transparent compositing must be enabled only through the dedicated native YouTube fullscreen prop.');
-assert.ok(tabWeb.includes('nativeYouTubeFullscreen={isNativeAndroid() && Boolean(videoTrack.youtubeVideoId) && !videoTrack.directPlaybackUrl}'),
-  'Only Android YouTube tracks, not direct Media3 videos, may use the native underlay compositor.');
-assert.ok(css.includes('html.vl-native-youtube-underlay-active')
-  && css.includes('html.vl-native-youtube-underlay-active .vl-video-fullscreen-shell > .vl-video-fullscreen-stage')
-  && css.includes('background-color: transparent !important;'),
-  'Native YouTube underlay transparency must be scoped to the dedicated fullscreen class.');
-
+assert.ok(videoSurfaceSource.includes('nativeSetImmersiveVideoMode(true)')
+  && videoSurfaceSource.includes('nativeSetVideoOrientation(\'landscape\')'),
+  'The single app-WebView player must retain native immersive fullscreen and landscape rotation.');
+assert.doesNotMatch(videoSurfaceSource, /vl-native-youtube-underlay-active|nativeYouTubeFullscreen/,
+  'Fullscreen must not make the app WebView transparent to reveal a second YouTube WebView.');
+assert.ok(tabWeb.includes('singleWebViewYouTube: isNativeAndroid()')
+  && tabWeb.includes('Boolean(track?.directPlaybackUrl)'),
+  'Android TabWeb must render YouTube inside the app WebView and reserve native overlay surfaces for direct Media3 URLs.');
+assert.doesNotMatch(css, /vl-native-youtube-underlay-active/,
+  'The obsolete two-WebView transparent underlay CSS must be removed.');
 assert.ok(css.includes('.vl-video-fullscreen-stage,\n.vl-video-fullscreen-host')
-  && css.includes('background-color: transparent !important;'),
-  'The fullscreen React video viewport must be transparent over the native YouTube surface.');
+  && css.includes('background-color: #000000 !important;'),
+  'The single WebView fullscreen stage must keep a stable black backing behind the YouTube iframe.');
 
 assert.ok(tabWeb.includes('data-video-display={videoDisplayMode}'),
   'Fullscreen video stage must expose the selected display mode to its real rendering surface.');

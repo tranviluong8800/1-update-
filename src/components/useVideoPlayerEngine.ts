@@ -17,9 +17,10 @@ type Args = {
   setVideoPlaybackRate: (rate: number) => void;
   setAvailableVideoPlaybackRates: (rates: number[]) => void;
   enabled?: boolean;
+  singleWebViewYouTube?: boolean;
 };
 
-export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true }: Args) {
+export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true, singleWebViewYouTube = false }: Args) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
   const forcePlayOnRetryRef = useRef(false);
@@ -121,7 +122,13 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     }
     if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
     const resumeSnapshot = resumeSnapshotRef.current;
-    if (isNativeAndroid() && track.youtubeVideoId) {
+    if (isNativeAndroid() && track.youtubeVideoId && singleWebViewYouTube) {
+      // Older app sessions may still leave the secondary native YouTube WebView
+      // attached. Release it before mounting the same-origin IFrame in the app
+      // WebView so fullscreen has exactly one video compositor.
+      void nativeStopYouTubePlayer();
+    }
+    if (isNativeAndroid() && track.youtubeVideoId && !singleWebViewYouTube) {
       let cancelled = false;
       let listener: { remove: () => Promise<void> } | null = null;
       const snapshot = nativeYouTubeSnapshotRef.current;
