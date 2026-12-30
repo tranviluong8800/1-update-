@@ -622,9 +622,11 @@ public final class EmbeddedBrowserManager {
             + "if(this.defaultMuted)this.defaultMuted=false;if(this.muted)this.muted=false;"
             + "if(this.volume===0)this.volume=1;}},true);});}}catch(e){}}}"
             + "vlUnmute();"
-            + "if(!window.__vlYoutubeAudioObserver){window.__vlYoutubeAudioObserver=new MutationObserver(vlUnmute);"
-            + "if(document.documentElement)window.__vlYoutubeAudioObserver.observe(document.documentElement,{childList:true,subtree:true});}"
-            + "var vlTimer=setInterval(function(){vlUnmute();if(Date.now()>=vlUntil)clearInterval(vlTimer);},250);"
+            + "var vlLastMutationAt=0;var vlObserver=null;"
+            + "if(!window.__vlYoutubeAudioObserver){vlObserver=new MutationObserver(function(){if(Date.now()>=vlUntil){try{vlObserver.disconnect();}catch(e){}return;}"
+            + "var now=Date.now();if(now-vlLastMutationAt<450)return;vlLastMutationAt=now;vlUnmute();});window.__vlYoutubeAudioObserver=vlObserver;"
+            + "if(document.documentElement)vlObserver.observe(document.documentElement,{childList:true,subtree:true});}"
+            + "var vlTimer=setInterval(function(){if(Date.now()>=vlUntil){clearInterval(vlTimer);try{if(window.__vlYoutubeAudioObserver)window.__vlYoutubeAudioObserver.disconnect();}catch(e){}return;}vlUnmute();},500);"
             + "}catch(e){}})();";
         try {
             view.evaluateJavascript(script, null);
@@ -1179,7 +1181,7 @@ public final class EmbeddedBrowserManager {
             protected void onScrollChanged(int left, int top, int oldLeft, int oldTop) {
                 super.onScrollChanged(left, top, oldLeft, oldTop);
                 long now = SystemClock.uptimeMillis();
-                if (isVisible && now - lastScrollEventAt >= 120L) {
+                if (isVisible && now - lastScrollEventAt >= 300L) {
                     lastScrollEventAt = now;
                     emitEvent("scroll", currentUrl, currentTitle, 0, 0, null, null);
                 }
