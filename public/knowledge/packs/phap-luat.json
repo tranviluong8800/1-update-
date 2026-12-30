@@ -1,0 +1,40 @@
+{
+  "id": "phap-luat",
+  "title": "Pháp luật – tài chính",
+  "description": "Kiến thức khái quát; cần kiểm tra quy định hiện hành",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "phap-luat-1",
+      "question": "hợp đồng mua bán",
+      "answer": "Hợp đồng nên mô tả rõ chủ thể, hàng hóa, số lượng, chất lượng, giá, thanh toán, giao nhận, bảo hành, xử lý vi phạm và cơ chế giải quyết tranh chấp.",
+      "keywords": [
+        "hợp đồng",
+        "mua bán"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "phap-luat-2",
+      "question": "hóa đơn chứng từ",
+      "answer": "Lưu chứng từ giao dịch theo quy định áp dụng; yêu cầu về hóa đơn điện tử, thời điểm lập và nội dung phụ thuộc loại giao dịch và pháp luật hiện hành.",
+      "keywords": [
+        "hóa đơn",
+        "chứng từ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "phap-luat-3",
+      "question": "lãi suất đơn giản",
+      "answer": "Tiền lãi đơn giản = vốn gốc × lãi suất mỗi kỳ × số kỳ, khi lãi suất và kỳ tính thống nhất. Cần kiểm tra phí và điều khoản thực tế.",
+      "keywords": [
+        "lãi suất",
+        "tài chính"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
