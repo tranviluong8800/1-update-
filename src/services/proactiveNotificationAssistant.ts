@@ -317,7 +317,7 @@ export function analyzeNotificationForProactivePrompt(
 
   const isMissedCall =
     /(cuoc goi nho|cuoc goi bi nho|bo lo (?:mot )?cuoc goi|ban da bo lo cuoc goi|missed call|missed audio call|missed video call|missed voice call)/.test(normAll) &&
-    /(zalo|messenger|facebook\\.orca|com\\.zing\\.zalo|dialer|incallui|phone|dien thoai)/.test(normAll);
+    /(zalo|messenger|facebook\\.orca|com\\.zing\\.zalo|telegram|whatsapp|viber|dialer|incallui|phone|dien thoai)/.test(normAll);
   if (isMissedCall) {
     const group: ProactiveNotifGroup = 'missed_call';
     if (settings.proactiveNotifGroups && settings.proactiveNotifGroups.missed_call === false) return null;
@@ -349,6 +349,9 @@ export function analyzeNotificationForProactivePrompt(
     'com.facebook.orca',
     'com.facebook.mlite',
     'com.google.android.apps.messaging',
+    'org.telegram.messenger',
+    'com.whatsapp',
+    'com.viber.voip',
   ]);
   const isMessageApp = messageAppPackages.has(item.packageName || '');
   const isCallEvent = /(cuoc goi|missed call|incoming call|cuoc goi den)/.test(normAll);
