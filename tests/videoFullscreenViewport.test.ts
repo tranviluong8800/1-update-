@@ -51,6 +51,7 @@ assert.doesNotMatch(tabWeb, /if\s*\(videoFullscreen\s*&&\s*videoFullscreenContro
   'Native fullscreen video geometry must never shrink when React controls appear or disappear.');
 assert.doesNotMatch(tabWeb, /y = videoTop|videoBottom - videoTop/,
   'Fullscreen controls must not crop the native video surface.');
+const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
 const nativeYouTubeManager = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java'), 'utf8');
 assert.ok(nativeYouTubeManager.includes('isVideoFullscreenWindowActive()')
   && nativeYouTubeManager.includes('ViewGroup.LayoutParams.MATCH_PARENT'),
@@ -85,7 +86,6 @@ assert.ok(tabWeb.includes('gesture.duration <= 0 && videoYtPlayerRef.current && 
 console.log('Video fullscreen viewport edge-sizing regression: 12 assertions passed.');
 
 
-const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
 const nativeBridge = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
 assert.ok(nativeBridge.includes('nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController'),
   'Media3 PlayerView must remain hidden until its MediaController is attached.');
