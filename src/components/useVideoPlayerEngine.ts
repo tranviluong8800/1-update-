@@ -31,6 +31,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const activeTrackRef = useRef(playerState.video.currentTrack);
   const isPlayingRef = useRef(false);
   const pauseRequestedByInterruptRef = useRef(false);
+  // Distinguish an explicit user pause from Chromium's transient WebView lifecycle pause.
+  const pauseRequestedByUserRef = useRef(false);
   const directNativeVideoRef = useRef(false);
   const nativeYouTubeSnapshotRef = useRef({ ready: false, playing: false, currentTime: 0, duration: 0, playbackRate: 1, playbackRates: [1] as number[], qualityLevels: [] as string[], quality: 'auto', playerState: -1 });
   const configRef = useRef({ savedVolume, videoMuted, videoPlaybackRate });
@@ -381,6 +383,25 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, durationSec: Number.isFinite(duration) && duration > 0 ? duration : undefined, errorMessage: null, endedAtMs: null });
               } else if (event.data === 3) _updateChannelTelemetry('video', { isLoading: true });
               else if (event.data === 2) {
+                const userPaused = pauseRequestedByUserRef.current;
+                pauseRequestedByUserRef.current = false;
+                const backgroundLifecyclePause = isNativeAndroid()
+                  && singleWebViewYouTube
+                  && document.hidden
+                  && !userPaused
+                  && !pauseRequestedByInterruptRef.current;
+                if (backgroundLifecyclePause) {
+                  // Android/Chromium may emit PAUSED while the Activity is moving to
+                  // the background even though the user did not press Pause. Keep the
+                  // media foreground service alive and resume the existing iframe.
+                  void nativeSetWebViewMediaPlaybackActive(true);
+                  window.setTimeout(() => {
+                    if (!cancelled && document.hidden && playerRef.current === event.target) {
+                      try { event.target.playVideo(); } catch { /* Best-effort background resume. */ }
+                    }
+                  }, 350);
+                  return;
+                }
                 if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
                 const interrupted = pauseRequestedByInterruptRef.current;
                 pauseRequestedByInterruptRef.current = false;
@@ -519,7 +540,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (command.type === 'play') {
         try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
       } else {
-        try { playerRef.current.pauseVideo(); _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); } catch { /* Ignore. */ }
+        pauseRequestedByUserRef.current = Boolean(command.byUser);
+        try { playerRef.current.pauseVideo(); _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); } catch { pauseRequestedByUserRef.current = false; /* Ignore. */ }
       }
     } else if (!playerRef.current || !readyRef.current) return;
     else if (command.type === 'seek') {
