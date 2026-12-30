@@ -590,7 +590,6 @@ export function analyzeNotificationForProactivePrompt(
     /(ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)/.test(normMsg);
   const hasExplicitMachinePayment =
     hasMachinePaymentIntent(normMsg) ||
-    hasStrongPaymentMemo ||
     (hasMachineContext && hasIncomingMoneySignal);
   // Bank apps and bank-origin SMS are the primary payment evidence. For SMS,
   // accept an incoming credit with a real amount and a bank/payment marker even
@@ -604,7 +603,7 @@ export function analyzeNotificationForProactivePrompt(
   const looksLikeBankTransfer =
     (Boolean(bankLabel) || smsBankTransaction) &&
     hasIncomingMoneySignal &&
-    (hasMachineContext || hasExplicitMachinePayment || smsBankTransaction) &&
+    (hasMachineContext || hasExplicitMachinePayment || hasStrongPaymentMemo || smsBankTransaction) &&
     typeof amount === 'number' &&
     amount >= 50_000 &&
     !/(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
