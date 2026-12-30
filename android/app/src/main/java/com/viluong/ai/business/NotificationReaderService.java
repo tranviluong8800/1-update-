@@ -2291,9 +2291,10 @@ public class NotificationReaderService extends NotificationListenerService {
         // payment when its corresponding proactive category is enabled.
         boolean proactiveAssistantEnabled =
                 prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true);
-        boolean bankSourceNotification = isBankSourceNotification(appName, sender);
+        String paymentSourceIdentity = appName + " " + pkg;
+        boolean bankSourceNotification = isBankSourceNotification(paymentSourceIdentity, sender);
         boolean strictMachinePayment = proactiveAssistantEnabled
-                && isStrictMachinePaymentNotification(appName, sender, message);
+                && isStrictMachinePaymentNotification(paymentSourceIdentity, sender, message);
         boolean proactiveMachinePaymentNotification = strictMachinePayment
                 && (bankSourceNotification
                     ? prefs.getBoolean(KEY_PROACTIVE_BANK_TRANSFER_ENABLED, true)
