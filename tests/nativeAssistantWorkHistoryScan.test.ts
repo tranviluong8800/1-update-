@@ -89,6 +89,9 @@ assert.ok(app.includes('onClick={() => handleCreateOrderFromProactiveSuggestion(
 assert.ok(app.includes('onClick={() => handleDeferProactiveSuggestion(activeProactiveBanner.id)}') && app.includes('Để sau'), 'The app-wide payment prompt must persist a deferred suggestion for later handling.');
 assert.ok(app.includes('pendingPaymentPromptShownRef') && app.includes('if (pending) setActiveProactiveBanner(pending)'), 'Opening the app must restore an unresolved payment prompt from History.');
 assert.ok(historyUi.includes('label="Tôn trọng giờ không làm phiền"'), 'The DND checkbox must use the shorter exact Vietnamese label.');
+assert.ok(historyUi.includes('sug.extracted.totalReceivedAmount') && historyUi.includes('sug.relatedEvidence?.length'), 'History must show the total verified bank receipts and the number of notifications aggregated into the customer case.');
+assert.ok(historyUi.includes('sug.possibleDuplicate'), 'History must warn when a bank transfer may duplicate a previous receipt.');
+
 assert.ok(!historyUi.includes('label="Tôn trọng giờ Không làm phiền của điện thoại"'), 'The old overflowing DND label must be removed.');
 
 console.log('Assistant Work History scan, payment prompt visibility and Reader separation: 49 assertions passed.');
