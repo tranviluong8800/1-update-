@@ -355,7 +355,7 @@ export function mergeProactiveSuggestion(
       ? 'deposit_debt'
       : (candidate.group === 'customer_inquiry' || previous.group === 'customer_inquiry' ? 'customer_inquiry' : candidate.group));
   const amount = candidate.extracted.amount || previous.extracted.amount;
-  const paymentLabel = totalReceivedAmount > 0 ? `${totalReceivedAmount.toLocaleString('vi-VN')}đ đã nhận` : '';
+  const paymentLabel = (totalReceivedAmount || 0) > 0 ? `${(totalReceivedAmount || 0).toLocaleString('vi-VN')}đ đã nhận` : '';
   const merged: ProactiveNotifSuggestion = {
     ...previous,
     group,
