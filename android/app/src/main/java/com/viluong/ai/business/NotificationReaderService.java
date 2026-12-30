@@ -123,8 +123,6 @@ public class NotificationReaderService extends NotificationListenerService {
             "vl_proactive_work";
     // A new channel ID is intentional: Android does not allow the app to raise
     // the importance of an already-created user channel programmatically.
-    private static final String MACHINE_PAYMENT_CHANNEL_ID =
-            "vl_machine_payment_alerts_v2";
 
     private static final long DEDUPE_WINDOW_MS = 3000L;
     private static final long SPOKEN_NOTIFICATION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -2594,20 +2592,6 @@ public class NotificationReaderService extends NotificationListenerService {
                         + ", willSpeakNative=" + willSpeakNative
         );
 
-        // Emit to WebView/JS regardless of foreground, background or lock state.
-        ViLuongBridgePlugin.emitNotificationEvent(
-                uniqueKey,
-                notifId,
-                postTime,
-                pkg,
-                appName,
-                sender,
-                message,
-                logLine,
-                willSpeakNative,
-                String.valueOf(profileId)
-        );
-
         // Notification Reader only performs TTS. Assistant Work independently scans
         // History and owns every create-order confirmation prompt.
         if (willSpeakNative) {
@@ -2645,14 +2629,33 @@ public class NotificationReaderService extends NotificationListenerService {
                 markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
             }
         }
+        boolean paymentOverlayShown = false;
         if (proactiveMachinePaymentNotification) {
-            boolean handledInBackground = postBackgroundMachinePaymentReminder(
-                    pkg, cleanApp, cleanSender, cleanMsg, bankSourceNotification
+            paymentOverlayShown = postBackgroundMachinePaymentReminder(
+                    pkg, cleanApp, cleanSender, cleanMsg, bankSourceNotification,
+                    uniqueKey, String.valueOf(profileId)
             );
-            if (handledInBackground) {
+            if (paymentOverlayShown) {
                 markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
             }
         }
+
+        // Keep the original notification in History. Avoid a second Assistant
+        // Work prompt when the native overlay actually appeared.
+        ViLuongBridgePlugin.emitNotificationEvent(
+                uniqueKey,
+                notifId,
+                postTime,
+                pkg,
+                appName,
+                sender,
+                message,
+                logLine,
+                willSpeakNative,
+                String.valueOf(profileId),
+                paymentOverlayShown
+        );
+
         if (proactiveMessageNotification) {
             scheduleUnansweredMessageRepeat(
                     sbn.getKey(), uniqueKey, pkg, profileId, cleanApp, cleanSender, cleanMsg
@@ -2670,7 +2673,9 @@ public class NotificationReaderService extends NotificationListenerService {
             String appName,
             String sender,
             String message,
-            boolean bankSource
+            boolean bankSource,
+            String notificationId,
+            String profileId
     ) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return false;
@@ -2688,8 +2693,7 @@ public class NotificationReaderService extends NotificationListenerService {
         boolean appForeground = coordinator != null && coordinator.isAppInForeground();
         KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         boolean locked = keyguard != null && keyguard.isKeyguardLocked();
-        // Foreground UI handles its own Assistant Work prompt from History.
-        if (appForeground && !locked) return false;
+        // Show above every foreground app, including Vĩ Lương Business itself.
 
         String cleanSender = sender == null ? "" : sender.trim();
         String cleanApp = appName == null || appName.trim().isEmpty()
@@ -2701,7 +2705,9 @@ public class NotificationReaderService extends NotificationListenerService {
         String dedupeKey = "proactive_bg_" + sha256NotificationContent("", dedupeSource);
         long now = System.currentTimeMillis();
         long lastHandled = prefs.getLong(dedupeKey, 0L);
-        if (lastHandled > 0L && now - lastHandled < 10L * 60L * 1000L) return true;
+        if (lastHandled > 0L && now - lastHandled < 10L * 60L * 1000L) {
+            return prefs.getBoolean(dedupeKey + "_overlay_shown", false);
+        }
 
         String title = bankSource ? "Có chuyển khoản liên quan tiền máy" : "Khách báo cọc/thanh toán tiền máy";
         String who = cleanSender.isEmpty() ? "khách hàng" : cleanSender;
@@ -2715,48 +2721,14 @@ public class NotificationReaderService extends NotificationListenerService {
                     + " vừa nhắn xác nhận nội dung liên quan đến đặt cọc hoặc thanh toán tiền máy. "
                     + "Anh có muốn mở trợ lý để xử lý đơn hàng không ạ?";
 
-        boolean notificationPosted = false;
-        try {
-            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel(
-                        MACHINE_PAYMENT_CHANNEL_ID,
-                        "Thanh toán máy · Vĩ Lương",
-                        NotificationManager.IMPORTANCE_HIGH
-                );
-                channel.setDescription("Thông báo nổi khi phát hiện giao dịch liên quan thanh toán máy");
-                channel.enableVibration(true);
-                channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-                manager.createNotificationChannel(channel);
-            }
-            Intent openIntent = new Intent(this, MainActivity.class);
-            openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            int notificationId = dedupeKey.hashCode() & 0x7fffffff;
-            PendingIntent pendingIntent = PendingIntent.getActivity(
-                    this,
-                    notificationId,
-                    openIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT
-                            | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
-            );
-            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? new Notification.Builder(this, MACHINE_PAYMENT_CHANNEL_ID)
-                    : new Notification.Builder(this);
-            builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(new Notification.BigTextStyle().bigText(body))
-                    .setContentIntent(pendingIntent)
-                    .setAutoCancel(true)
-                    .setCategory(Notification.CATEGORY_EVENT)
-                    .setPriority(Notification.PRIORITY_HIGH)
-                    .setDefaults(Notification.DEFAULT_ALL)
-                    .setVisibility(Notification.VISIBILITY_PRIVATE)
-                    .setOnlyAlertOnce(true);
-            manager.notify(notificationId, builder.build());
-            notificationPosted = true;
-        } catch (Throwable error) {
-            Log.w(TAG, "PROACTIVE_MACHINE_PAYMENT_NOTIFICATION_FAILED", error);
+        // Assistant Work payment prompts use the existing FloatingBubbleService.
+        // The original Messenger/Zalo/SMS/bank notification is not modified.
+        boolean overlayPosted = FloatingBubbleService.showMachinePaymentAlert(
+                getApplicationContext(), notificationId, profileId, packageName,
+                cleanApp, cleanSender, message, bankSource
+        );
+        if (!overlayPosted) {
+            Log.w(TAG, "PROACTIVE_MACHINE_PAYMENT_OVERLAY_NOT_SHOWN: overlay permission/service unavailable");
         }
 
         boolean voiceQueued = false;
@@ -2772,16 +2744,18 @@ public class NotificationReaderService extends NotificationListenerService {
             );
             voiceQueued = true;
         }
-        boolean handled = notificationPosted || voiceQueued;
+        boolean handled = overlayPosted || voiceQueued;
         if (handled) {
-            prefs.edit().putLong(dedupeKey, now).apply();
+            prefs.edit().putLong(dedupeKey, now)
+                    .putBoolean(dedupeKey + "_overlay_shown", overlayPosted).apply();
             Log.i(TAG, "PROACTIVE_MACHINE_PAYMENT_HANDLED: source="
                     + (bankSource ? "bank" : "customer_message")
+                    + ", overlayPosted=" + overlayPosted
                     + ", voiceQueued=" + voiceQueued
                     + ", appForeground=" + appForeground
                     + ", locked=" + locked);
         }
-        return handled;
+        return overlayPosted;
     }
 
     private void scheduleUnansweredMessageRepeat(

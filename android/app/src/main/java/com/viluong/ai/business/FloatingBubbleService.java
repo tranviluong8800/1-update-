@@ -106,6 +106,16 @@ public class FloatingBubbleService extends Service {
         "com.viluong.ai.business.BUBBLE_UPDATE_STATE";
     public static final String ACTION_DISMISS =
         "com.viluong.ai.business.BUBBLE_DISMISS";
+    public static final String ACTION_SHOW_MACHINE_PAYMENT_ALERT =
+        "com.viluong.ai.business.BUBBLE_SHOW_MACHINE_PAYMENT_ALERT";
+
+    private static final String EXTRA_PAYMENT_NOTIFICATION_ID = "payment_notification_id";
+    private static final String EXTRA_PAYMENT_PROFILE_ID = "payment_profile_id";
+    private static final String EXTRA_PAYMENT_PACKAGE = "payment_package";
+    private static final String EXTRA_PAYMENT_APP = "payment_app";
+    private static final String EXTRA_PAYMENT_SENDER = "payment_sender";
+    private static final String EXTRA_PAYMENT_MESSAGE = "payment_message";
+    private static final String EXTRA_PAYMENT_IS_BANK = "payment_is_bank";
 
     public static final String EXTRA_SESSION_ID = "bubble_session_id";
     public static final String EXTRA_REMAINDER = "bubble_remainder";
@@ -147,6 +157,29 @@ public class FloatingBubbleService extends Service {
     private TextView trashDropTarget;
     private boolean trashDropTargetAttached = false;
     private ValueAnimator hideAnimator;
+
+    // Payment prompts share this service's existing overlay and WindowManager root.
+    private LinearLayout paymentAlertPanel;
+    private boolean paymentAlertExpanded = false;
+    private String activePaymentNotificationId = "";
+    private String activePaymentProfileId = "0";
+    private String activePaymentPackage = "";
+    private String activePaymentApp = "";
+    private String activePaymentSender = "";
+    private String activePaymentMessage = "";
+    private boolean activePaymentIsBank = false;
+    private int paymentSavedRootOrientation = LinearLayout.HORIZONTAL;
+    private int paymentSavedRootVisibility = View.VISIBLE;
+    private int paymentSavedRootPaddingLeft;
+    private int paymentSavedRootPaddingTop;
+    private int paymentSavedRootPaddingRight;
+    private int paymentSavedRootPaddingBottom;
+    private int paymentSavedWindowWidth;
+    private int paymentSavedWindowHeight;
+    private int paymentSavedWindowGravity;
+    private int paymentSavedWindowX;
+    private int paymentSavedWindowY;
+    private int[] paymentSavedChildVisibility = new int[0];
 
     private Runnable silenceTimeoutRunnable;
     private Runnable processingWatchdogRunnable;
@@ -228,6 +261,46 @@ public class FloatingBubbleService extends Service {
 
     public static boolean isServiceActive() {
         return activeService != null && activeService.mainHandler != null;
+    }
+
+    /** Use the existing assistant overlay for machine deposit/payment prompts. */
+    public static boolean showMachinePaymentAlert(
+            Context context, String notificationId, String profileId,
+            String packageName, String appName, String sender, String message,
+            boolean bankSource
+    ) {
+        if (context == null || !canDrawOverlaySafely(context)) return false;
+        Context appContext = context.getApplicationContext();
+        Intent intent = new Intent(appContext, FloatingBubbleService.class);
+        intent.setAction(ACTION_SHOW_MACHINE_PAYMENT_ALERT);
+        intent.putExtra(EXTRA_PAYMENT_NOTIFICATION_ID, notificationId == null ? "" : notificationId);
+        intent.putExtra(EXTRA_PAYMENT_PROFILE_ID, profileId == null ? "0" : profileId);
+        intent.putExtra(EXTRA_PAYMENT_PACKAGE, packageName == null ? "" : packageName);
+        intent.putExtra(EXTRA_PAYMENT_APP, appName == null ? "" : appName);
+        intent.putExtra(EXTRA_PAYMENT_SENDER, sender == null ? "" : sender);
+        intent.putExtra(EXTRA_PAYMENT_MESSAGE, message == null ? "" : message);
+        intent.putExtra(EXTRA_PAYMENT_IS_BANK, bankSource);
+
+        FloatingBubbleService service = activeService;
+        if (service != null && service.mainHandler != null) {
+            service.mainHandler.post(() -> service.showMachinePaymentAlertOnMain(
+                    intent.getStringExtra(EXTRA_PAYMENT_NOTIFICATION_ID),
+                    intent.getStringExtra(EXTRA_PAYMENT_PROFILE_ID),
+                    intent.getStringExtra(EXTRA_PAYMENT_PACKAGE),
+                    intent.getStringExtra(EXTRA_PAYMENT_APP),
+                    intent.getStringExtra(EXTRA_PAYMENT_SENDER),
+                    intent.getStringExtra(EXTRA_PAYMENT_MESSAGE),
+                    intent.getBooleanExtra(EXTRA_PAYMENT_IS_BANK, false)
+            ));
+            return true;
+        }
+        try {
+            appContext.startService(intent);
+            return true;
+        } catch (Throwable error) {
+            Log.e(TAG, "Could not start existing FloatingBubbleService for payment prompt", error);
+            return false;
+        }
     }
 
     public static boolean canDrawOverlaySafely(Context context) {
@@ -626,6 +699,18 @@ public class FloatingBubbleService extends Service {
                     startListening
                 )
             );
+
+        } else if (ACTION_SHOW_MACHINE_PAYMENT_ALERT.equals(action)) {
+            final String notificationId = intent.getStringExtra(EXTRA_PAYMENT_NOTIFICATION_ID);
+            final String profileId = intent.getStringExtra(EXTRA_PAYMENT_PROFILE_ID);
+            final String packageName = intent.getStringExtra(EXTRA_PAYMENT_PACKAGE);
+            final String appName = intent.getStringExtra(EXTRA_PAYMENT_APP);
+            final String sender = intent.getStringExtra(EXTRA_PAYMENT_SENDER);
+            final String message = intent.getStringExtra(EXTRA_PAYMENT_MESSAGE);
+            final boolean bankSource = intent.getBooleanExtra(EXTRA_PAYMENT_IS_BANK, false);
+            mainHandler.post(() -> showMachinePaymentAlertOnMain(
+                    notificationId, profileId, packageName, appName, sender, message, bankSource
+            ));
 
         } else if (ACTION_UPDATE_STATE.equals(action)) {
             long sid = intent.getLongExtra(EXTRA_SESSION_ID, 0L);
@@ -2420,6 +2505,193 @@ public class FloatingBubbleService extends Service {
         }
     }
 
+    private void showMachinePaymentAlertOnMain(
+            String notificationId, String profileId, String packageName,
+            String appName, String sender, String message, boolean bankSource
+    ) {
+        if (mainHandler == null) return;
+        ensureOverlayAttachedOnMain();
+        if (rootLayout == null || windowManager == null || layoutParams == null
+                || !overlayAttached || !canDrawOverlaySafely(this)) {
+            Log.w(TAG, "Payment overlay unavailable; check draw-over-apps permission");
+            return;
+        }
+        if (!paymentAlertExpanded) {
+            paymentAlertExpanded = true;
+            paymentSavedRootOrientation = rootLayout.getOrientation();
+            paymentSavedRootVisibility = rootLayout.getVisibility();
+            paymentSavedRootPaddingLeft = rootLayout.getPaddingLeft();
+            paymentSavedRootPaddingTop = rootLayout.getPaddingTop();
+            paymentSavedRootPaddingRight = rootLayout.getPaddingRight();
+            paymentSavedRootPaddingBottom = rootLayout.getPaddingBottom();
+            paymentSavedWindowWidth = layoutParams.width;
+            paymentSavedWindowHeight = layoutParams.height;
+            paymentSavedWindowGravity = layoutParams.gravity;
+            paymentSavedWindowX = layoutParams.x;
+            paymentSavedWindowY = layoutParams.y;
+            paymentSavedChildVisibility = new int[rootLayout.getChildCount()];
+            for (int i = 0; i < rootLayout.getChildCount(); i++) {
+                paymentSavedChildVisibility[i] = rootLayout.getChildAt(i).getVisibility();
+            }
+        } else if (paymentAlertPanel != null) {
+            rootLayout.removeView(paymentAlertPanel);
+            paymentAlertPanel = null;
+        }
+
+        activePaymentNotificationId = notificationId == null ? "" : notificationId;
+        activePaymentProfileId = profileId == null ? "0" : profileId;
+        activePaymentPackage = packageName == null ? "" : packageName;
+        activePaymentApp = appName == null ? "" : appName;
+        activePaymentSender = sender == null ? "" : sender;
+        activePaymentMessage = message == null ? "" : message;
+        activePaymentIsBank = bankSource;
+
+        if (orbView != null) orbView.stopAnimationLoop();
+        for (int i = 0; i < rootLayout.getChildCount(); i++) rootLayout.getChildAt(i).setVisibility(View.GONE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setElevation(dp(18));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.argb(250, 15, 23, 42), Color.argb(246, 30, 41, 59)});
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(dp(1), Color.argb(220, 129, 140, 248));
+        card.setBackground(bg);
+
+        TextView heading = new TextView(this);
+        heading.setText(bankSource ? "Phát hiện chuyển khoản liên quan tiền máy" : "Khách báo cọc / thanh toán máy");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        heading.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        card.addView(heading, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView source = new TextView(this);
+        source.setText((activePaymentSender.isEmpty() ? "Khách hàng" : activePaymentSender)
+                + "  ·  " + (activePaymentApp.isEmpty() ? "Ứng dụng nguồn" : activePaymentApp));
+        source.setTextColor(Color.rgb(203, 213, 225));
+        source.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        source.setPadding(0, dp(7), 0, dp(4));
+        card.addView(source, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView detail = new TextView(this);
+        detail.setText(bankSource
+                ? "Có thông báo ngân hàng báo tiền vào liên quan giao dịch máy. Mở đơn để đối chiếu trước khi xác nhận."
+                : "Có nội dung tin nhắn liên quan đặt cọc hoặc thanh toán máy. Kiểm tra thông tin trước khi lưu đơn.");
+        detail.setTextColor(Color.WHITE);
+        detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        detail.setMaxLines(3);
+        detail.setEllipsize(TextUtils.TruncateAt.END);
+        detail.setPadding(0, 0, 0, dp(12));
+        card.addView(detail, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView create = new TextView(this);
+        create.setText("Tạo đơn");
+        create.setTextColor(Color.WHITE);
+        create.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        create.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        create.setGravity(Gravity.CENTER);
+        create.setPadding(dp(12), dp(11), dp(12), dp(11));
+        GradientDrawable createBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.rgb(37, 99, 235), Color.rgb(124, 58, 237)});
+        createBg.setCornerRadius(dp(13));
+        create.setBackground(createBg);
+        create.setClickable(true);
+        create.setOnClickListener(v -> completeMachinePaymentAlertOnMain("create"));
+        LinearLayout.LayoutParams createLp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        createLp.rightMargin = dp(6);
+        actions.addView(create, createLp);
+
+        TextView skip = new TextView(this);
+        skip.setText("Bỏ qua");
+        skip.setTextColor(Color.WHITE);
+        skip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        skip.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        skip.setGravity(Gravity.CENTER);
+        skip.setPadding(dp(12), dp(11), dp(12), dp(11));
+        GradientDrawable skipBg = new GradientDrawable();
+        skipBg.setColor(Color.argb(220, 71, 85, 105));
+        skipBg.setCornerRadius(dp(13));
+        skipBg.setStroke(dp(1), Color.argb(150, 148, 163, 184));
+        skip.setBackground(skipBg);
+        skip.setClickable(true);
+        skip.setOnClickListener(v -> completeMachinePaymentAlertOnMain("skip"));
+        actions.addView(skip, new LinearLayout.LayoutParams(0, dp(46), 1f));
+
+        card.addView(actions, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        paymentAlertPanel = card;
+        rootLayout.setOrientation(LinearLayout.VERTICAL);
+        rootLayout.setPadding(dp(10), dp(10), dp(10), dp(10));
+        rootLayout.addView(card, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        layoutParams.width = WindowManager.LayoutParams.MATCH_PARENT;
+        layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        layoutParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        layoutParams.x = 0;
+        layoutParams.y = dp(24);
+        rootLayout.setVisibility(View.VISIBLE);
+        rootLayout.setAlpha(1f);
+        rootLayout.setScaleX(1f);
+        rootLayout.setScaleY(1f);
+        try {
+            windowManager.updateViewLayout(rootLayout, layoutParams);
+        } catch (Throwable error) {
+            Log.e(TAG, "Could not expand existing overlay for payment alert", error);
+            dismissMachinePaymentAlertOnMain();
+        }
+    }
+
+    private void completeMachinePaymentAlertOnMain(String action) {
+        if (!paymentAlertExpanded) return;
+        ViLuongBridgePlugin.emitMachinePaymentAlertAction(
+                this, action, activePaymentNotificationId, activePaymentProfileId,
+                activePaymentPackage, activePaymentApp, activePaymentSender,
+                activePaymentMessage, activePaymentIsBank);
+        dismissMachinePaymentAlertOnMain();
+    }
+
+    private void dismissMachinePaymentAlertOnMain() {
+        if (!paymentAlertExpanded || rootLayout == null || layoutParams == null) return;
+        if (paymentAlertPanel != null) {
+            rootLayout.removeView(paymentAlertPanel);
+            paymentAlertPanel = null;
+        }
+        rootLayout.setOrientation(paymentSavedRootOrientation);
+        rootLayout.setPadding(paymentSavedRootPaddingLeft, paymentSavedRootPaddingTop,
+                paymentSavedRootPaddingRight, paymentSavedRootPaddingBottom);
+        for (int i = 0; i < rootLayout.getChildCount() && i < paymentSavedChildVisibility.length; i++) {
+            rootLayout.getChildAt(i).setVisibility(paymentSavedChildVisibility[i]);
+        }
+        layoutParams.width = paymentSavedWindowWidth;
+        layoutParams.height = paymentSavedWindowHeight;
+        layoutParams.gravity = paymentSavedWindowGravity;
+        layoutParams.x = paymentSavedWindowX;
+        layoutParams.y = paymentSavedWindowY;
+        rootLayout.setVisibility(paymentSavedRootVisibility);
+        paymentAlertExpanded = false;
+        activePaymentNotificationId = "";
+        activePaymentProfileId = "0";
+        activePaymentPackage = "";
+        activePaymentApp = "";
+        activePaymentSender = "";
+        activePaymentMessage = "";
+        activePaymentIsBank = false;
+        try {
+            windowManager.updateViewLayout(rootLayout, layoutParams);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not restore assistant bubble after payment alert", error);
+        }
+        if (!hiddenForMediaFullscreen && orbView != null) orbView.startAnimationLoop();
+    }
+
     private void showTrashDropTargetOnMain(boolean show) {
         if (windowManager == null) {
             return;
@@ -2519,6 +2791,10 @@ public class FloatingBubbleService extends Service {
         rootLayout = null;
         orbView = null;
         captionView = null;
+        paymentAlertPanel = null;
+        paymentAlertExpanded = false;
+        activePaymentNotificationId = "";
+        activePaymentMessage = "";
         layoutParams = null;
         overlayAttached = false;
     }

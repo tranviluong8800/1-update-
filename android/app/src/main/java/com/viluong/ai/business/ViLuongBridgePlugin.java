@@ -205,6 +205,8 @@ public class ViLuongBridgePlugin extends Plugin {
     private static volatile String pendingVoiceCommand = null;
     private static volatile boolean pendingVoiceLocked = false;
     private static volatile String pendingVoiceTrigger = null;
+    private static final String PAYMENT_ALERT_ACTION_PREFS = "vl_payment_alert_action_queue";
+    private static final String KEY_PENDING_PAYMENT_ALERT_ACTION = "pending_action_json";
     private final AtomicLong speechSessionSeq = new AtomicLong(0L);
     private volatile boolean isSpeechActive = false;
 
@@ -308,6 +310,7 @@ public class ViLuongBridgePlugin extends Plugin {
         activeInstance = this;
         AiForegroundService.loadConfig(getContext());
         flushPendingMediaSessionActions();
+        flushPendingMachinePaymentAlertAction();
         if (pendingVoiceCommand != null && !pendingVoiceCommand.trim().isEmpty()) {
             long sid = pendingVoiceSessionId;
             String cmd = pendingVoiceCommand;
@@ -344,6 +347,7 @@ public class ViLuongBridgePlugin extends Plugin {
             AiForegroundService.reconcileBackgroundService(getContext(), "plugin_resume");
             emitAssistantBackgroundStateChanged(getContext(), "plugin_resume");
             emitQuickSettingsFeatureStateChanged(getContext(), "plugin_resume");
+            flushPendingMachinePaymentAlertAction();
         } catch (Throwable ignored) {
         }
     }
@@ -388,6 +392,23 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean spokenByNative,
         String profileId
     ) {
+        emitNotificationEvent(uniqueKey, notifId, postTime, pkg, appName, sender,
+                message, logLine, spokenByNative, profileId, false);
+    }
+
+    public static void emitNotificationEvent(
+        String uniqueKey,
+        int notifId,
+        long postTime,
+        String pkg,
+        String appName,
+        String sender,
+        String message,
+        String logLine,
+        boolean spokenByNative,
+        String profileId,
+        boolean assistantWorkOverlayShown
+    ) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null) {
             try {
@@ -402,6 +423,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 data.put("message", message);
                 data.put("logLine", logLine);
                 data.put("spokenByNative", spokenByNative);
+                data.put("assistantWorkOverlayShown", assistantWorkOverlayShown);
                 inst.notifyListeners("nativeNotification", data, true);
             } catch (Throwable ignored) {
             }
@@ -435,6 +457,55 @@ public class ViLuongBridgePlugin extends Plugin {
         pendingVoiceLocked = isLocked;
         pendingVoiceTrigger = trig;
         return false;
+    }
+
+    public static void emitMachinePaymentAlertAction(
+            Context context, String action, String notificationId, String profileId,
+            String packageName, String appName, String sender, String message, boolean bankSource
+    ) {
+        if (context == null) return;
+        try {
+            JSObject data = new JSObject();
+            data.put("action", action == null ? "skip" : action);
+            data.put("notificationId", notificationId == null ? "" : notificationId);
+            data.put("profileId", profileId == null ? "0" : profileId);
+            data.put("packageName", packageName == null ? "" : packageName);
+            data.put("appName", appName == null ? "" : appName);
+            data.put("sender", sender == null ? "" : sender);
+            data.put("message", message == null ? "" : message);
+            data.put("bankSource", bankSource);
+            ViLuongBridgePlugin inst = getLiveBridgeInstance();
+            if (inst != null) {
+                inst.notifyListeners("machinePaymentAlertAction", data, true);
+            } else {
+                context.getSharedPreferences(PAYMENT_ALERT_ACTION_PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(KEY_PENDING_PAYMENT_ALERT_ACTION, data.toString()).apply();
+            }
+            if ("create".equals(action)) {
+                Intent open = new Intent(context, MainActivity.class);
+                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                context.startActivity(open);
+            }
+        } catch (Throwable error) {
+            Log.e(TAG, "Could not dispatch native machine payment alert action", error);
+        }
+    }
+
+    private void flushPendingMachinePaymentAlertAction() {
+        try {
+            String raw = getContext().getSharedPreferences(
+                    PAYMENT_ALERT_ACTION_PREFS, Context.MODE_PRIVATE
+            ).getString(KEY_PENDING_PAYMENT_ALERT_ACTION, "");
+            if (raw == null || raw.trim().isEmpty()) return;
+            JSObject data = new JSObject(raw);
+            notifyListeners("machinePaymentAlertAction", data, true);
+            getContext().getSharedPreferences(
+                    PAYMENT_ALERT_ACTION_PREFS, Context.MODE_PRIVATE
+            ).edit().remove(KEY_PENDING_PAYMENT_ALERT_ACTION).apply();
+        } catch (Throwable error) {
+            Log.w(TAG, "Pending machine payment action could not be restored", error);
+        }
     }
 
     public static void emitFloatingBubbleState(long sessionId, String state, String text) {

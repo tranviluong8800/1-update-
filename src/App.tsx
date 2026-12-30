@@ -1079,6 +1079,7 @@ export default function App() {
     loadProactiveSuggestions
   );
   const proactiveSuggestionsRef = useRef<ProactiveNotifSuggestion[]>(proactiveSuggestions);
+  const machinePaymentAlertActionHandlerRef = useRef<(payload: Record<string, unknown>) => void>(() => {});
   const [activeProactiveBanner, setActiveProactiveBanner] =
     useState<ProactiveNotifSuggestion | null>(null);
   const [viewingProactiveOriginal, setViewingProactiveOriginal] =
@@ -2725,6 +2726,7 @@ export default function App() {
     let permsHandle: { remove: () => Promise<void> } | null = null;
     let lockStateHandle: { remove: () => Promise<void> } | null = null;
     let notifHandle: { remove: () => Promise<void> } | null = null;
+    let paymentAlertActionHandle: { remove: () => Promise<void> } | null = null;
     let pocketHandle: { remove: () => Promise<void> } | null = null;
     let mediaSessionHandle: { remove: () => Promise<void> } | null = null;
     const recentSigMap = new Map<string, number>();
@@ -2997,6 +2999,17 @@ export default function App() {
       .catch(() => {});
 
     bridge
+      .addListener('machinePaymentAlertAction', (payload) => {
+        machinePaymentAlertActionHandlerRef.current(
+          payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+        );
+      })
+      .then((h) => {
+        paymentAlertActionHandle = h;
+      })
+      .catch(() => {});
+
+    bridge
       .addListener('nativeNotification', (payload) => {
         const packageName = String(payload?.packageName || '').trim();
         const profileId = String(payload?.profileId || '0');
@@ -3034,6 +3047,7 @@ export default function App() {
             // Native NotificationReaderService is the sole TTS owner for system notifications.
             // WebView receives this event for History only, even when Native suppresses speech.
             skipJsTts: true,
+            assistantWorkEligible: payload?.assistantWorkOverlayShown !== true,
             logLine: typeof payload?.logLine === 'string' ? payload.logLine : undefined,
           }
         );
@@ -3096,6 +3110,7 @@ export default function App() {
       permsHandle?.remove().catch(() => {});
       lockStateHandle?.remove().catch(() => {});
       notifHandle?.remove().catch(() => {});
+      paymentAlertActionHandle?.remove().catch(() => {});
       pocketHandle?.remove().catch(() => {});
       mediaSessionHandle?.remove().catch(() => {});
     };
@@ -5185,7 +5200,7 @@ export default function App() {
                   source: opts?.source || l.source,
                   assistantWorkEligible: l.assistantWorkScanned
                     ? false
-                    : Boolean(opts?.assistantWorkEligible || l.assistantWorkEligible),
+                    : (opts?.assistantWorkEligible ?? l.assistantWorkEligible),
                 }
               : l
           ),
@@ -5614,6 +5629,62 @@ export default function App() {
     setProactiveSuggestions(nextList);
     setActiveProactiveBanner((cur) => (cur?.id === suggestionId ? null : cur));
   };
+
+  const handleMachinePaymentAlertAction = (payload: Record<string, unknown>) => {
+    const action = String(payload.action || '').trim().toLowerCase();
+    const notificationId = String(payload.notificationId || '').trim();
+    const packageName = String(payload.packageName || '').trim();
+    const profileId = String(payload.profileId || '0');
+    const appName = String(payload.appName || packageName || 'Thông báo');
+    const sender = String(payload.sender || '');
+    const message = String(payload.message || '');
+    if (action !== 'create' && action !== 'skip') return;
+
+    let suggestion = proactiveSuggestionsRef.current.find((item) =>
+      notificationId &&
+      (item.notificationId === notificationId ||
+        item.relatedEvidence?.some((evidence) => evidence.notificationId === notificationId)) &&
+      (item.group === 'bank_transfer' || item.group === 'deposit_debt')
+    );
+    if (!suggestion) {
+      suggestion = proactiveSuggestionsRef.current.find((item) =>
+        (item.group === 'bank_transfer' || item.group === 'deposit_debt') &&
+        item.packageName === packageName &&
+        item.rawMessage.includes(message) &&
+        String(item.profileId || '0') === profileId
+      );
+    }
+    if (!suggestion && notificationId && packageName && message) {
+      const item: NotificationItem = {
+        id: notificationId, profileId, packageName, appName, sender, message,
+        timestamp: new Date().toISOString(), readAloud: false,
+      };
+      const candidate = analyzeNotificationForProactivePrompt(
+        item, safeArray<Customer>(customersRef.current),
+        settingsRef.current, proactiveSuggestionsRef.current
+      );
+      if (candidate && (candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt')) {
+        const aggregation = mergeProactiveSuggestion(
+          { ...candidate, profileId, status: 'deferred' },
+          proactiveSuggestionsRef.current
+        );
+        proactiveSuggestionsRef.current = aggregation.items;
+        setProactiveSuggestions(aggregation.items);
+        suggestion = aggregation.suggestion;
+      }
+    }
+    if (!suggestion) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Chưa khớp được gợi ý thanh toán',
+        message: 'Thông báo vẫn được lưu trong Lịch sử. Mở Lịch sử để kiểm tra và tạo đơn.',
+      });
+      return;
+    }
+    if (action === 'create') handleCreateOrderFromProactiveSuggestion(suggestion);
+    else handleDismissProactiveSuggestion(suggestion.id);
+  };
+  machinePaymentAlertActionHandlerRef.current = handleMachinePaymentAlertAction;
 
   const beginProactiveVoiceReply = (sug: ProactiveNotifSuggestion) => {
     const currentSuggestion = proactiveSuggestionsRef.current.find((item) => item.id === sug.id);
@@ -6535,7 +6606,7 @@ export default function App() {
 
   const handleIncomingNotification = (
     item: NotificationItem,
-    opts?: { source?: 'native' | 'internal'; skipJsTts?: boolean; logLine?: string }
+    opts?: { source?: 'native' | 'internal'; skipJsTts?: boolean; logLine?: string; assistantWorkEligible?: boolean }
   ) => {
     const fromSystemStatusBar = opts?.source === 'native';
     // Keep a searchable event log for History/Assistant Work, but never mirror
@@ -6543,7 +6614,7 @@ export default function App() {
     upsertNotificationHistoryLog(item, {
       logLine: opts?.logLine,
       source: fromSystemStatusBar ? 'native' : 'internal',
-      assistantWorkEligible: fromSystemStatusBar,
+      assistantWorkEligible: opts?.assistantWorkEligible ?? fromSystemStatusBar,
     });
     if (!fromSystemStatusBar) {
       const capsuleMessage = [item.sender, item.message].filter(Boolean).join(': ');
@@ -6883,12 +6954,17 @@ export default function App() {
       const quiet = isWithinProactiveQuietHours(settingsRef.current);
       const audioSnapshot = audioTaskManager.getSnapshot();
       const alreadyRemindedInBackground = entry.assistantWorkBackgroundHandled === true;
+      const isMachinePayment =
+        candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt';
+      // Native payment voice is owned by NotificationReaderService's shared
+      // AudioCoordinator. Avoid a second JS speech prompt.
       // Native unanswered-message history entries are delivered by the delayed
       // WorkManager reminder only; do not produce a second foreground voice/banner.
       const nativeUnansweredMessage =
         candidate.group === 'unanswered_message' && entry.source === 'native';
       const canVoiceNow =
         !nativeUnansweredMessage &&
+        !isMachinePayment &&
         !alreadyRemindedInBackground &&
         document.visibilityState === 'visible' &&
         settingsRef.current.proactiveNotifVoiceEnabled !== false &&
@@ -6933,8 +7009,6 @@ export default function App() {
       proactiveSuggestionsRef.current = nextSuggestions;
       setProactiveSuggestions(nextSuggestions);
 
-      const isMachinePayment =
-        finalSuggestion.group === 'bank_transfer' || finalSuggestion.group === 'deposit_debt';
       if (!quiet && (!nativeUnansweredMessage || isMachinePayment)) {
         setActiveProactiveBanner(finalSuggestion);
         showCapsuleNotice({
