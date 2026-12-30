@@ -705,7 +705,8 @@ public final class EmbeddedBrowserManager {
             String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption||!p.setOption)return 'Không đổi được âm thanh';var a=p.getOption('audio','tracklist')||[];var vi=a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});if(!vi)return 'Video không có âm thanh VI';p.setOption('audio','track',vi);return 'Đã chọn âm thanh VI';}catch(e){return 'YouTube không hỗ trợ đổi âm thanh';}})()";
             source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace(String.valueOf((char) 34), ""))));
         });
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        toolbar.setElevation(fullscreenDp(activity, 24));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         int margin = fullscreenDp(activity, 12);
         params.setMargins(margin, margin, margin, 0);
         container.addView(toolbar, params);
