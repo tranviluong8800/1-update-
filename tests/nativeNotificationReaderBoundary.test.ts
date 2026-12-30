@@ -155,8 +155,8 @@ assert.ok(appTypes.includes('unansweredMessageReminderEnabled?: boolean')
   && bridge.includes('repeatUnansweredMessageReminderEnabled?: boolean')
   && plugin.includes('repeatUnansweredMessageReminderEnabled'),
   'Both reminder controls must persist through settings and the native bridge.');
-assert.ok(listenerNative.includes('PeriodicWorkRequest.Builder')
-  && listenerNative.includes('15L, TimeUnit.MINUTES')
+assert.ok(repeatWorker.includes('PeriodicWorkRequest.Builder')
+  && repeatWorker.includes('15L, TimeUnit.MINUTES')
   && listenerNative.includes('cancelUnansweredMessageReminder')
   && repeatWorker.includes('KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED')
   && repeatWorker.includes('enqueueAssistantSpeech'),
@@ -165,6 +165,12 @@ assert.ok(repeatWorker.includes('manager.notify(notificationKey, notificationId'
   && listenerNative.includes('reason == REASON_CLICK')
   && app.includes('cancelUnansweredMessageReminder?.({ notificationKey: current.notificationId })'),
   'Opening a reminder or explicitly confirming the reply must stop that message repeat cycle.');
+assert.ok(historyUi.includes('installedApps')
+  && historyUi.includes('profileLabel')
+  && historyUi.includes('isClone')
+  && appTypes.includes('profileId?: string')
+  && listenerNative.includes('configured.contains(monitoredAppKey(profileId, packageName))'),
+  'Unanswered-message reminders must reuse the installed-app scan and keep clone/profile selections independent.');
 assert.ok(app.includes('!audioSnap.mediaPlaying')
   && app.includes('!audioSnapshot.mediaPlaying'),
   'Foreground Assistant Work must defer its voice prompt while an app music or video session is active.');
