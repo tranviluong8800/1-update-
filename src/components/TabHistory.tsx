@@ -266,7 +266,8 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             {reminderApps.map((app) => {
               const key = reminderAppKey(app);
               const legacySelected = selectedReminderKeys.has(app.packageName);
-              const checked = selectedReminderKeys.has(key) || legacySelected;
+              const isMainProfile = String(app.profileId || '0') === '0';
+              const checked = selectedReminderKeys.has(key) || (isMainProfile && legacySelected);
               const label = app.isClone || String(app.profileId || '0') !== '0'
                 ? `${app.name} · ${app.profileLabel || 'Ứng dụng kép'}`
                 : app.name;
@@ -278,7 +279,10 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                     const next = new Set(replyReminderPackages);
                     if (checked) {
                       next.delete(key);
-                      if (legacySelected) next.delete(app.packageName);
+                      if (legacySelected) {
+                        next.delete(app.packageName);
+                        if (!isMainProfile) next.add(`0:${app.packageName}`);
+                      }
                     } else next.add(key);
                     onUpdateSettings({ unansweredReplyReminderPackages: Array.from(next) });
                   }}
