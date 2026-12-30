@@ -1293,6 +1293,12 @@ public class NotificationReaderService extends NotificationListenerService {
                 || combined.contains("zalo")
                 || combined.contains("com.facebook.orca")
                 || combined.contains("messenger")
+                || combined.contains("org.telegram.messenger")
+                || combined.contains("telegram")
+                || combined.contains("com.whatsapp")
+                || combined.contains("whatsapp")
+                || combined.contains("com.viber.voip")
+                || combined.contains("viber")
                 || combined.contains("com.google.android.dialer")
                 || combined.contains("com.android.dialer")
                 || combined.contains("com.android.phone")
@@ -1971,14 +1977,16 @@ public class NotificationReaderService extends NotificationListenerService {
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)
                 || packageName == null) return false;
-        Set<String> configured = prefs.getStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, null);
-        if (configured == null || configured.isEmpty()) {
+        Set<String> configured;
+        if (!prefs.contains(KEY_PROACTIVE_MESSAGE_PACKAGES)) {
             configured = new HashSet<>(Arrays.asList(
                     "com.zing.zalo", "com.facebook.orca", "com.facebook.mlite",
                     "com.google.android.apps.messaging"
             ));
+        } else {
+            configured = prefs.getStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, new HashSet<>());
         }
-        return configured.contains(packageName);
+        return configured != null && configured.contains(packageName);
     }
 
     private boolean isInProactiveQuietHours(
