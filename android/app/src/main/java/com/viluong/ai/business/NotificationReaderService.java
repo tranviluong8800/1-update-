@@ -121,6 +121,10 @@ public class NotificationReaderService extends NotificationListenerService {
 
     private static final String PROACTIVE_CHANNEL_ID =
             "vl_proactive_work";
+    // A new channel ID is intentional: Android does not allow the app to raise
+    // the importance of an already-created user channel programmatically.
+    private static final String MACHINE_PAYMENT_CHANNEL_ID =
+            "vl_machine_payment_alerts_v2";
 
     private static final long DEDUPE_WINDOW_MS = 3000L;
     private static final long SPOKEN_NOTIFICATION_TTL_MS = 24L * 60L * 60L * 1000L;
@@ -2691,11 +2695,13 @@ public class NotificationReaderService extends NotificationListenerService {
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel channel = new NotificationChannel(
-                        PROACTIVE_CHANNEL_ID,
-                        "Nhắc việc chủ động",
-                        NotificationManager.IMPORTANCE_DEFAULT
+                        MACHINE_PAYMENT_CHANNEL_ID,
+                        "Thanh toán máy · Vĩ Lương",
+                        NotificationManager.IMPORTANCE_HIGH
                 );
-                channel.setDescription("Nhắc giao dịch chuyển khoản, đặt cọc và thanh toán tiền máy");
+                channel.setDescription("Thông báo nổi khi phát hiện giao dịch liên quan thanh toán máy");
+                channel.enableVibration(true);
+                channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
                 manager.createNotificationChannel(channel);
             }
             Intent openIntent = new Intent(this, MainActivity.class);
@@ -2709,7 +2715,7 @@ public class NotificationReaderService extends NotificationListenerService {
                             | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
             );
             Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? new Notification.Builder(this, PROACTIVE_CHANNEL_ID)
+                    ? new Notification.Builder(this, MACHINE_PAYMENT_CHANNEL_ID)
                     : new Notification.Builder(this);
             builder.setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle(title)
@@ -2718,6 +2724,9 @@ public class NotificationReaderService extends NotificationListenerService {
                     .setContentIntent(pendingIntent)
                     .setAutoCancel(true)
                     .setCategory(Notification.CATEGORY_EVENT)
+                    .setPriority(Notification.PRIORITY_HIGH)
+                    .setDefaults(Notification.DEFAULT_ALL)
+                    .setVisibility(Notification.VISIBILITY_PRIVATE)
                     .setOnlyAlertOnce(true);
             manager.notify(notificationId, builder.build());
             notificationPosted = true;
