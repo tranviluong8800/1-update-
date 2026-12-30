@@ -1,0 +1,40 @@
+{
+  "id": "vat-ly",
+  "title": "Vật lý",
+  "description": "Cơ học, nhiệt và điện cơ bản",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "vat-ly-1",
+      "question": "định luật Ôm",
+      "answer": "Với phần tử thuần trở trong điều kiện phù hợp, U = I × R; U tính bằng volt, I bằng ampere và R bằng ohm.",
+      "keywords": [
+        "định luật ôm",
+        "điện trở"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "vat-ly-2",
+      "question": "công suất điện",
+      "answer": "Trong mạch một chiều, công suất điện P = U × I. Với tải xoay chiều cần xét hệ số công suất và dạng tải.",
+      "keywords": [
+        "công suất",
+        "điện"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "vat-ly-3",
+      "question": "truyền nhiệt",
+      "answer": "Nhiệt truyền bằng dẫn nhiệt, đối lưu và bức xạ. Trong thiết kế máy, cách nhiệt và thông gió cần xét đồng thời điều kiện vận hành.",
+      "keywords": [
+        "truyền nhiệt",
+        "nhiệt"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
