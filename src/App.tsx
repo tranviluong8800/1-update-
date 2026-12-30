@@ -2835,6 +2835,7 @@ export default function App() {
             logLine: r.logLine,
             timestampMs: r.timestamp,
             packageName: r.packageName,
+            profileId: r.profileId,
             sender: r.sender,
             message: r.message,
             source: 'native' as const,
@@ -6645,19 +6646,19 @@ export default function App() {
       // Existing bank/deposit workflows remain independent and unchanged.
       const selectedMessagePackages = new Set(
         settingsRef.current.unansweredReplyReminderPackages ?? [
-          'com.zing.zalo',
-          'com.facebook.orca',
-          'com.facebook.mlite',
-          'com.google.android.apps.messaging',
+          'com.zing.zalo', 'com.facebook.orca', 'com.facebook.mlite', 'com.google.android.apps.messaging',
         ]
       );
+      const messageAppKey = `${String(entry.profileId || '0')}:${historyItem.packageName}`;
+      const messageAppSelected = selectedMessagePackages.has(messageAppKey)
+        || selectedMessagePackages.has(historyItem.packageName);
       if (candidate.group === 'missed_call' &&
           settingsRef.current.proactiveNotifGroups?.missed_call === false) continue;
       if (
         candidate.group !== 'bank_transfer' &&
         candidate.group !== 'deposit_debt' &&
         candidate.group !== 'missed_call' &&
-        (!selectedMessagePackages.has(historyItem.packageName) ||
+        (!messageAppSelected ||
           settingsRef.current.unansweredMessageReminderEnabled === false ||
           settingsRef.current.proactiveNotifGroups?.unanswered_message === false)
       ) continue;
@@ -7573,6 +7574,7 @@ export default function App() {
               onReplayLog={handleReplayHistoryLog}
               onOpenNotificationsTab={() => handleSelectTab('notifications')}
               settings={settings}
+              installedApps={apps}
               onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
               proactiveSuggestions={proactiveSuggestions}
               onCreateOrderFromSuggestion={handleCreateOrderFromProactiveSuggestion}
