@@ -2098,9 +2098,12 @@ public class NotificationReaderService extends NotificationListenerService {
     }
 
     private boolean isProactiveMessagePackage(String packageName, int profileId, SharedPreferences prefs) {
+        // This is an intake allowlist for Assistant Work notifications, not the
+        // unanswered-message reminder switch. Keep Zalo/Messenger events available
+        // for independent payment/deposit and customer-inquiry classification even
+        // when unanswered-message reminders are disabled. The unanswered-message
+        // feature is gated later by its own group/config before scheduling reminders.
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
-                || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)
-                || !prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
                 || packageName == null) return false;
         Set<String> configured;
         if (!prefs.contains(KEY_PROACTIVE_MESSAGE_PACKAGES)) {
