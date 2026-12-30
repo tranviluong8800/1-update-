@@ -1,0 +1,51 @@
+{
+  "id": "ba-lo-tui-xach",
+  "title": "Ba lô – túi xách",
+  "description": "Kết cấu, công đoạn và máy chuyên dụng",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "ba-lo-tui-xach-1",
+      "question": "cấu trúc ba lô",
+      "answer": "Một ba lô thường gồm thân trước/sau, hông, đáy, quai đeo, đệm lưng, dây đai, khóa kéo và lớp lót. Bản vẽ rập cần tính đường may, độ dày vật liệu và dung sai lắp ráp.",
+      "keywords": [
+        "ba lô",
+        "balo",
+        "cấu trúc"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "ba-lo-tui-xach-2",
+      "question": "máy may trụ cho túi",
+      "answer": "Máy trụ hữu ích ở góc cong, miệng túi, quai và chi tiết dạng ống; cần thử độ kéo vải, độ trượt lớp và chiều dài mũi may trước khi chạy lô.",
+      "keywords": [
+        "túi xách",
+        "máy may trụ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "ba-lo-tui-xach-3",
+      "question": "gia cố điểm chịu lực",
+      "answer": "Các điểm gắn quai, móc và dây đeo thường cần đường may gia cố hoặc miếng lót phù hợp. Thiết kế phải dựa trên tải sử dụng và thử nghiệm thực tế.",
+      "keywords": [
+        "gia cố quai",
+        "chịu lực"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "ba-lo-tui-xach-4",
+      "question": "kiểm tra khóa kéo",
+      "answer": "Kiểm tra độ trượt, độ ăn khớp răng, đầu khóa, chặn đầu và đường may băng khóa. Thử đóng mở lặp lại trên sản phẩm hoàn thiện.",
+      "keywords": [
+        "khóa kéo",
+        "zipper"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
