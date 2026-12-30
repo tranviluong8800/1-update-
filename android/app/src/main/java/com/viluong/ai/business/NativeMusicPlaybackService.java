@@ -152,7 +152,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_STOP)
                 .setDisplayName("Dừng")
                 .setSessionCommand(stopCommand)
-                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_BACK })
+                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_OVERFLOW })
                 .build();
         mediaSession = new MediaSession.Builder(this, player)
             .setCallback(new MediaSession.Callback() {
