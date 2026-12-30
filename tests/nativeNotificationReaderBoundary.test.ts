@@ -65,7 +65,10 @@ assert.ok(audioManager.includes('const DUCK_MULTIPLIER = 0.2')
 assert.ok(app.includes('volume: settings.assistantVolume')
   && app.includes('nativeSyncNotificationTtsConfig'),
   'Assistant and notification reading must continue sharing the same user-controlled TTS volume setting.');
-console.log('Notification Reader / Assistant Work boundary: 18 assertions passed.');
+
+assert.ok(listenerNative.includes('MACHINE_PAYMENT_CHANNEL_ID') && listenerNative.includes('NotificationManager.IMPORTANCE_HIGH'), 'Background machine-payment alerts must use a dedicated high-importance channel for heads-up display.');
+assert.ok(listenerNative.includes('Notification.PRIORITY_HIGH') && listenerNative.includes('Notification.DEFAULT_ALL'), 'Pre-O and heads-up notification presentation must request high priority and normal alert feedback.');
+\nconsole.log('Notification Reader / Assistant Work boundary: 20 assertions passed.');
 
 const listenerNative = readFileSync(
   resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NotificationReaderService.java'),
