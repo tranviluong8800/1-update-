@@ -147,8 +147,8 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
                     android.graphics.Paint.ANTI_ALIAS_FLAG);
                 paint.setColor(Color.WHITE);
                 paint.setStrokeWidth(6f);
-                paint.drawRect(12, 12, canvas.getWidth() - 12, canvas.getHeight() - 12, paint);
-                paint.drawLine(0, canvas.getHeight() / 2f,
+                canvas.drawRect(12, 12, canvas.getWidth() - 12, canvas.getHeight() - 12, paint);
+                canvas.drawLine(0, canvas.getHeight() / 2f,
                     canvas.getWidth(), canvas.getHeight() / 2f, paint);
             }
         } catch (Throwable ignored) {
