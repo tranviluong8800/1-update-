@@ -6614,7 +6614,7 @@ export default function App() {
     upsertNotificationHistoryLog(item, {
       logLine: opts?.logLine,
       source: fromSystemStatusBar ? 'native' : 'internal',
-      assistantWorkEligible: opts?.assistantWorkEligible ?? fromSystemStatusBar,
+      assistantWorkEligible: fromSystemStatusBar && opts?.assistantWorkEligible !== false,
     });
     if (!fromSystemStatusBar) {
       const capsuleMessage = [item.sender, item.message].filter(Boolean).join(': ');
