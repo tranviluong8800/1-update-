@@ -325,7 +325,7 @@ export function _applyNativeMusicState(payload: {
           const title = String(item.title || 'Đang phát nhạc');
           const artist = String(item.artist || 'Nghệ sĩ');
           const directAudioUrl = String(item.fullTrackAudioUrl || '');
-          const isDirectNativeTrack = /^https?:\\/\\//i.test(directAudioUrl);
+          const isDirectNativeTrack = /^https?:\/\//i.test(directAudioUrl);
           return {
             id: String(item.id || `native-${title}`),
             kind: 'music' as const,
