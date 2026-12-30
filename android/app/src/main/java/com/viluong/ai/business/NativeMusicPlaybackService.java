@@ -312,6 +312,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         String title = intent.getStringExtra("title");
         String artist = intent.getStringExtra("artist");
         String mimeType = intent.getStringExtra("mimeType");
+        Log.i(TAG, "MEDIA3_SOURCE channel=video scheme=" + sourceUri.getScheme()
+            + " host=" + sourceUri.getHost()
+            + " mimeType=" + (mimeType == null || mimeType.trim().isEmpty() ? "auto" : mimeType.trim()));
 
         JSONObject item = new JSONObject();
         item.put("id", "direct-video-" + android.os.SystemClock.elapsedRealtime());
@@ -567,7 +570,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 .putString(KEY_CHANNEL, channel)
                 .putInt("playback_state", player == null ? Player.STATE_IDLE : player.getPlaybackState())
                 .putString("playback_state_name", player == null ? "IDLE" : playbackStateName(player.getPlaybackState()))
-                .putString("last_error", lastError);
+                .putString("last_error", lastError)
+                .putLong("duration_ms", player == null ? 0L : Math.max(0L, player.getDuration()));
             editor.apply();
         } catch (Throwable error) {
             Log.w(TAG, "Could not persist Media3 state", error);
@@ -590,6 +594,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     @Override public void onTaskRemoved(@Nullable Intent rootIntent) {
+        Log.w(TAG, "MEDIA3_LIFECYCLE onTaskRemoved channel=" + channel
+            + " state=" + (player == null ? "null" : playbackStateName(player.getPlaybackState()))
+            + " isPlaying=" + (player != null && player.isPlaying()));
         // Audio music may continue under MediaSessionService. A video Activity
         // dismissed from Recents must not leave its soundtrack running.
         if ("video".equals(channel) && player != null) {
@@ -599,6 +606,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     @Override public void onDestroy() {
+        Log.w(TAG, "MEDIA3_LIFECYCLE onDestroy channel=" + channel
+            + " state=" + (player == null ? "null" : playbackStateName(player.getPlaybackState()))
+            + " isPlaying=" + (player != null && player.isPlaying()));
         mainHandler.removeCallbacks(progressTicker);
         ExoPlayer oldPlayer = player;
         player = null;
