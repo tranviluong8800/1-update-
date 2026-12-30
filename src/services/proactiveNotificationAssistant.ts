@@ -252,7 +252,7 @@ export function mergeProactiveSuggestion(
   existingSuggestions: ProactiveNotifSuggestion[],
   nowMs: number = Date.now()
 ): { items: ProactiveNotifSuggestion[]; suggestion: ProactiveNotifSuggestion; merged: boolean } {
-  const activeStatuses: ProactiveNotifStatus[] = ['pending', 'deferred', 'ordered', 'reminded'];
+  const activeStatuses: ProactiveNotifStatus[] = ['pending', 'deferred', 'reminded'];
   const candidatePhone = normalizeIdentityPhone(candidate.extracted.phone);
   const candidateName = getSuggestionIdentityName(candidate);
   let best: { item: ProactiveNotifSuggestion; score: number; matchedBy: 'phone' | 'customer_name' | 'chat_sender' } | null = null;
@@ -319,7 +319,7 @@ export function mergeProactiveSuggestion(
     kind: previous.group,
   }];
   const alreadyIncluded = evidence.some((entry) => entry.fingerprint === candidate.fingerprint);
-  const nextEvidence = alreadyIncluded ? evidence : [...evidence, {
+  const nextEvidence = (alreadyIncluded ? evidence : [...evidence, {
     notificationId: candidate.notificationId,
     appName: candidate.appName,
     packageName: candidate.packageName,
@@ -344,8 +344,11 @@ export function mergeProactiveSuggestion(
   const phone = candidate.extracted.phone || previous.extracted.phone;
   const productName = candidate.extracted.productName || previous.extracted.productName;
   const notes = [...new Set([previous.extracted.notes, candidate.extracted.notes].filter(Boolean))].join('\\n');
-  const group: ProactiveNotifGroup = isPayment ? 'bank_transfer' :
-    (candidate.group === 'customer_inquiry' || previous.group === 'customer_inquiry' ? 'customer_inquiry' : candidate.group);
+  const hasBankEvidence = candidate.group === 'bank_transfer' || previous.group === 'bank_transfer';
+  const group: ProactiveNotifGroup = hasBankEvidence ? 'bank_transfer' :
+    (candidate.group === 'deposit_debt' || previous.group === 'deposit_debt'
+      ? 'deposit_debt'
+      : (candidate.group === 'customer_inquiry' || previous.group === 'customer_inquiry' ? 'customer_inquiry' : candidate.group));
   const amount = candidate.extracted.amount || previous.extracted.amount;
   const paymentLabel = totalReceivedAmount > 0 ? `${totalReceivedAmount.toLocaleString('vi-VN')}đ đã nhận` : '';
   const merged: ProactiveNotifSuggestion = {
