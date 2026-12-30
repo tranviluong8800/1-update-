@@ -2132,7 +2132,16 @@ public class ViLuongBridgePlugin extends Plugin {
             || pkgLower.contains("messenger")
             || pkgLower.contains("telegram")
             || pkgLower.contains("whatsapp")
-            || pkgLower.contains("viber")) {
+            || pkgLower.contains("viber")
+            || pkgLower.contains("wechat")
+            || pkgLower.contains("weixin")
+            || pkgLower.contains("line")
+            || pkgLower.contains("signal")
+            || pkgLower.contains("discord")
+            || pkgLower.contains("skype")
+            || pkgLower.contains("kakao")
+            || pkgLower.contains("snapchat")
+            || pkgLower.contains("imo")) {
             return "social";
         }
         return isSystem ? "system" : "business";
