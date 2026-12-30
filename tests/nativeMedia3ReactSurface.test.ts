@@ -50,7 +50,9 @@ assert.ok(surfaceMethod.includes('NativeMusicPlaybackService.class'));
 assert.ok(tabWeb.includes('nativeSetVideoSurfaceBounds'));
 assert.ok(tabWeb.includes('!nativeVideoActivityActive'));
 assert.ok(tabWeb.includes('nextNativeVideoSurfaceLayoutGeneration'));
-assert.ok(tabWeb.includes('MainActivity-owned PiP still needs the active surface'));
+assert.ok(tabWeb.includes('The native surface in this TabWeb path belongs to direct Media3 media only.'));
+assert.ok(tabWeb.includes('singleWebViewYouTube: isNativeAndroid()'),
+  'Android YouTube in TabWeb must render in the app WebView, not a second native overlay.');
 assert.ok(tabWeb.includes('const generation = nextNativeVideoSurfaceLayoutGeneration()'));
 assert.ok(tabWeb.includes('void nativeSetYouTubeSurfaceBounds(hidden)'));
 assert.ok(tabWeb.includes('void nativeSetVideoSurfaceBounds(hidden)'));

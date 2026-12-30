@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { buildPlatformSearchUrl } from '../src/utils/browserActionEngine.ts';
 
 const mini = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
+const icon = readFileSync('src/components/Icon3D.tsx', 'utf8');
 
 // A generic address-bar search must not inherit a previously selected custom source.
 assert.match(mini, /runSearch\(activeTab\.inputValue,\s*\{\s*source:\s*'web'\s*\}\)/,

@@ -47,6 +47,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { Icon3D } from './Icon3D';
 import { lookupProductsPublic } from '../services/publicWebLookup';
 import { isNetworkConnected } from '../services/apiKeyManager';
 import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';

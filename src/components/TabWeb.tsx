@@ -249,9 +249,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
         let width = rect.width;
         let height = rect.height;
 
-        // Fullscreen geometry is owned by the Android content viewport. The native
-        // YouTube WebView fills that viewport; React controls render above it through
-        // the transparent app WebView. Do not resize/crop video around control rows.
+        // The native Media3 surface follows the measured React host in non-fullscreen
+        // mode. YouTube itself stays inside this app WebView, including fullscreen;
+        // no second native YouTube WebView is positioned underneath the React controls.
 
 
         const generation = nextNativeVideoSurfaceLayoutGeneration();

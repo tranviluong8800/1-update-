@@ -39,7 +39,9 @@ assert.ok(bridge.includes('nativeVideoSurfaceOwnerGeneration'));
 assert.ok(bridge.includes('stopPreviousMedia.putExtra("control", "stop")'));
 assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitVideoPipModeChanged(inPictureInPictureMode)'));
 assert.ok(tabWeb.includes('!nativeVideoActivityActive'));
-assert.ok(tabWeb.includes('MainActivity-owned PiP still needs the active surface'));
+assert.ok(tabWeb.includes('The native surface in this TabWeb path belongs to direct Media3 media only.'));
+assert.ok(tabWeb.includes('singleWebViewYouTube: isNativeAndroid()'),
+  'TabWeb must use one app WebView for Android YouTube fullscreen.');
 assert.ok(bridge.includes('nativeVideoSurfaceView.setVisibility(View.GONE)'));
 
 // TabWeb uses the same app WebView for YouTube, so it never overlays a second
