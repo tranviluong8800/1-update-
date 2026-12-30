@@ -621,6 +621,7 @@ export interface ViLuongBridgePlugin {
       message: string;
       logLine: string;
       timestamp: number;
+      assistantWorkBackgroundHandled?: boolean;
     }>;
   }>;
   speakNotificationTts?: (options: { text: string; interruptReplayBatch?: boolean }) => Promise<{ queued: boolean; reason?: string }>;
