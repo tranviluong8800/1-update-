@@ -2840,6 +2840,7 @@ export default function App() {
             source: 'native' as const,
             assistantWorkEligible: true,
             assistantWorkScanned: false,
+            assistantWorkBackgroundHandled: Boolean(r.assistantWorkBackgroundHandled),
           }));
         return [...additions, ...safeArray<NotificationLogEntry>(prev)].slice(0, 60);
       });
@@ -6634,7 +6635,9 @@ export default function App() {
 
       const quiet = isWithinProactiveQuietHours(settingsRef.current);
       const audioSnapshot = audioTaskManager.getSnapshot();
+      const alreadyRemindedInBackground = entry.assistantWorkBackgroundHandled === true;
       const canVoiceNow =
+        !alreadyRemindedInBackground &&
         document.visibilityState === 'visible' &&
         settingsRef.current.proactiveNotifVoiceEnabled !== false &&
         settingsRef.current.assistantEnabled &&
@@ -6648,8 +6651,10 @@ export default function App() {
         deferReason: !canVoiceNow
           ? voicePromptQueued
             ? 'Đang chờ anh trả lời gợi ý trước đó — đã lưu gợi ý tiếp theo.'
-            : quiet
-              ? 'Đang trong giờ yên tĩnh — đã lưu gợi ý chờ.'
+            : alreadyRemindedInBackground
+              ? 'Đã được nhắc bằng dịch vụ nền/khóa màn hình — chờ anh xác nhận.'
+              : quiet
+                ? 'Đang trong giờ yên tĩnh — đã lưu gợi ý chờ.'
             : settingsRef.current.proactiveNotifVoiceEnabled === false
               ? 'Giọng nói Assistant Work đang tắt — chỉ hiện gợi ý.'
               : !settingsRef.current.assistantEnabled
