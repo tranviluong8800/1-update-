@@ -2166,14 +2166,24 @@ public class NotificationReaderService extends NotificationListenerService {
 
         Set<String> disabled = loadDisabledPackages();
 
-        if (disabled.contains(profilePackageKey) || disabled.contains(pkg)) {
-            return;
-        }
-
         SharedPreferences prefs = getSharedPreferences(
                 PREFS_NAME,
                 Context.MODE_PRIVATE
         );
+
+        // Assistant Work has its own allowlist and category switches. Turning
+        // an app OFF in Notification Reader must not silently turn off a
+        // separately enabled message/call reminder for the same package.
+        boolean proactiveMessageAllowed = isProactiveMessagePackage(pkg, prefs);
+        boolean proactiveMissedCallAllowed =
+                isMissedCallNotification(pkg, pkg, sender, message)
+                && prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
+                && prefs.getBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, true);
+        if ((disabled.contains(profilePackageKey) || disabled.contains(pkg))
+                && !proactiveMessageAllowed
+                && !proactiveMissedCallAllowed) {
+            return;
+        }
 
         String readMode = prefs.getString(
                 KEY_READ_MODE,
