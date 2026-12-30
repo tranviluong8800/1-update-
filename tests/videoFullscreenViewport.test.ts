@@ -78,6 +78,12 @@ assert.ok(tabWeb.includes('gesture.duration <= 0 && videoYtPlayerRef.current && 
 console.log('Video fullscreen viewport edge-sizing regression: 12 assertions passed.');
 
 
+const nativeBridge = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
+assert.ok(nativeBridge.includes('nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController'),
+  'Media3 PlayerView must remain hidden until its MediaController is attached.');
+assert.ok(nativeBridge.includes('nativeMedia3BoundsVisible) {\n                        applyNativeVideoSurfaceBounds(currentActivity);'),
+  'The latest accepted native bounds must be applied after the MediaController becomes ready.');
+
 const surfaceSource = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
 assert.ok(surfaceSource.includes('isNativeAndroid()')
   && /isNativeAndroid\(\)\s*\?\s*\{\s*left:\s*0,\s*top:\s*0,\s*right:\s*0,\s*bottom:\s*0\s*\}/.test(surfaceSource),
