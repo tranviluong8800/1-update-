@@ -35,11 +35,10 @@ import static org.junit.Assert.assertTrue;
 /**
  * A/B diagnostic for the production WebChromeClient custom-view handoff.
  *
- * A/B diagnostic for Chromium's synthetic SurfaceView composition. The
- * landscape cases explicitly provide an orientation hint; the separate
- * unspecified-callback case verifies that no unrequested Activity rotation
- * is introduced. The two landscape tests differ only in SurfaceView media-overlay
- * Z ordering. Production playback code is not modified by this diagnostic.
+ * A/B diagnostic for Chromium's synthetic SurfaceView composition.
+ * Both explicit and unspecified WebChromeClient callbacks must enter landscape;
+ * the unspecified callback represents the common HTML5/YouTube custom-view path.
+ * The two composition trials differ only in SurfaceView media-overlay Z ordering.
  */
 @RunWith(AndroidJUnit4.class)
 public final class WebViewFullscreenRotationCompositionInstrumentedTest {
@@ -49,7 +48,7 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
     }
 
     @Test
-    public void unspecifiedFullscreenDoesNotForceAnOrientationChange() throws Exception {
+    public void unspecifiedFullscreenForcesLandscapeAndRestoresPreviousOrientation() throws Exception {
         EmbeddedBrowserManager manager = EmbeddedBrowserManager.getInstance();
         AtomicReference<SurfaceView> surfaceRef = new AtomicReference<>();
         AtomicInteger createdCount = new AtomicInteger();
@@ -86,22 +85,23 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
                     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, callbackCount);
             });
 
-            // The production two-argument WebChromeClient callback has no orientation
-            // hint. A fullscreen handoff must not synthesize SENSOR_LANDSCAPE and rotate
-            // the Activity underneath Chromium's video SurfaceView.
-            awaitOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 5_000L);
+            // The production one-argument WebChromeClient callback carries no
+            // orientation hint. It must still rotate the fullscreen video into
+            // landscape rather than leave a tall portrait black viewport.
+            awaitOrientation(scenario, Configuration.ORIENTATION_LANDSCAPE, 10_000L);
             await(() -> {
                 SurfaceView surface = surfaceRef.get();
                 return surface != null && surface.isAttachedToWindow()
-                    && surface.getWidth() > 150 && surface.getHeight() > 250
+                    && surface.getWidth() > 300 && surface.getHeight() > 150
+                    && surface.getWidth() > surface.getHeight()
                     && createdCount.get() > 0 && changedCount.get() > 0;
-            }, 8_000L, "Portrait fullscreen SurfaceView did not receive valid bounds");
+            }, 10_000L, "Unspecified fullscreen callback did not create a landscape SurfaceView");
 
-            Thread.sleep(250L);
+            Thread.sleep(350L);
             Bitmap screenshot = captureWindow(scenario);
             try {
                 int greenRatioPermille = greenCoveragePermille(screenshot);
-                assertTrue("Unspecified fullscreen must keep the portrait SurfaceView visible; "
+                assertTrue("Unspecified fullscreen must paint the landscape SurfaceView over the viewport; "
                     + "surface=" + surfaceRef.get().getWidth() + "x" + surfaceRef.get().getHeight()
                     + ", created=" + createdCount.get() + ", changed=" + changedCount.get()
                     + ", greenPermille=" + greenRatioPermille, greenRatioPermille >= 850);
@@ -112,7 +112,7 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
             scenario.onActivity(activity -> invokeExitCustomView(manager));
             await(() -> callbackCount.get() == 1, 4_000L,
                 "Fullscreen exit must notify Chromium's CustomViewCallback exactly once");
-            awaitOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 5_000L);
+            awaitOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 10_000L);
         } finally {
             try { scenarioCleanup(manager); } catch (Throwable ignored) { }
         }
