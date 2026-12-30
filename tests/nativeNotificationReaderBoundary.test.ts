@@ -162,7 +162,7 @@ assert.ok(repeatWorker.includes('PeriodicWorkRequest.Builder')
   && repeatWorker.includes('enqueueAssistantSpeech'),
   'Native WorkManager must repeat notification and shared-coordinator voice reminders every 15 minutes only while opted in.');
 assert.ok(historyUi.includes('respectDeviceDoNotDisturb')
-  && historyUi.includes('Tôn trọng giờ Không làm phiền')
+  && historyUi.includes('Tôn trọng giờ không làm phiền')
   && app.includes('entry.dndSuppressedAtArrival')
   && listenerNative.includes('dndSuppressedAtArrival')
   && listenerNative.includes('KEY_RESPECT_DEVICE_DND')
