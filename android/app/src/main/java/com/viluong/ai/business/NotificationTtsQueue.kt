@@ -339,6 +339,18 @@ object NotificationTtsQueue {
     private fun drainQueue() {
         if (!initialized || speaking) return
 
+        // Share the speech-output turn with Assistant Work. This queue remains
+        // independent, but waits while Assistant TTS or command recognition is
+        // active instead of overlapping speech or contaminating the microphone.
+        val coordinator = AudioCoordinator.getExistingInstance()
+        if (coordinator != null
+            && (coordinator.isAssistantSpeechActive() || coordinator.isCommandMicBusy())
+        ) {
+            mainHandler.removeCallbacks(focusRetryRunnable)
+            mainHandler.postDelayed(focusRetryRunnable, FOCUS_RETRY_MS)
+            return
+        }
+
         if (pending.isEmpty()) {
             abandonAudioFocus()
             return
