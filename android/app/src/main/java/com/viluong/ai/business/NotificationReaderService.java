@@ -2144,6 +2144,43 @@ public class NotificationReaderService extends NotificationListenerService {
         ).matcher(source).matches();
     }
 
+    private boolean isSmsBankTransactionNotification(
+            String appName,
+            String sender,
+            String message
+    ) {
+        String source = stripAccentsLower(
+                (appName == null ? "" : appName) + " "
+                        + (sender == null ? "" : sender)
+        );
+        boolean smsSource = Pattern.compile(
+                "(?s).*(com\\.google\\.android\\.apps\\.messaging|com\\.android\\.messaging|com\\.samsung\\.android\\.messaging|com\\.miui\\.sms|com\\.coloros\\.sms|com\\.oppo\\.messaging|sms|tin nhan|messages).*"
+        ).matcher(source).matches();
+        if (!smsSource) return false;
+
+        String normalized = stripAccentsLower(message == null ? "" : message);
+        boolean incoming = Pattern.compile(
+                "(\\+\\s*\\d|ghi co|bao co|nhan duoc|tien vao|tien den|chuyen den|cong tien|credit)"
+        ).matcher(normalized).find();
+        boolean bankMarker = Pattern.compile(
+                "(vcb|vietcombank|acb|mbbank|mb bank|techcombank|bidv|vietinbank|tpbank|vpbank|sacombank|agribank|bien dong so du|thong bao giao dich|bao co|ghi co|tai khoan)"
+        ).matcher(normalized).find()
+                || Pattern.compile(
+                "(vcb|vietcombank|acb|mbbank|techcombank|bidv|vietinbank|tpbank|vpbank|sacombank|agribank)"
+        ).matcher(source).find();
+        Matcher amountMatcher = Pattern.compile("\\d{1,3}(?:[.,]\\d{3})+|\\d{5,}").matcher(message == null ? "" : message);
+        long amount = 0L;
+        while (amountMatcher.find()) {
+            try {
+                long parsed = Long.parseLong(amountMatcher.group().replaceAll("[^0-9]", ""));
+                if (parsed > amount) amount = parsed;
+            } catch (Exception ignored) {}
+        }
+        return incoming && bankMarker && amount >= 50000L
+                && !Pattern.compile("(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)")
+                        .matcher(normalized).find();
+    }
+
     private boolean isStrictMachinePaymentNotification(
             String appName,
             String sender,
@@ -2292,9 +2329,12 @@ public class NotificationReaderService extends NotificationListenerService {
         boolean proactiveAssistantEnabled =
                 prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true);
         String paymentSourceIdentity = appName + " " + pkg;
-        boolean bankSourceNotification = isBankSourceNotification(paymentSourceIdentity, sender);
+        boolean smsBankTransaction = isSmsBankTransactionNotification(paymentSourceIdentity, sender, message);
+        boolean bankSourceNotification = isBankSourceNotification(paymentSourceIdentity, sender)
+                || smsBankTransaction;
         boolean strictMachinePayment = proactiveAssistantEnabled
-                && isStrictMachinePaymentNotification(paymentSourceIdentity, sender, message);
+                && (isStrictMachinePaymentNotification(paymentSourceIdentity, sender, message)
+                    || smsBankTransaction);
         boolean proactiveMachinePaymentNotification = strictMachinePayment
                 && (bankSourceNotification
                     ? prefs.getBoolean(KEY_PROACTIVE_BANK_TRANSFER_ENABLED, true)
