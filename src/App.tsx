@@ -6579,6 +6579,7 @@ export default function App() {
       if (
         candidate.group !== 'bank_transfer' &&
         candidate.group !== 'deposit_debt' &&
+        candidate.group !== 'missed_call' &&
         !selectedMessagePackages.has(historyItem.packageName)
       ) continue;
 
