@@ -8270,6 +8270,11 @@ export default function App() {
                     Đối chiếu theo {activeProactiveBanner.matchedBy === 'phone' ? 'số điện thoại' : activeProactiveBanner.matchedBy === 'customer_name' ? 'tên khách hàng' : 'tài khoản chat'}.
                   </p>
                 )}
+                {activeProactiveBanner.possibleDuplicate && (
+                  <p className="text-xs mt-1 text-amber-600 dark:text-amber-300">
+                    Có thể trùng giao dịch trước. Kiểm tra lịch sử ngân hàng trước khi xác nhận tiền cọc.
+                  </p>
+                )}
                 {(activeProactiveBanner.relatedEvidence?.length || 0) > 1 && (
                   <p className="text-xs mt-1 text-violet-600 dark:text-violet-300">Đã gom {activeProactiveBanner.relatedEvidence?.length} thông báo liên quan cùng khách.</p>
                 )}
