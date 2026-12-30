@@ -22,6 +22,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
     public static final String KEY_MESSAGE = "message";
 
     private static final String CHANNEL_ID = "vl_proactive_work";
+    public static final String WORK_TAG = "vl_unanswered_message_repeat";
     private static final String PREFS_NAME = NotificationReaderService.PREFS_NAME;
 
     public UnansweredMessageReminderWorker(
