@@ -1180,6 +1180,29 @@ public class NotificationReaderService extends NotificationListenerService {
                 || combined.contains("incallui");
     }
 
+    private boolean isMissedCallNotification(
+            String pkg, String appName, String sender, String message
+    ) {
+        String combined = stripAccentsLower(
+                String.valueOf(pkg) + " " + String.valueOf(appName) + " "
+                        + String.valueOf(sender) + " " + String.valueOf(message)
+        );
+        boolean callApp = combined.contains("com.zing.zalo")
+                || combined.contains("zalo")
+                || combined.contains("com.facebook.orca")
+                || combined.contains("messenger")
+                || combined.contains("com.google.android.dialer")
+                || combined.contains("com.android.dialer")
+                || combined.contains("com.android.phone")
+                || combined.contains("incallui")
+                || combined.contains("dialer");
+        boolean missed = combined.contains("cuoc goi nho")
+                || combined.contains("missed call")
+                || combined.contains("missed voice call")
+                || combined.contains("missed video call");
+        return callApp && missed;
+    }
+
     private static String stripAccentsLower(String input) {
 
         if (input == null) {
@@ -2073,7 +2096,8 @@ public class NotificationReaderService extends NotificationListenerService {
         // Notification Reader is deliberately limited to reading notifications
         // from the user's selected sources. Assistant Work has a separate History
         // workflow and must never create an order prompt from this listener.
-        if (!matchesMode) {
+        boolean missedCallNotification = isMissedCallNotification(pkg, appName, sender, message);
+        if (!matchesMode && !missedCallNotification) {
             return;
         }
 
