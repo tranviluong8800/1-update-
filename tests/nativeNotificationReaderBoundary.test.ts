@@ -263,6 +263,34 @@ const bankMachineTransfer = analyzeNotificationForProactivePrompt({
 assert.equal(bankMachineTransfer?.group, 'bank_transfer',
   'Incoming bank credits with an explicit machine-payment memo must produce a bank-transfer candidate.');
 
+const smsBankTransfer = analyzeNotificationForProactivePrompt({
+  id: 'sms-bank-transfer-1',
+  packageName: 'com.google.android.apps.messaging',
+  appName: 'Messages',
+  sender: 'VCB',
+  message: 'TK 123456 +5,000,000 VND. ND: chuyen tien',
+  timestamp: new Date().toISOString(),
+  readAloud: false,
+}, [], proactiveTestSettings);
+assert.equal(smsBankTransfer?.group, 'bank_transfer',
+  'Bank-origin SMS credits must be prioritized as bank transfers even when the transfer memo does not name a machine.');
+
+const ordinarySms = analyzeNotificationForProactivePrompt({
+  id: 'sms-ordinary-1',
+  packageName: 'com.google.android.apps.messaging',
+  appName: 'Messages',
+  sender: 'Dich vu',
+  message: 'Lich hen cua ban luc 15:00 ngay mai.',
+  timestamp: new Date().toISOString(),
+  readAloud: false,
+}, [], proactiveTestSettings);
+assert.equal(ordinarySms, null,
+  'Ordinary SMS must not be mistaken for a bank transaction.');
+
+assert.ok(listenerNative.includes('isSmsBankTransactionNotification')
+  && listenerNative.includes('smsBankTransaction'),
+  'Native Assistant Work must prioritize bank-origin SMS transaction alerts over generic chat reminders.');
+
 assert.ok(listenerNative.includes('isStrictMachinePaymentNotification(appName, sender, message)')
   || listenerNative.includes('isStrictMachinePaymentNotification(paymentSourceIdentity, sender, message)'),
   'Native Notification Listener must actually invoke the strict machine-payment classifier.');
