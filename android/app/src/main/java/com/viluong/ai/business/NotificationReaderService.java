@@ -2556,6 +2556,7 @@ public class NotificationReaderService extends NotificationListenerService {
                 .putString(UnansweredMessageReminderWorker.KEY_APP_NAME, appName)
                 .putString(UnansweredMessageReminderWorker.KEY_SENDER, sender)
                 .putString(UnansweredMessageReminderWorker.KEY_MESSAGE, message)
+                .putBoolean(UnansweredMessageReminderWorker.KEY_START_REPEAT, true)
                 .build();
         androidx.work.OneTimeWorkRequest firstReminder =
                 new androidx.work.OneTimeWorkRequest.Builder(UnansweredMessageReminderWorker.class)
