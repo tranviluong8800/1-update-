@@ -2147,17 +2147,22 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     public void stopCommandRecognition() {
+        // Invalidate queued start/retry callbacks synchronously, before they can win
+        // a race against the posted main-thread cleanup below.
+        backgroundCommandRequestCounter.incrementAndGet();
         stopCommandRecognitionInternal(false);
     }
 
     public void stopBackgroundCommandRecognition() {
+        // Do not wait for the main-thread cleanup to revoke a pending mic hand-off.
+        backgroundCommandRequestCounter.incrementAndGet();
         stopCommandRecognitionInternal(true);
     }
 
     private void stopCommandRecognitionInternal(boolean onlyIfBackgroundBubble) {
         mainHandler.post(() -> {
-            // Cancel delayed bubble startup retries even before the request owns the mic.
-            long cancelledRequestId = backgroundCommandRequestCounter.incrementAndGet();
+            // Pending background starts have already been invalidated synchronously.
+            long cancelledRequestId = backgroundCommandRequestCounter.get();
             if (onlyIfBackgroundBubble && !commandOwnedByBackgroundBubble) {
                 logMicStep(Math.max(1L, commandSessionCounter.get() + 1L), 12,
                     "background_request_cancelled_before_mic_owner", "requestId=" + cancelledRequestId);

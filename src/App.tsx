@@ -2957,6 +2957,9 @@ export default function App() {
     bridge
       .addListener('floatingBubbleState', (payload) => {
         const st = String(payload?.state || '').toLowerCase();
+        window.dispatchEvent(new CustomEvent('vl-assistant-nav-listening-state', {
+          detail: { listening: st === 'listening' },
+        }));
         if (st === 'overlay_permission_required') {
           showCapsuleNotice({
             severity: 'warning',

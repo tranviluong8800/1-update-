@@ -18,6 +18,12 @@ const hold = app.slice(holdStart, holdEnd);
 assert.match(hold, /bridge\.showFloatingBubble\(\{[\s\S]*?trigger: 'nav_hold'/);
 assert.match(hold, /setActiveNativeBubbleSession\(result\.sessionId\)/,
   'The held navigation button must register the native session returned by the bridge.');
+const navStateListenerStart = app.indexOf(".addListener('floatingBubbleState',");
+const navStateListenerEnd = app.indexOf("\n      })", navStateListenerStart);
+assert.ok(navStateListenerStart >= 0 && navStateListenerEnd > navStateListenerStart);
+assert.match(app.slice(navStateListenerStart, navStateListenerEnd),
+  /vl-assistant-nav-listening-state[\s\S]*?st === 'listening'/,
+  'The center navigation button must only show its listening state after the native recognizer reports ready.');
 
 const start = bubble.indexOf('private void beginWakeSessionOnMain(');
 const startEnd = bubble.indexOf('private void dispatchTranscriptOnMain(', start);
@@ -43,6 +49,8 @@ assert.match(coordinator, /backgroundRequestId != backgroundCommandRequestCounte
   'Delayed mic acquisition retries must abort after the bubble session is closed.');
 assert.match(coordinator, /background_request_cancelled_before_mic_owner/,
   'Stopping the bubble must invalidate the pending request before mic ownership is claimed.');
+assert.match(coordinator, /public void stopBackgroundCommandRecognition\(\) \{\s*\/\/ Do not wait for the main-thread cleanup to revoke a pending mic hand-off\.\s*backgroundCommandRequestCounter\.incrementAndGet\(\);/,
+  'The stop call must invalidate queued retries synchronously before posting main-thread cleanup.');
 assert.match(coordinator, /notificationTtsWaitRetries, backgroundRequestId/,
   'Wake AudioRecord retries must preserve the same cancellable request token.');
 
