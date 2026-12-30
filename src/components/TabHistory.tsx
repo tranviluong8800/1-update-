@@ -432,12 +432,23 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
         entry.content || entry.message || entry.logLine || '',
       ]);
     });
-    if (reportSections.customerTotals) {
+    if (reportSections.bankTransactions) {
+      rows.push([]);
+      rows.push(['TONG_TIEN_NHAN_THEO_NGAN_HANG', '', 'Ngan hang', '', '', '', 'So tien VND', '', 'So giao dich']);
+      groupedReceiptsByBank.forEach((item) => {
+        rows.push(['TONG_NGAN_HANG', '', item.name, '', '', '', String(item.amount), '', String(item.count)]);
+      });
+    }
+    if (reportSections.customerTotals && reportSections.bankTransactions) {
       rows.push([]);
       rows.push(['TONG_TIEN_NHAN_THEO_KHACH_HANG', '', '', 'Khach hang', '', '', 'So tien VND', '', 'So giao dich']);
       groupedReceiptsByCustomer.forEach((item) => {
         rows.push(['TONG_KHACH_HANG', '', '', item.name, '', '', String(item.amount), '', String(item.count)]);
       });
+    }
+    if (reportSections.bankTransactions) {
+      rows.push([]);
+      rows.push(['TONG_TIEN_NHAN_DA_XAC_NHAN', '', '', '', '', '', String(verifiedReceivedTotal), '', String(bankReceiptLogs.length)]);
     }
     const csv = '\uFEFF' + rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
