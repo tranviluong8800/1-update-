@@ -1392,6 +1392,14 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         if (commandMicBusy || micMode == MicMode.COMMAND_LISTENING) {
             return;
         }
+        // Do not speak over Media3 or another active media session. Keep the
+        // existing shared TTS queue pending and drain it after playback stops.
+        if (mediaPlayingBusy) {
+            if (!assistantQueue.isEmpty() || !notificationQueue.isEmpty()) {
+                mainHandler.postDelayed(this::scheduleDrainSpeechQueue, 1200L);
+            }
+            return;
+        }
         if (isPhoneCallInProgress()) {
             if (!assistantQueue.isEmpty() || !notificationQueue.isEmpty()) {
                 mainHandler.postDelayed(this::scheduleDrainSpeechQueue, 1500L);
