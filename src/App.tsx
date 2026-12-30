@@ -6651,7 +6651,7 @@ export default function App() {
       );
       const messageAppKey = `${String(entry.profileId || '0')}:${historyItem.packageName}`;
       const messageAppSelected = selectedMessagePackages.has(messageAppKey)
-        || selectedMessagePackages.has(historyItem.packageName);
+        || (String(entry.profileId || '0') === '0' && selectedMessagePackages.has(historyItem.packageName));
       if (candidate.group === 'missed_call' &&
           settingsRef.current.proactiveNotifGroups?.missed_call === false) continue;
       if (
