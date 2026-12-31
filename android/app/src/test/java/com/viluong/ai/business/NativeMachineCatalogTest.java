@@ -28,8 +28,10 @@ public final class NativeMachineCatalogTest {
         contains("Máy dập lỗ & ép viền dây nịt: 4.800.000 đ", beltCombo, "Belt combo item formatting");
         String bagCombo = NativeMachineCatalog.answer("Combo ba lô túi xách");
         contains("Gợi ý Combo Xưởng Ba Lô / Túi Xách", bagCombo, "Bag combo heading");
-        contains("19.550.000 đ", bagCombo, "Bag combo total");
         contains("Máy may trụ 1 kim cào bơi may ba lô túi xách: 7.500.000 đ", bagCombo, "Bag combo item formatting");
+        if (bagCombo.contains("Tổng combo tham khảo")) {
+            throw new AssertionError("The existing backpack combo does not append a total line.");
+        }
         if (NativeMachineCatalog.answer("Gọi điện cho khách") != null) {
             throw new AssertionError("Unrelated commands must stay on the existing assistant route.");
         }
