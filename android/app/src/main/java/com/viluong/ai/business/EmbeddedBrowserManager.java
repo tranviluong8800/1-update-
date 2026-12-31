@@ -1079,7 +1079,15 @@ public final class EmbeddedBrowserManager {
 
 
     private boolean shouldKeepBrowserMediaInBackground() {
-        return browserMediaBackgroundEnabled && browserMediaActive && browserMediaPlaying;
+        // Once the foreground guard has been started by a confirmed user playback,
+        // keep the same WebView alive through transient Chromium PAUSED callbacks
+        // emitted while Android moves the Activity to the background.
+        return browserMediaBackgroundEnabled
+            && ((browserMediaActive && browserMediaPlaying) || WebViewMediaKeepAliveService.isActive());
+    }
+
+    public boolean isBackgroundMediaEnabled() {
+        return browserMediaBackgroundEnabled;
     }
 
     public void setBackgroundMediaEnabled(boolean enabled) {
