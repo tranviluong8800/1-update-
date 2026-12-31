@@ -440,6 +440,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const isAppForegroundRef = useRef<boolean>(
     typeof document !== 'undefined' ? !document.hidden : true
   );
+  const wasListeningBeforeInterruptionRef = useRef(false);
+  const lastResumeRecoveryAtRef = useRef(0);
+  const resumeRecoveryTimerRef = useRef<number | null>(null);
 
   const hasPlayedStartTingRef = useRef(false);
   const isActivelyListeningRef = useRef(false);
@@ -611,33 +614,76 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
     syncBackgroundAnimationState(document.hidden);
 
-    const handleVisibility = () => {
-      const backgrounded = document.hidden;
-      syncBackgroundAnimationState(backgrounded);
-      if (backgrounded) {
-        isAppForegroundRef.current = false;
-        forceStopMicOnly();
-      } else {
-        isAppForegroundRef.current = true;
+    const markInterrupted = () => {
+      if (isActivelyListeningRef.current && !userManuallyStoppedMicRef.current) {
+        wasListeningBeforeInterruptionRef.current = true;
       }
-    };
-
-    const handlePageHide = () => {
-      syncBackgroundAnimationState(true);
       isAppForegroundRef.current = false;
       forceStopMicOnly();
     };
 
+    const recoverAfterInterruption = () => {
+      if (document.hidden) return;
+      isAppForegroundRef.current = true;
+      const now = Date.now();
+      if (now - lastResumeRecoveryAtRef.current < 1800) return;
+      lastResumeRecoveryAtRef.current = now;
+
+      // Re-check the live endpoint after a phone call / Android activity interruption.
+      // This refreshes the AI online/offline state instead of leaving a stale offline badge.
+      window.setTimeout(() => {
+        if (!document.hidden) {
+          void probeOnlineAiConnectivity({ forceLiveTest: true });
+        }
+      }, 650);
+
+      if (resumeRecoveryTimerRef.current !== null) {
+        window.clearTimeout(resumeRecoveryTimerRef.current);
+      }
+      if (wasListeningBeforeInterruptionRef.current) {
+        resumeRecoveryTimerRef.current = window.setTimeout(() => {
+          resumeRecoveryTimerRef.current = null;
+          const shouldRestoreMic =
+            wasListeningBeforeInterruptionRef.current &&
+            !userManuallyStoppedMicRef.current &&
+            assistantEnabledRef.current &&
+            !micPausedRef.current &&
+            !pocketPausedRef.current &&
+            isTabActiveRef.current &&
+            !document.hidden;
+          wasListeningBeforeInterruptionRef.current = false;
+          if (shouldRestoreMic && !isActivelyListeningRef.current) {
+            void startListeningWithAnimation({ fromWakeWord: true });
+          }
+        }, 950);
+      }
+    };
+
+    const handleVisibility = () => {
+      const backgrounded = document.hidden;
+      syncBackgroundAnimationState(backgrounded);
+      if (backgrounded) markInterrupted();
+      else recoverAfterInterruption();
+    };
+
+    const handlePageHide = () => {
+      syncBackgroundAnimationState(true);
+      markInterrupted();
+    };
+
+    const handlePageShow = () => {
+      recoverAfterInterruption();
+    };
+
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
 
     let appHandle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener('appStateChange', ({ isActive }) => {
       syncBackgroundAnimationState(!isActive);
-      isAppForegroundRef.current = isActive;
-      if (!isActive) {
-        forceStopMicOnly();
-      }
+      if (isActive) recoverAfterInterruption();
+      else markInterrupted();
     })
       .then((h) => {
         appHandle = h;
@@ -647,7 +693,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
       void appHandle?.remove().catch(() => {});
+      if (resumeRecoveryTimerRef.current !== null) {
+        window.clearTimeout(resumeRecoveryTimerRef.current);
+        resumeRecoveryTimerRef.current = null;
+      }
+      wasListeningBeforeInterruptionRef.current = false;
       document.documentElement.classList.remove('vl-app-backgrounded');
       forceStopMicOnly();
     };
