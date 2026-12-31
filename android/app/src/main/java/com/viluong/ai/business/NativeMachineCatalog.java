@@ -49,6 +49,10 @@ public final class NativeMachineCatalog {
     public static String answer(String rawQuery) {
         if (rawQuery == null || rawQuery.trim().isEmpty()) return null;
         String normalized = normalize(rawQuery);
+        if (containsAny(normalized, "sua ", "cap nhat ", "them ", "xoa ", "nhap ",
+                "dieu chinh ", "tang ", "giam ", "tao don", "lap don", "chot don")) {
+            return null;
+        }
         if (normalized.contains("combo") || normalized.contains("bang gia may")) {
             return combo(normalized);
         }
@@ -144,6 +148,11 @@ public final class NativeMachineCatalog {
             if (match) hits.add(item);
         }
         return hits;
+    }
+
+    private static boolean containsAny(String value, String... terms) {
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
     }
 
     private static String normalize(String value) {

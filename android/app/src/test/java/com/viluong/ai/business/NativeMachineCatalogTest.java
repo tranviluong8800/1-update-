@@ -25,6 +25,12 @@ public final class NativeMachineCatalogTest {
         if (NativeMachineCatalog.answer("Cách may giày da như thế nào?") != null) {
             throw new AssertionError("A sewing-method question must stay on the existing assistant route.");
         }
+        if (NativeMachineCatalog.answer("Cập nhật giá máy chặt da") != null) {
+            throw new AssertionError("A request to update product pricing must never be intercepted as a catalogue lookup.");
+        }
+        if (NativeMachineCatalog.answer("Thêm combo máy vào kho") != null) {
+            throw new AssertionError("A command that may mutate inventory must stay on the existing assistant route.");
+        }
 
         String shoeCombo = NativeMachineCatalog.answer("Gợi ý combo xưởng giày da");
         contains("Gợi ý Combo Xưởng Giày Da", shoeCombo, "Shoe combo heading");
