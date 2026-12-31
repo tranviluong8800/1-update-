@@ -1081,6 +1081,18 @@ public final class EmbeddedBrowserManager {
         return browserMediaBackgroundEnabled && browserMediaActive && browserMediaPlaying;
     }
 
+    private void clearBrowserMediaSession() {
+        browserMediaActive = false;
+        browserMediaPlaying = false;
+        browserMediaVideo = false;
+        browserMediaTitle = "";
+        browserMediaArtist = "";
+        browserMediaPositionMs = 0L;
+        browserMediaDurationMs = 0L;
+        AiForegroundService.clearMediaSessionState();
+        WebViewMediaKeepAliveService.requestStopAfterGrace();
+    }
+
     /**
      * Narrow JavaScript bridge: accepts media metadata/state only; it cannot access
      * cookies, page storage, DOM content or arbitrary browser commands.
@@ -1108,12 +1120,7 @@ public final class EmbeddedBrowserManager {
                 if (owner == null || owner.getUrl() == null) return;
                 if (!reportedPage.isEmpty() && !reportedPage.equals(owner.getUrl())) return;
                 if (!active || title.isEmpty()) {
-                    browserMediaActive = false;
-                    browserMediaPlaying = false;
-                    browserMediaTitle = "";
-                    browserMediaArtist = "";
-                    AiForegroundService.clearMediaSessionState(owner.getContext().getApplicationContext());
-                    WebViewMediaKeepAliveService.requestStopAfterGrace();
+                    clearBrowserMediaSession();
                     return;
                 }
                 browserMediaActive = true;
@@ -1714,6 +1721,11 @@ public final class EmbeddedBrowserManager {
                     } catch (Throwable ignored) {
                     }
                     nativeShellPageGeneration++;
+                    if (browserMediaActive && !url.equals(currentUrl)) {
+                        // A top-level navigation replaces the old document, so its
+                        // browser media session must not remain on Android's lock screen.
+                        clearBrowserMediaSession();
+                    }
                     currentUrl = url;
                     currentTitle = "";
                     applySiteWebSettings(view, url);
@@ -2452,7 +2464,8 @@ public final class EmbeddedBrowserManager {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
                 nativeShellPageGeneration++;
-                // Only one browser tab is visible at a time; stop media from the tab being hidden.
+                // A single WebView cannot keep the outgoing document alive after a tab switch.
+                clearBrowserMediaSession();
                 pauseMediaInWebViewInternal();
                 if (currentTabId != null && !currentTabId.trim().isEmpty()) {
                     saveNativeShellTabStateInternal(currentTabId);
@@ -3018,6 +3031,7 @@ public final class EmbeddedBrowserManager {
             try {
                 if (nativeShellBrowserActive) return;
                 exitCustomViewInternal();
+                clearBrowserMediaSession();
                 pauseMediaInWebViewInternal();
                 setVisibilityInternal(false);
                 if (webView != null) {
@@ -3129,6 +3143,7 @@ public final class EmbeddedBrowserManager {
             nativeShellOverlaySuppressed = false;
             nativeShellWasBrowserVisible = false;
             mediaFullscreenSuppressed = false;
+            clearBrowserMediaSession();
             exitCustomViewInternal();
             pauseMediaInWebViewInternal();
             currentUrl = "";
