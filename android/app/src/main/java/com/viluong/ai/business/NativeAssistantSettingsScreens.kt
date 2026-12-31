@@ -238,7 +238,9 @@ internal fun NativeAssistantScreen(uid: String) {
     fun sendCommand(raw: String) {
         val command = raw.trim()
         if (command.isEmpty() || busy) return
-        pendingBaseline = messages.size
+        // Chat rendering is capped at 60 entries; reserve two slots so the
+        // completion check still works when the visible history is full.
+        pendingBaseline = messages.size.coerceAtMost(58)
         busy = true
         status = "Đang xử lý câu hỏi..."
         input = ""

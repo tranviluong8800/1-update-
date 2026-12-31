@@ -28,6 +28,7 @@ assert.ok(nativeEngine.includes('query.contains("bao nhieu khach")'), 'Natural V
 assert.ok(nativeEngine.includes('return null'), 'Unsupported prompts must be left to the existing assistant engine.');
 assert.ok(nativeScreen.includes('NativeAssistantLocalQueryEngine.tryHandle'), 'Native Assistant must try the Native engine before dispatching to React.');
 assert.ok(nativeScreen.includes('continueWithExistingAssistant()'), 'Unsupported or unavailable Native handling must preserve the existing assistant fallback.');
+assert.ok(nativeScreen.includes('messages.size.coerceAtMost(58)'), 'Assistant processing must finish correctly when the displayed chat history is capped at 60 messages.');
 assert.ok(bridge.includes('notifyListeners("nativeAssistantLocalReply"'), 'Native replies must be returned over a distinct bridge event.');
 assert.ok(bridgeTypes.includes("'nativeAssistantLocalReply'"), 'The new Native reply event must be represented in the typed bridge contract.');
 assert.ok(app.includes("addListener('nativeAssistantLocalReply'"), 'The app must receive Native assistant replies.');
