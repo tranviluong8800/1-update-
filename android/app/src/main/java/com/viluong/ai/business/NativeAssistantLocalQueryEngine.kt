@@ -73,15 +73,6 @@ internal object NativeAssistantLocalQueryEngine {
         return true
     }
 
-    private fun normalize(value: String): String {
-        val lower = value.lowercase(Locale.ROOT).replace('đ', 'd')
-        return Normalizer.normalize(lower, Normalizer.Form.NFD)
-            .replace("\\p{M}+".toRegex(), "")
-            .replace("[^a-z0-9 ]".toRegex(), " ")
-            .replace("\\s+".toRegex(), " ")
-            .trim()
-    }
-
     private fun formatMoney(value: Double): String =
         NumberFormat.getIntegerInstance(Locale("vi", "VN")).format(value.roundToLong()) + " đ"
 

@@ -12,6 +12,11 @@ public final class NativeAssistantQueryMatcher {
     public static QueryKind classify(String rawCommand) {
         String query = normalize(rawCommand);
         if (query.isEmpty()) return null;
+        // A read-only Native query must never consume commands that can mutate records.
+        if (containsAny(query, "sua ", "cap nhat ", "them ", "xoa ", "nhap ",
+                "dieu chinh ", "tang ", "giam ", "tao don", "lap don", "chot don")) {
+            return null;
+        }
 
         boolean countRequest = containsAny(query,
                 "bao nhieu", "tong so", "tong don", "so don", "thong ke",

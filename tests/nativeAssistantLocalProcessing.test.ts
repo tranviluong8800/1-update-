@@ -25,7 +25,8 @@ assert.ok(nativeEngine.includes('ORDER_COUNT') && nativeEngine.includes('ORDER_V
 assert.ok(nativeEngine.includes('CUSTOMER_COUNT') && nativeEngine.includes('INVENTORY_SUMMARY'), 'Customer and inventory summaries must be available natively.');
 assert.ok(nativeEngine.includes('query.contains("bao nhieu don")'), 'Natural Vietnamese count questions must match even when the noun is the final word.');
 assert.ok(nativeEngine.includes('query.contains("bao nhieu khach")'), 'Natural Vietnamese customer-count questions must be recognized.');
-assert.ok(nativeEngine.includes('return null'), 'Unsupported prompts must be left to the existing assistant engine.');
+assert.ok(nativeEngine.includes('NativeAssistantQueryMatcher.classify(rawCommand)'), 'Native assistant must use the deterministic Java query matcher.');
+assert.ok(readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeAssistantQueryMatcher.java', 'utf8').includes('return null'), 'Unsupported prompts must be left to the existing assistant engine.');
 assert.ok(nativeScreen.includes('NativeAssistantLocalQueryEngine.tryHandle'), 'Native Assistant must try the Native engine before dispatching to React.');
 assert.ok(nativeScreen.includes('continueWithExistingAssistant()'), 'Unsupported or unavailable Native handling must preserve the existing assistant fallback.');
 assert.ok(nativeScreen.includes('messages.size.coerceAtMost(58)'), 'Assistant processing must finish correctly when the displayed chat history is capped at 60 messages.');
