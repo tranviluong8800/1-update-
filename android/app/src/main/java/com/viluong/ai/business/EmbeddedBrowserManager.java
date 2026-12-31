@@ -1247,6 +1247,9 @@ public final class EmbeddedBrowserManager {
                 + "return false;}catch(e){return false;}})()";
             try {
                 owner.evaluateJavascript(script, null);
+                if ("stop".equalsIgnoreCase(action) || "close".equalsIgnoreCase(action)) {
+                    clearBrowserMediaSession();
+                }
             } catch (Throwable error) {
                 android.util.Log.w("ViLuongWebView", "Browser media command failed", error);
             }
