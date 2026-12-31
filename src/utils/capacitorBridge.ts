@@ -339,6 +339,7 @@ export interface ViLuongBridgePlugin {
     url: string; title: string; artist?: string; mimeType?: string; generation?: number;
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
   setWebViewMediaPlaybackActive?: (options: { playing: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
+  getBrowserBackgroundMediaEnabled?: () => Promise<{ ok: boolean; enabled?: boolean }>;
   setBrowserBackgroundMediaEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number; generation?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
   controlNativeYouTubePlayer?: (options: { action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality'; value?: number; quality?: string }) => Promise<{ ok: boolean; error?: string }>;
@@ -2965,6 +2966,17 @@ export async function nativeOpenVideoPlayer(options: {
     return started.ok ? { ok: true } : { ok: false, error: started.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+  }
+}
+
+export async function nativeGetBrowserBackgroundMediaEnabled(): Promise<boolean | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getBrowserBackgroundMediaEnabled) return null;
+  try {
+    const result = await ViLuongBridge.getBrowserBackgroundMediaEnabled();
+    return result?.ok ? Boolean(result.enabled) : null;
+  } catch (error) {
+    console.warn('[VLWebViewMedia] Could not read background media preference:', error);
+    return null;
   }
 }
 
