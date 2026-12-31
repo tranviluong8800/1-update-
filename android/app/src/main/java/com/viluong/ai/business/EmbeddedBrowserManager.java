@@ -245,7 +245,7 @@ public final class EmbeddedBrowserManager {
                     if (customView != null || fullscreenContainer != null) {
                         exitCustomViewInternal();
                     }
-                    if (webView != null) webView.setVisibility(View.GONE);
+                    if (webView != null) webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
                 } else {
                     // isVisible and the latest bounds are deliberately preserved while suppressed.
                     setVisibilityInternal(isVisible);
@@ -2252,8 +2252,8 @@ public final class EmbeddedBrowserManager {
         if (webView == null) return;
         if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
             // React may continue sending updates from the covered legacy tree.
-            // The browser is visible only when explicitly hosted by Native Shell.
-            webView.setVisibility(View.GONE);
+            // Keep an active media WebView attached but invisible; otherwise hide it.
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
             return;
         }
         if (visible && boundWidth >= 40 && boundHeight >= 40) {
@@ -3091,7 +3091,7 @@ public final class EmbeddedBrowserManager {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
                 if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
-                    && !isVisible && !mediaFullscreenSuppressed) {
+                    && !isVisible && !mediaFullscreenSuppressed && !shouldKeepBrowserMediaInBackground()) {
                     // Clear only WebView's memory/disk cache; preserve cookies, DOM storage,
                     // URL, back-forward list and the encrypted Room browser history.
                     webView.clearCache(false);
