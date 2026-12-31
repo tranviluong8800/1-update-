@@ -89,6 +89,85 @@ internal object NativeAssistantLocalQueryEngine {
                         val outstanding = rows.sumOf { it.optDouble("totalDebt", 0.0).coerceAtLeast(0.0) }
                         "Tổng công nợ theo hồ sơ khách hàng đang lưu là ${formatMoney(outstanding)}."
                     }
+                    NativeAssistantQueryMatcher.QueryKind.CUSTOMERS_WITH_DEBT -> {
+                        val debtors = repository.customers(accountUid)
+                            .filter { it.optDouble("totalDebt", 0.0) > 0.0 }
+                            .sortedByDescending { it.optDouble("totalDebt", 0.0) }
+                        if (debtors.isEmpty()) {
+                            "Hiện không có khách hàng nào còn công nợ trong dữ liệu đang lưu."
+                        } else {
+                            buildString {
+                                append("Có ${debtors.size} khách hàng còn công nợ:")
+                                debtors.take(10).forEach { customer ->
+                                    val name = customer.optString("name", "Khách hàng").ifBlank { "Khách hàng" }
+                                    append("\\n• ").append(name).append(": ")
+                                        .append(formatMoney(customer.optDouble("totalDebt", 0.0)))
+                                }
+                                if (debtors.size > 10) append("\\nCòn ").append(debtors.size - 10).append(" khách khác.")
+                            }
+                        }
+                    }
+                    NativeAssistantQueryMatcher.QueryKind.MISSING_DEPOSIT_ORDER_COUNT -> {
+                        val rows = repository.orders(accountUid)
+                        val withoutDeposit = rows.filter {
+                            it.optDouble("depositAmount", 0.0) <= 0.0 &&
+                                it.optDouble("remainingAmount", 0.0) > 0.0 &&
+                                !it.optString("status", "").equals("paid", true)
+                        }.sortedByDescending { it.optString("createdAt", "") }
+                        buildString {
+                            append("Có ${withoutDeposit.size} đơn chưa ghi nhận tiền cọc.")
+                            withoutDeposit.take(8).forEach { order ->
+                                append("\\n• #").append(order.optString("orderCode", order.optString("id", "")))
+                                    .append(" — ").append(order.optString("customerName", "Khách"))
+                                    .append(" — ").append(order.optString("productName", "Máy"))
+                                    .append(": còn ").append(formatMoney(order.optDouble("remainingAmount", 0.0)))
+                            }
+                            if (withoutDeposit.size > 8) append("\\nCòn ").append(withoutDeposit.size - 8).append(" đơn khác.")
+                        }
+                    }
+                    NativeAssistantQueryMatcher.QueryKind.CUSTOMER_PURCHASE_COUNT -> {
+                        val customers = repository.customers(accountUid)
+                        val matched = customers.filter { customer ->
+                            NativeCustomerPhoneMatcher.containsName(rawCommand, customer.optString("name", ""))
+                        }
+                        if (matched.size != 1) {
+                            if (matched.isEmpty()) {
+                                "Anh cho em tên khách hàng cần kiểm tra số lần mua máy nhé."
+                            } else {
+                                "Có nhiều khách trùng tên. Anh cho em số điện thoại hoặc tên đầy đủ để tránh nhầm hồ sơ."
+                            }
+                        } else {
+                            val customer = matched.first()
+                            val customerId = customer.optString("id", "")
+                            val customerName = customer.optString("name", "Khách hàng")
+                            val phoneValues = mutableListOf<String>()
+                            customer.optString("phone").takeIf { it.isNotBlank() }?.let(phoneValues::add)
+                            val aliases = customer.optJSONArray("phoneAliases")
+                            if (aliases != null) {
+                                for (index in 0 until aliases.length()) {
+                                    aliases.optString(index).takeIf { it.isNotBlank() }?.let(phoneValues::add)
+                                }
+                            }
+                            val purchases = repository.orders(accountUid).filter { order ->
+                                val sameId = customerId.isNotBlank() && order.optString("customerId", "") == customerId
+                                val samePhone = phoneValues.any { phone ->
+                                    NativeCustomerPhoneMatcher.matches(order.optString("phone", ""), phone)
+                                }
+                                val sameName = NativeCustomerPhoneMatcher.matchesName(
+                                    order.optString("customerName", ""), customerName
+                                )
+                                sameId || samePhone || sameName
+                            }.sortedByDescending { it.optString("createdAt", "") }
+                            buildString {
+                                append(customerName).append(" đã mua ").append(purchases.size).append(" đơn/máy.")
+                                purchases.take(5).forEach { order ->
+                                    append("\\n• ").append(order.optString("productName", "Máy"))
+                                        .append(" (#").append(order.optString("orderCode", "")).append(")")
+                                }
+                                if (purchases.size > 5) append("\\nCòn ").append(purchases.size - 5).append(" đơn cũ hơn.")
+                            }
+                        }
+                    }
                     NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT -> {
                         val rows = repository.orders(accountUid)
                         "Hiện có ${rows.size} đơn hàng được lưu trong cơ sở dữ liệu Native Room."

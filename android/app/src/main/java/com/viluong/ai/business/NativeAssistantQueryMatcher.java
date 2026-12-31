@@ -7,7 +7,8 @@ import java.util.Locale;
 public final class NativeAssistantQueryMatcher {
     public enum QueryKind {
         TODAY_REVENUE_SUMMARY, ORDER_COUNT, ORDER_VALUE, ORDER_OUTSTANDING,
-        UNPAID_ORDER_COUNT, CUSTOMER_COUNT, CUSTOMER_DEBT, INVENTORY_SUMMARY
+        UNPAID_ORDER_COUNT, MISSING_DEPOSIT_ORDER_COUNT, CUSTOMER_COUNT,
+        CUSTOMER_DEBT, CUSTOMERS_WITH_DEBT, CUSTOMER_PURCHASE_COUNT, INVENTORY_SUMMARY
     }
 
     private NativeAssistantQueryMatcher() {}
@@ -27,6 +28,19 @@ public final class NativeAssistantQueryMatcher {
         boolean countRequest = containsAny(query,
                 "bao nhieu", "tong so", "tong don", "so don", "thong ke",
                 "so luong", "dem ", "dem don", "hien co", "dang co bao nhieu");
+
+        if (containsAny(query, "ai con no", "khach nao con no", "cac khach con no",
+                "danh sach khach no", "liet ke khach no")) {
+            return QueryKind.CUSTOMERS_WITH_DEBT;
+        }
+        if (containsAny(query, "chua coc", "chua dat coc", "don chua coc",
+                "chua thanh toan coc", "chua co tien coc")) {
+            return QueryKind.MISSING_DEPOSIT_ORDER_COUNT;
+        }
+        if (containsAny(query, "mua may may lan", "mua may lan", "khach mua may lan",
+                "mua may bao nhieu lan", "mua may may bao nhieu lan")) {
+            return QueryKind.CUSTOMER_PURCHASE_COUNT;
+        }
 
         boolean hasOrders = containsAny(query,
                 "don hang", "so don", "bao nhieu don", "dem don", "tong don")
