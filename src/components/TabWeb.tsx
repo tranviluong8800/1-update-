@@ -1398,7 +1398,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             className={videoFullscreen
               ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupCollapsed
-                ? 'fixed left-1/2 top-[72%] z-[2147483000] m-0 flex w-[min(48vw,196px)] max-w-[196px] -translate-x-1/2 -translate-y-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/65 bg-gradient-to-br from-[#102653]/96 via-[#263A8C]/96 to-[#5527A6]/96 p-1.5 text-white shadow-[0_12px_32px_rgba(12,20,70,.55)] backdrop-blur-2xl'
+                ? 'fixed left-1/2 top-[72%] z-[2147483000] m-0 flex w-[min(48vw,196px)] max-w-[196px] -translate-x-1/2 -translate-y-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
                 : videoPopupOpen
                   ? 'fixed left-1/2 top-[46%] z-[2147483000] m-0 flex w-[min(82vw,340px)] max-h-[58dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain rounded-[20px] border border-white/60 bg-gradient-to-br from-[#102653]/95 via-[#263A8C]/95 to-[#5527A6]/95 p-2 text-white shadow-[0_18px_54px_rgba(20,30,100,.55)] backdrop-blur-2xl'
                   : "relative w-full overflow-hidden rounded-[28px] border border-white/70 bg-gradient-to-br from-sky-400/20 via-indigo-500/20 to-violet-500/25 p-3 text-slate-900 shadow-[0_16px_44px_rgba(58,75,180,.16)] backdrop-blur-2xl"}
@@ -1415,10 +1415,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
                 aria-label="Kéo để di chuyển mini-player"
               >
-                <Film className="h-3 w-3 shrink-0 text-cyan-200" />
-                <span className="min-w-0 flex-1 truncate text-[9px] font-bold leading-tight" title={videoTrack.title}>{videoTrack.title}</span>
-                <button type="button" onClick={(event) => { event.stopPropagation(); if (videoPopupRef.current) videoPopupRef.current.style.transform = ''; setVideoPopupCollapsed(false); }} aria-label="Mở rộng mini-player" title="Mở rộng" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15"><Maximize2 className="h-3 w-3" /></button>
-                <button type="button" onClick={(event) => { event.stopPropagation(); setVideoPopupOpen(false); setVideoPopupCollapsed(false); }} aria-label="Đóng mini-player" title="Đóng" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15"><X className="h-3 w-3" /></button>
+                <Film className="h-3 w-3 shrink-0 text-blue-600" />
+                <span className="min-w-0 flex-1 truncate text-[9px] font-bold leading-tight text-blue-950" title={videoTrack.title}>{videoTrack.title}</span>
+                <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cho phép" title="Tải video" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/80 bg-white/70 text-blue-800 shadow-sm"><Download className="h-3 w-3" /></button>
+                <button type="button" onClick={(event) => { event.stopPropagation(); if (videoPopupRef.current) videoPopupRef.current.style.transform = ''; setVideoPopupCollapsed(false); }} aria-label="Mở rộng mini-player" title="Mở rộng" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/80 bg-white/70 text-blue-800 shadow-sm"><Maximize2 className="h-3 w-3" /></button>
+                <button type="button" onClick={(event) => { event.stopPropagation(); setVideoPopupOpen(false); setVideoPopupCollapsed(false); }} aria-label="Đóng mini-player" title="Đóng" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/80 bg-white/70 text-blue-800 shadow-sm"><X className="h-3 w-3" /></button>
               </div>
             )}
             {!videoPopupCollapsed && !videoFullscreen && (
@@ -1616,15 +1617,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   onPointerUp={() => setVideoSeekDraft(null)}
                   onPointerCancel={() => setVideoSeekDraft(null)}
                   aria-label="Tua video mini-player"
-                  className="h-1 w-full cursor-pointer rounded-full accent-cyan-300"
+                  className="h-1 w-full cursor-pointer rounded-full accent-violet-600"
                 />
                 <div className="flex items-center justify-between gap-1">
-                  <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-6 min-w-7 items-center justify-center rounded-full bg-white/12 px-1 text-[9px] font-extrabold">−10</button>
-                  <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" title="Video trước" className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10 disabled:opacity-35"><SkipBack className="h-3 w-3" /></button>
-                  <button type="button" disabled={video.isLoading} onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-7 w-7 items-center justify-center rounded-full border border-white/65 bg-white/20 shadow-sm disabled:opacity-60">{video.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}</button>
-                  <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" title="Video tiếp theo" className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10 disabled:opacity-35"><SkipForward className="h-3 w-3" /></button>
-                  <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-6 min-w-7 items-center justify-center rounded-full bg-white/12 px-1 text-[9px] font-extrabold">+10</button>
-                  <span className="text-[8px] font-semibold tabular-nums text-blue-100/85">{formatMediaClock(video.currentTimeSec)}</span>
+                  <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-6 min-w-7 items-center justify-center rounded-full border border-white/85 bg-white/75 px-1 text-[9px] font-extrabold text-blue-950 shadow-sm">−10</button>
+                  <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" title="Video trước" className="flex h-6 w-6 items-center justify-center rounded-full border border-white/85 bg-white/70 text-blue-900 shadow-sm disabled:opacity-35"><SkipBack className="h-3 w-3" /></button>
+                  <button type="button" disabled={video.isLoading} onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-7 w-7 items-center justify-center rounded-full border border-white bg-gradient-to-br from-blue-500 to-violet-600 text-white shadow-[0_3px_10px_rgba(65,85,200,.35)] disabled:opacity-60">{video.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}</button>
+                  <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" title="Video tiếp theo" className="flex h-6 w-6 items-center justify-center rounded-full border border-white/85 bg-white/70 text-blue-900 shadow-sm disabled:opacity-35"><SkipForward className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-6 min-w-7 items-center justify-center rounded-full border border-white/85 bg-white/75 px-1 text-[9px] font-extrabold text-blue-950 shadow-sm">+10</button>
+                  <span className="text-[8px] font-semibold tabular-nums text-blue-900">{formatMediaClock(video.currentTimeSec)}</span>
                 </div>
               </div>
             )}
