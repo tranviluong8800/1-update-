@@ -62,9 +62,10 @@ assert.ok(nativeScreen.includes('continueWithExistingAssistant()'), 'Unsupported
 assert.ok(nativeScreen.includes('messages.size.coerceAtMost(58)'), 'Assistant processing must finish correctly when the displayed chat history is capped at 60 messages.');
 assert.ok(bridge.includes('NativeAssistantLocalQueryEngine.tryHandle('), 'Main voice commands must try supported Native processing before the React event route.');
 assert.ok(bridge.includes('dispatchNativeVoiceCommandToWeb(\n                        sessionId, clean, isLocked, trig, true'), 'Native-owned commands must still notify the UI layer so it acknowledges the active voice session.');
+assert.ok(bridge.includes('emitNativeAssistantLocalReply(clean, reply, sessionId)'), 'Native reply must preserve the active floating-bubble session ID.');
 assert.ok(bridge.includes('!"native_shell".equals(trig)'), 'Native Shell fallback events must not be routed recursively.');
 assert.ok(bridge.includes('!isLocked'), 'Locked-screen voice commands must keep the existing restricted route.');
-assert.ok(bridge.includes('nativeProcessing', ''));
+assert.ok(bridge.includes('data.put("nativeProcessing", nativeProcessing);'));
 assert.ok(app.includes('if (payload?.nativeProcessing === true) return;'), 'The UI must not execute a Native-owned command again in React.');
 assert.ok(app.includes('setActiveNativeBubbleSession(sessionId)'), 'Native replies must restore the active bubble session before TTS.');
 assert.ok(app.includes("nativeUpdateFloatingBubbleState('idle', '', sessionId)"), 'Silent Native replies must close the bubble session cleanly.');
