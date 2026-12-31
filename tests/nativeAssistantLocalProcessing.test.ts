@@ -37,7 +37,7 @@ assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'O
 assert.ok(nativeEngine.includes('NativeMachineCatalog.answer(rawCommand)'), 'Offline machine catalogue and combo queries must be processed in Native.');
 const machineCatalogSource = readFileSync('src/data/machineCatalog.ts', 'utf8');
 const nativeMachineCatalog = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMachineCatalog.java', 'utf8');
-const catalogEntries = [...machineCatalogSource.matchAll(/id: '([^']+)'[\\s\\S]*?name: '([^']+)'[\\s\\S]*?category: '([^']+)'[\\s\\S]*?price: (\\d+)/g)];
+const catalogEntries = [...machineCatalogSource.matchAll(/id: '([^']+)'[\s\S]*?name: '([^']+)'[\s\S]*?category: '([^']+)'[\s\S]*?price: (\d+)/g)];
 assert.equal(catalogEntries.length, 11, 'The source machine catalogue should retain all 11 products.');
 for (const entry of catalogEntries) {
   assert.ok(nativeMachineCatalog.includes(`"${entry[1]}"`), `Native catalogue is missing ${entry[1]}.`);

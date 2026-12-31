@@ -15,7 +15,7 @@ public final class NativeMachineCatalogTest {
             throw new AssertionError("Native catalogue item count must match the 11 existing React entries.");
         }
         List<String> shoe = NativeMachineCatalog.matchingNames("máy may giày da");
-        if (shoe.size() != 6) throw new AssertionError("Expected six matching shoe/leather machines, got " + shoe.size());
+        if (shoe.size() != 7) throw new AssertionError("Expected seven matching shoe/leather machines, got " + shoe.size());
         contains("Máy chặt da thủy lực 20 tấn", NativeMachineCatalog.answer("máy chặt da"), "Catalog search");
         contains("3.000.000 đ", NativeMachineCatalog.answer("máy gò mũi giày"), "Catalog price formatting");
 
@@ -31,6 +31,6 @@ public final class NativeMachineCatalogTest {
         if (NativeMachineCatalog.answer("Gọi điện cho khách") != null) {
             throw new AssertionError("Unrelated commands must stay on the existing assistant route.");
         }
-        System.out.println("Native machine catalogue: 11 items and 9 checks passed.");
+        System.out.println("Native machine catalogue: 11 items and 11 checks passed.");
     }
 }
