@@ -2912,7 +2912,7 @@ public final class EmbeddedBrowserManager {
                 setVisibilityInternal(visible);
             } catch (Throwable error) {
                 android.util.Log.w("ViLuongWebView", "Could not apply native browser viewport bounds", error);
-                if (webView != null) webView.setVisibility(View.GONE);
+                if (webView != null) webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
             }
         });
     }
