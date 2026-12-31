@@ -37,7 +37,7 @@ assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'O
 assert.ok(nativeEngine.includes('NativeMachineCatalog.answer(rawCommand)'), 'Offline machine catalogue and combo queries must be processed in Native.');
 assert.ok(nativeEngine.includes('NativeOfflineKnowledgeEngine.answer(context.applicationContext, rawCommand)'), 'Offline knowledge packs must be queried by Native before the existing React fallback.');
 assert.ok(nativeEngine.includes('NativeSalesRepository.sharedExecutor().execute'), 'Native knowledge JSON parsing must run on the existing background executor, not the Compose UI thread.');
-assert.ok(screen.includes('reply?.takeIf { it.isNotBlank() }'), 'A missing offline knowledge match must return to the existing assistant route.');
+assert.ok(nativeScreen.includes('reply?.takeIf { it.isNotBlank() }'), 'A missing offline knowledge match must return to the existing assistant route.');
 assert.ok(nativeEngine.includes('java.time.Instant.now().toString().take(10)'), 'Daily revenue must use the same UTC ISO date semantics as the existing React offline assistant.');
 assert.ok(nativeEngine.includes('val totalStock = inventory.sumOf'), 'Daily revenue summary must retain the original inventory stock total.');
 const nativeKnowledgeEngine = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeOfflineKnowledgeEngine.kt', 'utf8');
@@ -62,6 +62,6 @@ assert.ok(nativeScreen.includes('messages.size.coerceAtMost(58)'), 'Assistant pr
 assert.ok(bridge.includes('notifyListeners("nativeAssistantLocalReply"'), 'Native replies must be returned over a distinct bridge event.');
 assert.ok(bridgeTypes.includes("'nativeAssistantLocalReply'"), 'The new Native reply event must be represented in the typed bridge contract.');
 assert.ok(app.includes("addListener('nativeAssistantLocalReply'"), 'The app must receive Native assistant replies.');
-assert.ok(app.includes("actionSummary: 'Trả lời trực tiếp từ Native Room'"), 'Native answers must enter the shared chat history.');
+assert.ok(app.includes("actionSummary: 'Trả lời trực tiếp từ Trợ lý Native'"), 'Native answers must enter the shared chat history.');
 assert.ok(app.includes("saveStorageSafe('vl_chat_messages', messages)"), 'Native assistant replies must use the existing persistent chat history.');
 console.log('Native assistant local processing route: passed.');

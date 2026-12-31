@@ -2906,7 +2906,7 @@ export default function App() {
             role: 'assistant',
             text: replyText,
             timestamp,
-            actionSummary: 'Trả lời trực tiếp từ Native Room',
+            actionSummary: 'Trả lời trực tiếp từ Trợ lý Native',
           },
         ]);
         const currentSettings = settingsRef.current;
