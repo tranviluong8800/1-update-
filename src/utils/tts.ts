@@ -1109,6 +1109,7 @@ export function normalizeVietnameseTtsText(raw: string): string {
   });
 
   const replacements: Array<[RegExp, string]> = [
+    [/\bT\.?\s*P\.?\s*\.?\s*(?=Hồ\s+Chí\s+Minh\b)/giu, 'Thành phố '],
     [/\bTP\.\s*HCM\b/gi, 'Thành phố Hồ Chí Minh'],
     [/\bTPHCM\b/gi, 'Thành phố Hồ Chí Minh'],
     [/\bSĐT\b|\bSDT\b/gi, 'số điện thoại'],
