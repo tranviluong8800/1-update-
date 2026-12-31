@@ -22,12 +22,14 @@ public final class NativeMachineCatalogTest {
         String shoeCombo = NativeMachineCatalog.answer("Gợi ý combo xưởng giày da");
         contains("Gợi ý Combo Xưởng Giày Da", shoeCombo, "Shoe combo heading");
         contains("24.500.000 đ", shoeCombo, "Shoe combo total");
+        contains("Máy gò mũi giày chuyên dụng: 3.000.000 đ (Gò ôm phom", shoeCombo, "Shoe combo item formatting");
         String beltCombo = NativeMachineCatalog.answer("Combo dây nịt");
         contains("Gợi ý Combo Làm Dây Nịt / Ví Da", beltCombo, "Belt combo heading");
-        contains("Máy dập lỗ & ép viền dây nịt", beltCombo, "Belt combo membership");
+        contains("Máy dập lỗ & ép viền dây nịt: 4.800.000 đ", beltCombo, "Belt combo item formatting");
         String bagCombo = NativeMachineCatalog.answer("Combo ba lô túi xách");
         contains("Gợi ý Combo Xưởng Ba Lô / Túi Xách", bagCombo, "Bag combo heading");
         contains("19.550.000 đ", bagCombo, "Bag combo total");
+        contains("Máy may trụ 1 kim cào bơi may ba lô túi xách: 7.500.000 đ", bagCombo, "Bag combo item formatting");
         if (NativeMachineCatalog.answer("Gọi điện cho khách") != null) {
             throw new AssertionError("Unrelated commands must stay on the existing assistant route.");
         }

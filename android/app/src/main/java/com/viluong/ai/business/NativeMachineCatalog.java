@@ -77,6 +77,7 @@ public final class NativeMachineCatalog {
         String heading;
         boolean includeDescriptions = false;
         boolean includeTotal = false;
+        boolean includeCategories = true;
         if (normalizedQuery.contains("giay")) {
             heading = "Gợi ý Combo Xưởng Giày Da (dữ liệu nội bộ, không tốn API Key):";
             for (Entry item : ITEMS) {
@@ -84,13 +85,16 @@ public final class NativeMachineCatalog {
             }
             includeDescriptions = true;
             includeTotal = true;
+            includeCategories = false;
         } else if (normalizedQuery.contains("day nit") || normalizedQuery.contains("that lung")) {
             heading = "Gợi ý Combo Làm Dây Nịt / Ví Da:";
+            includeCategories = false;
             for (Entry item : ITEMS) {
                 if ("dây nịt".equals(item.category) || "chặt".equals(item.category) || "dập".equals(item.category)) selected.add(item);
             }
         } else if (normalizedQuery.contains("ba lo") || normalizedQuery.contains("balo") || normalizedQuery.contains("tui")) {
             heading = "Gợi ý Combo Xưởng Ba Lô / Túi Xách:";
+            includeCategories = false;
             for (Entry item : ITEMS) {
                 if ("ba lô".equals(item.category) || "chặt".equals(item.category) || "in nhiệt".equals(item.category)) selected.add(item);
             }
@@ -102,8 +106,9 @@ public final class NativeMachineCatalog {
         StringBuilder out = new StringBuilder(heading);
         long total = 0L;
         for (Entry item : selected) {
-            out.append("\n• ").append(item.name).append(" (").append(item.category).append("): ")
-                    .append(formatMoney(item.price));
+            out.append("\n• ").append(item.name);
+            if (includeCategories) out.append(" (").append(item.category).append(")");
+            out.append(": ").append(formatMoney(item.price));
             if (includeDescriptions) out.append(" (").append(item.description).append(")");
             total += item.price;
         }
