@@ -58,6 +58,8 @@ import {
   nativeSetVideoSurfaceBounds,
   nativeSetYouTubeSurfaceBounds,
   nextNativeVideoSurfaceLayoutGeneration,
+  nativeSetWebViewMediaPlaybackActive,
+  nativeUpdateMediaSession,
   isNativeAndroid,
 } from '../utils/capacitorBridge';
 import {
@@ -1509,7 +1511,36 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
                 {videoFullscreen ? (
                   <>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg"><Headphones className="h-4 w-4" /></button>
+                    <button
+                      type="button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={() => {
+                        const current = getMediaPlayerState().video;
+                        const track = current.currentTrack;
+                        if (isNativeAndroid() && track?.youtubeVideoId) {
+                          const positionMs = Math.max(0, Math.round((current.currentTimeSec || 0) * 1000));
+                          const durationMs = Math.max(0, Math.round((current.durationSec || 0) * 1000));
+                          nativeUpdateMediaSession({
+                            title: track.title || 'YouTube',
+                            artist: track.artist || 'VĨ LƯƠNG BUSINESS',
+                            channel: 'video',
+                            playing: current.isPlaying,
+                            positionMs,
+                            durationMs,
+                            hasNext: current.currentIndex < current.queue.length - 1,
+                            hasPrevious: current.currentIndex > 0,
+                          });
+                          if (current.isPlaying) void nativeSetWebViewMediaPlaybackActive(true);
+                        }
+                        setUnifiedVideoFullscreen(false);
+                        setVideoPopupCollapsed(true);
+                      }}
+                      aria-label="Chuyển video sang chế độ tai nghe"
+                      title="Chế độ tai nghe"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg"
+                    >
+                      <Headphones className="h-4 w-4" />
+                    </button>
                     <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/70 bg-white/80 px-2.5 text-[11px] font-extrabold text-blue-900 shadow-lg"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
                     <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
                   </>
