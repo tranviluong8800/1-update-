@@ -41,7 +41,7 @@ const nativeKnowledgeMatcher = readFileSync('android/app/src/main/java/com/viluo
 assert.ok(nativeKnowledgeEngine.includes('CapacitorStorage'), 'Native offline knowledge must read the existing Capacitor Preferences group.');
 assert.ok(nativeKnowledgeEngine.includes('vl_offline_knowledge_pack_v1_'), 'Native offline knowledge must retain the existing pack storage keys.');
 assert.ok(nativeKnowledgeEngine.includes('getSharedPreferences'), 'Native offline knowledge must read the persisted packs without rewriting them.');
-assert.ok(nativeKnowledgeMatcher.includes('matches.get(1).score >= best.score * 0.85'), 'Native knowledge search must retain the existing ambiguity guard.');
+assert.ok(nativeKnowledgeMatcher.includes('Match second = matches.get(1);') && nativeKnowledgeMatcher.includes('second.score >= best.score * 0.85'), 'Native knowledge search must retain the existing ambiguity guard.');
 const machineCatalogSource = readFileSync('src/data/machineCatalog.ts', 'utf8');
 const nativeMachineCatalog = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMachineCatalog.java', 'utf8');
 const catalogEntries = [...machineCatalogSource.matchAll(/id: '([^']+)'[\s\S]*?name: '([^']+)'[\s\S]*?category: '([^']+)'[\s\S]*?price: (\d+)/g)];
