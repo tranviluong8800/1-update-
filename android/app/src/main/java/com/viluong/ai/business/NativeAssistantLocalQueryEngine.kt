@@ -160,24 +160,8 @@ object NativeAssistantLocalQueryEngine {
                             val customer = matched.first()
                             val customerId = customer.optString("id", "")
                             val customerName = customer.optString("name", "Khách hàng")
-                            val phoneValues = mutableListOf<String>()
-                            customer.optString("phone").takeIf { it.isNotBlank() }?.let(phoneValues::add)
-                            val aliases = customer.optJSONArray("phoneAliases")
-                            if (aliases != null) {
-                                for (index in 0 until aliases.length()) {
-                                    aliases.optString(index).takeIf { it.isNotBlank() }?.let(phoneValues::add)
-                                }
-                            }
-                            val purchases = repository.orders(accountUid).filter { order ->
-                                val sameId = customerId.isNotBlank() && order.optString("customerId", "") == customerId
-                                val samePhone = phoneValues.any { phone ->
-                                    NativeCustomerPhoneMatcher.matches(order.optString("phone", ""), phone)
-                                }
-                                val sameName = NativeCustomerPhoneMatcher.matchesName(
-                                    order.optString("customerName", ""), customerName
-                                )
-                                sameId || samePhone || sameName
-                            }.sortedByDescending { it.optString("createdAt", "") }
+                            val purchases = repository.ordersForCustomer(accountUid, customerId)
+                                .sortedByDescending { it.optString("createdAt", "") }
                             buildString {
                                 append(customerName).append(" đã mua ").append(purchases.size).append(" đơn/máy.")
                                 purchases.take(5).forEach { order ->

@@ -25,6 +25,10 @@ assert.ok(nativeEngine.includes('ORDER_COUNT') && nativeEngine.includes('ORDER_V
 assert.ok(nativeEngine.includes('CUSTOMER_COUNT') && nativeEngine.includes('INVENTORY_SUMMARY'), 'Customer and inventory summaries must be available natively.');
 assert.ok(nativeEngine.includes('ORDER_OUTSTANDING') && nativeEngine.includes('UNPAID_ORDER_COUNT') && nativeEngine.includes('CUSTOMER_DEBT'), 'Outstanding balances and unpaid-order summaries must be available natively.');
 assert.ok(nativeEngine.includes('CUSTOMERS_WITH_DEBT') && nativeEngine.includes('MISSING_DEPOSIT_ORDER_COUNT') && nativeEngine.includes('CUSTOMER_PURCHASE_COUNT') && nativeEngine.includes('SOLD_MACHINE_CUSTOMER_LIST'), 'Customer debtors, missing deposits, customer purchase history and sold-machine lookup must be available natively.');
+assert.ok(nativeEngine.includes('repository.ordersForCustomer(accountUid, customerId)'), 'Customer purchase history must use the canonical Native customer-link rules.');
+const salesRepository = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeSalesRepository.java', 'utf8');
+assert.ok(salesRepository.includes('ordersForCustomer(String uid, String customerId)'), 'Native sales repository must expose a customer-scoped order query.');
+assert.ok(salesRepository.includes('if (sameCustomer(order, customer, allCustomers))'), 'Customer-scoped order query must reuse authoritative ID, unique phone, and unique name identity rules.');
 assert.ok(nativeEngine.includes('TODAY_REVENUE_SUMMARY') && nativeEngine.includes('todayOrders'), 'Daily revenue summaries must retain existing offline assistant calculation semantics.');
 const nativeMatcher = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeAssistantQueryMatcher.java',

@@ -41,6 +41,25 @@ public final class NativeSalesRepository {
     public List<JSONObject> customers(String uid) throws Exception { return read(uid, "customers"); }
     public List<JSONObject> inventory(String uid) throws Exception { return read(uid, "inventory"); }
 
+    /**
+     * Returns only orders linked to one resolved customer, using the same
+     * authoritative-ID / unique-phone / unique-name rules used by CRUD.
+     */
+    public synchronized List<JSONObject> ordersForCustomer(String uid, String customerId) throws Exception {
+        List<JSONObject> result = new ArrayList<>();
+        String cleanId = customerId == null ? "" : customerId.trim();
+        if (uid == null || uid.trim().isEmpty() || cleanId.isEmpty()) return result;
+        List<JSONObject> allCustomers = customers(uid);
+        JSONObject customer = find(allCustomers, cleanId);
+        if (customer == null) return result;
+        for (JSONObject order : orders(uid)) {
+            if (sameCustomer(order, customer, allCustomers)) {
+                result.add(new JSONObject(order.toString()));
+            }
+        }
+        return result;
+    }
+
     private List<JSONObject> read(String uid, String type) throws Exception {
         List<JSONObject> out = new ArrayList<>();
         if ("orders".equals(type)) {
