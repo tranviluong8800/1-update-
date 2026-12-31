@@ -31,6 +31,8 @@ import android.view.MotionEvent;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import android.webkit.HttpAuthHandler;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
@@ -1145,18 +1147,17 @@ public final class EmbeddedBrowserManager {
         }
     }
 
-    private void installBrowserMediaMonitor(WebView owner) {
-        if (owner == null) return;
-        final String script =
+    private static final String BROWSER_MEDIA_MONITOR_SCRIPT =
             "(function(){try{if(window.__vlBrowserMediaMonitorV1)return;window.__vlBrowserMediaMonitorV1=true;" +
             "var active=null,lastSent=0,lastState='';" +
             "function text(v){return String(v||'').trim().slice(0,180);}" +
+            "function pageUrl(){try{return window.top.location.href||location.href;}catch(e){return document.referrer||location.href;}}" +
             "function choose(){if(active&&!active.ended&&active.readyState>=1)return active;" +
             "var a=[].slice.call(document.querySelectorAll('video,audio'));" +
             "var p=a.filter(function(m){return !m.paused&&!m.ended;});" +
             "if(p.length){p.sort(function(x,y){return ((y.videoWidth||y.clientWidth||1)*(y.videoHeight||y.clientHeight||1))-((x.videoWidth||x.clientWidth||1)*(x.videoHeight||x.clientHeight||1));});return p[0];}" +
             "return a.length?a[a.length-1]:null;}" +
-            "function publish(force,ended){var m=choose();if(!m){if(ended&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,page:location.href}));return;}" +
+            "function publish(force,ended){var m=choose();if(!m){if(ended&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,page:pageUrl()}));return;}" +
             "var playing=!m.paused&&!m.ended;var meta=(navigator.mediaSession&&navigator.mediaSession.metadata)||null;" +
             "var title=text(meta&&meta.title)||text(m.getAttribute('aria-label'))||text(m.getAttribute('title'))||text(document.title)||'Media trên website';" +
             "var site=document.querySelector('meta[property=\"og:site_name\"]');" +
@@ -1164,11 +1165,11 @@ public final class EmbeddedBrowserManager {
             "var duration=Number.isFinite(m.duration)?Math.max(0,m.duration):0;var position=Number.isFinite(m.currentTime)?Math.max(0,m.currentTime):0;" +
             "var kind=m.tagName==='VIDEO'?'video':'audio';var key=[playing,kind,title,Math.floor(position),Math.floor(duration)].join('|');" +
             "var now=Date.now();if(!force&&key===lastState&&now-lastSent<1200)return;lastState=key;lastSent=now;" +
-            "try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:true,playing:playing,kind:kind,title:title,artist:artist,positionMs:Math.round(position*1000),durationMs:Math.round(duration*1000),page:location.href}));}catch(e){}}" +
+            "try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:true,playing:playing,kind:kind,title:title,artist:artist,positionMs:Math.round(position*1000),durationMs:Math.round(duration*1000),page:pageUrl()}));}catch(e){}}" +
             "document.addEventListener('play',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
             "document.addEventListener('playing',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
             "document.addEventListener('pause',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){publish(true,false);},80);}},true);" +
-            "document.addEventListener('ended',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){var p=[].slice.call(document.querySelectorAll('video,audio')).some(function(m){return !m.paused&&!m.ended;});if(!p&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,page:location.href}));else publish(true,false);},80);}},true);" +
+            "document.addEventListener('ended',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){var p=[].slice.call(document.querySelectorAll('video,audio')).some(function(m){return !m.paused&&!m.ended;});if(!p&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,page:pageUrl()}));else publish(true,false);},80);}},true);" +
             "['timeupdate','loadedmetadata','durationchange','seeked','waiting','stalled'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===active)publish(false,false);},true);});" +
             "window.__vlBrowserMediaCommand=function(action,positionMs){var m=choose();if(!m)return false;try{" +
             "if(action==='play'){var p=m.play();if(p&&p.catch)p.catch(function(){});return true;}" +
@@ -1178,9 +1179,12 @@ public final class EmbeddedBrowserManager {
             "setInterval(function(){if(active&&!active.paused&&!active.ended)publish(false,false);},1500);" +
             "var mo=new MutationObserver(function(){if(!active)choose();});mo.observe(document.documentElement,{childList:true,subtree:true});" +
             "var first=choose();if(first&&!first.paused&&!first.ended){active=first;publish(true,false);}" +
-            "}catch(e){}})();";
+            "}catch(e){}})();";;
+
+    private void installBrowserMediaMonitor(WebView owner) {
+        if (owner == null) return;
         try {
-            owner.evaluateJavascript(script, null);
+            owner.evaluateJavascript(BROWSER_MEDIA_MONITOR_SCRIPT, null);
         } catch (Throwable error) {
             android.util.Log.w("ViLuongWebView", "Could not install browser media monitor", error);
         }
@@ -1330,6 +1334,16 @@ public final class EmbeddedBrowserManager {
             }
         };
         wv.addJavascriptInterface(new BrowserMediaJavascriptBridge(), "VLBrowserMedia");
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                // Document-start scripts run in matching child frames too, covering media
+                // players embedded by third-party video/music sites and iframe providers.
+                WebViewCompat.addDocumentStartJavaScript(
+                    wv, BROWSER_MEDIA_MONITOR_SCRIPT, java.util.Collections.singleton("*"));
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Document-start media monitor unavailable; using main-frame fallback", error);
+        }
         wv.setBackgroundColor(Color.WHITE);
         wv.setVerticalScrollBarEnabled(true);
         wv.setHorizontalScrollBarEnabled(false);
