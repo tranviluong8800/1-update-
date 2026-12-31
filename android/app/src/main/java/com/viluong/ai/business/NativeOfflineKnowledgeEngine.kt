@@ -49,7 +49,7 @@ internal object NativeOfflineKnowledgeEngine {
                 }
             }
             val match = NativeOfflineKnowledgeMatcher.search(rawQuery, entries) ?: return null
-            "Theo thư viện kiến thức offline — ${match.title}:\\n${match.answer}\\n\\n(Lưu ý: kiến thức tham khảo; đối chiếu tài liệu nhà sản xuất hoặc quy định hiện hành khi áp dụng.)"
+            "Theo thư viện kiến thức offline — ${match.title}:\n${match.answer}\n\n(Lưu ý: kiến thức tham khảo; đối chiếu tài liệu nhà sản xuất hoặc quy định hiện hành khi áp dụng.)"
         } catch (_: Exception) {
             // Invalid/unavailable Preferences cache must never block the existing React knowledge path.
             null
