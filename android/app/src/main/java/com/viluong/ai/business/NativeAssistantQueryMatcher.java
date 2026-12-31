@@ -8,7 +8,8 @@ public final class NativeAssistantQueryMatcher {
     public enum QueryKind {
         TODAY_REVENUE_SUMMARY, ORDER_COUNT, ORDER_VALUE, ORDER_OUTSTANDING,
         UNPAID_ORDER_COUNT, MISSING_DEPOSIT_ORDER_COUNT, CUSTOMER_COUNT,
-        CUSTOMER_DEBT, CUSTOMERS_WITH_DEBT, CUSTOMER_PURCHASE_COUNT, INVENTORY_SUMMARY
+        CUSTOMER_DEBT, CUSTOMERS_WITH_DEBT, CUSTOMER_PURCHASE_COUNT,
+        SOLD_MACHINE_CUSTOMER_LIST, INVENTORY_SUMMARY
     }
 
     private NativeAssistantQueryMatcher() {}
@@ -36,6 +37,10 @@ public final class NativeAssistantQueryMatcher {
         if (containsAny(query, "chua coc", "chua dat coc", "don chua coc",
                 "chua thanh toan coc", "chua co tien coc")) {
             return QueryKind.MISSING_DEPOSIT_ORDER_COUNT;
+        }
+        if (containsAny(query, "may gi cho ai", "may nao ban cho ai",
+                "ban may gi cho ai", "danh sach may da ban", "may da ban cho ai")) {
+            return QueryKind.SOLD_MACHINE_CUSTOMER_LIST;
         }
         if (containsAny(query, "mua may may lan", "mua may lan", "khach mua may lan",
                 "mua may bao nhieu lan", "mua may may bao nhieu lan")) {

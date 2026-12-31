@@ -125,6 +125,24 @@ internal object NativeAssistantLocalQueryEngine {
                             if (withoutDeposit.size > 8) append("\nCòn ").append(withoutDeposit.size - 8).append(" đơn khác.")
                         }
                     }
+                    NativeAssistantQueryMatcher.QueryKind.SOLD_MACHINE_CUSTOMER_LIST -> {
+                        val soldOrders = repository.orders(accountUid)
+                            .filter { it.optString("productName", "").isNotBlank() }
+                            .sortedByDescending { it.optString("createdAt", "") }
+                        if (soldOrders.isEmpty()) {
+                            "Chưa có lịch sử đơn hàng để đối chiếu máy đã bán cho khách nào."
+                        } else {
+                            buildString {
+                                append("Lịch sử máy đã bán và khách hàng tương ứng:")
+                                soldOrders.take(10).forEach { order ->
+                                    append("\\n• ").append(order.optString("productName", "Máy"))
+                                        .append(" → ").append(order.optString("customerName", "Khách"))
+                                        .append(" (#").append(order.optString("orderCode", "")).append(")")
+                                }
+                                if (soldOrders.size > 10) append("\\nCòn ").append(soldOrders.size - 10).append(" đơn cũ hơn.")
+                            }
+                        }
+                    }
                     NativeAssistantQueryMatcher.QueryKind.CUSTOMER_PURCHASE_COUNT -> {
                         val customers = repository.customers(accountUid)
                         val matched = customers.filter { customer ->
