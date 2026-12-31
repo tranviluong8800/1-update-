@@ -18,7 +18,7 @@ internal object NativeAssistantLocalQueryEngine {
         context: Context,
         uid: String,
         rawCommand: String,
-        onResult: (String) -> Unit
+        onResult: (String?) -> Unit
     ): Boolean {
         val mathReply = NativeOfflineMathSolver.solve(rawCommand)
         if (mathReply != null) {
@@ -30,14 +30,25 @@ internal object NativeAssistantLocalQueryEngine {
             onResult(machineCatalogReply)
             return true
         }
-        val offlineKnowledgeReply = NativeOfflineKnowledgeEngine.answer(context.applicationContext, rawCommand)
-        if (offlineKnowledgeReply != null) {
-            onResult(offlineKnowledgeReply)
-            return true
-        }
         val kind = NativeAssistantQueryMatcher.classify(rawCommand)
         val accountUid = uid.trim()
-        if (kind == null || accountUid.isEmpty()) return false
+        if (kind == null || accountUid.isEmpty()) {
+            // Search installed offline packs off the UI thread. A null result
+            // deliberately asks the caller to continue through the existing AI route.
+            return try {
+                NativeSalesRepository.sharedExecutor().execute {
+                    val knowledgeReply = try {
+                        NativeOfflineKnowledgeEngine.answer(context.applicationContext, rawCommand)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    onResult(knowledgeReply)
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         return try {
             NativeSalesRepository.sharedExecutor().execute {

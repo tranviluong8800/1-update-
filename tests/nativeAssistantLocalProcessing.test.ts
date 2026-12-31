@@ -36,6 +36,8 @@ assert.ok(nativeEngine.includes('NativeAssistantQueryMatcher.classify(rawCommand
 assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'Offline arithmetic must be processed in Native before falling back to React.');
 assert.ok(nativeEngine.includes('NativeMachineCatalog.answer(rawCommand)'), 'Offline machine catalogue and combo queries must be processed in Native.');
 assert.ok(nativeEngine.includes('NativeOfflineKnowledgeEngine.answer(context.applicationContext, rawCommand)'), 'Offline knowledge packs must be queried by Native before the existing React fallback.');
+assert.ok(nativeEngine.includes('NativeSalesRepository.sharedExecutor().execute'), 'Native knowledge JSON parsing must run on the existing background executor, not the Compose UI thread.');
+assert.ok(screen.includes('reply?.takeIf { it.isNotBlank() }'), 'A missing offline knowledge match must return to the existing assistant route.');
 assert.ok(nativeEngine.includes('java.time.Instant.now().toString().take(10)'), 'Daily revenue must use the same UTC ISO date semantics as the existing React offline assistant.');
 assert.ok(nativeEngine.includes('val totalStock = inventory.sumOf'), 'Daily revenue summary must retain the original inventory stock total.');
 const nativeKnowledgeEngine = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeOfflineKnowledgeEngine.kt', 'utf8');

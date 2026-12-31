@@ -250,8 +250,11 @@ internal fun NativeAssistantScreen(uid: String) {
         }
         val nativeHandled = NativeAssistantLocalQueryEngine.tryHandle(context.applicationContext, uid, command) { reply ->
             handler.post {
-                if (reply.isNotBlank() && ViLuongBridgePlugin.emitNativeAssistantLocalReply(command, reply)) {
-                    status = "Đã xử lý trực tiếp bằng dữ liệu Room trên Android"
+                val published = reply?.takeIf { it.isNotBlank() }?.let { nativeReply ->
+                    ViLuongBridgePlugin.emitNativeAssistantLocalReply(command, nativeReply)
+                } == true
+                if (published) {
+                    status = "Đã xử lý trực tiếp bằng dữ liệu Native trên Android"
                 } else {
                     continueWithExistingAssistant()
                 }
