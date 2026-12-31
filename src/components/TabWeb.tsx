@@ -101,7 +101,7 @@ interface TabWebProps {
 
 const AUTO_HIDE_AFTER_END_MS = 10_000;
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
-type VideoDisplayMode = 'fit' | 'fill' | 'stretch' | 'original';
+type VideoDisplayMode = 'fit' | 'fill' | 'stretch' | 'original' | 'ratio16' | 'ratio4';
 
 export const TabWeb: React.FC<TabWebProps> = ({
   isTabActive,
@@ -1467,6 +1467,31 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <div className={`min-w-0 truncate text-[10px] font-extrabold tracking-[0.16em] ${videoPopupOpen ? 'text-blue-100' : 'text-blue-800'}`}>TRÌNH PHÁT VIDEO</div>
               </div>
               <div className="relative z-[60] flex shrink-0 items-center justify-end gap-1 pointer-events-auto">
+                {videoFullscreen && (
+                  <label className="flex h-9 items-center gap-1 rounded-full border border-white/35 bg-slate-950/85 px-2 text-[10px] font-extrabold text-white shadow-lg">
+                    <span className="whitespace-nowrap">Tỷ lệ</span>
+                    <select
+                      value={videoDisplayMode}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={(event) => {
+                        const mode = event.target.value as VideoDisplayMode;
+                        setVideoDisplayMode(mode);
+                        try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ }
+                      }}
+                      aria-label="Tỷ lệ và cách hiển thị video"
+                      title="Chọn tỷ lệ khung hình"
+                      className="max-w-[88px] bg-transparent text-white outline-none"
+                    >
+                      <option value="ratio16" className="bg-slate-900 text-white">16:9</option>
+                      <option value="ratio4" className="bg-slate-900 text-white">4:3</option>
+                      <option value="fit" className="bg-slate-900 text-white">Vừa khung</option>
+                      <option value="fill" className="bg-slate-900 text-white">Cắt vừa khung</option>
+                      <option value="stretch" className="bg-slate-900 text-white">Kéo giãn</option>
+                      <option value="original" className="bg-slate-900 text-white">Nguyên tỷ lệ</option>
+                    </select>
+                  </label>
+                )}
                 {videoTrack.youtubeVideoId && (
                   <select
                     data-vl-video-quality="true"
