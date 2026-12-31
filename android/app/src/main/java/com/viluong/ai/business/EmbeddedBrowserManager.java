@@ -1856,7 +1856,7 @@ public final class EmbeddedBrowserManager {
         if (parent == null || appWebView == null || width <= 0.5d || height <= 0.5d) {
             boundWidth = 0;
             boundHeight = 0;
-            webView.setVisibility(View.GONE);
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
             return;
         }
 
@@ -1889,7 +1889,7 @@ public final class EmbeddedBrowserManager {
         if (availableWidth <= 0 || availableHeight <= 0) {
             boundWidth = 0;
             boundHeight = 0;
-            webView.setVisibility(View.GONE);
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
             return;
         }
         boundX = Math.max(0, Math.min(requestedLeft, availableWidth));
@@ -1907,13 +1907,13 @@ public final class EmbeddedBrowserManager {
             webView.setLayoutParams(lp);
         }
         if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
-            webView.setVisibility(View.GONE);
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
         } else if (customView != null) {
             // HTML5 fullscreen owns the window. A late bounds sync from React must not
             // re-show the docked WebView (elevation 12) on top of the video.
             webView.setVisibility(View.GONE);
         } else if (boundWidth < 40 || boundHeight < 40) {
-            webView.setVisibility(View.GONE);
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
         } else if (isVisible) {
             webView.setVisibility(View.VISIBLE);
         }
@@ -2377,7 +2377,7 @@ public final class EmbeddedBrowserManager {
                 // Invalidate callbacks from the outgoing host before another host can attach.
                 nativeShellPageGeneration++;
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
-                pauseMediaInWebViewInternal();
+                if (!shouldKeepBrowserMediaInBackground()) pauseMediaInWebViewInternal();
                 if (!nativeShellActiveTabId.isEmpty()) {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
@@ -2397,7 +2397,7 @@ public final class EmbeddedBrowserManager {
                     params.leftMargin = Math.max(0, boundX);
                     params.topMargin = Math.max(0, boundY);
                     root.addView(webView, params);
-                    webView.setVisibility(View.GONE);
+                    webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
                 }
                 nativeShellLegacyBoundsSaved = false;
                 isVisible = false;
@@ -2903,9 +2903,11 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
-                pauseMediaInWebViewInternal();
-                if (webView != null) {
-                    webView.setVisibility(View.GONE);
+                if (shouldKeepBrowserMediaInBackground()) {
+                    if (webView != null) webView.setVisibility(View.INVISIBLE);
+                } else {
+                    pauseMediaInWebViewInternal();
+                    if (webView != null) webView.setVisibility(View.GONE);
                 }
                 isVisible = false;
             } catch (Throwable error) {
