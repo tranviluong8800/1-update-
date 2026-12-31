@@ -775,6 +775,12 @@ public class ViLuongBridgePlugin extends Plugin {
 
     public static void emitMediaSessionAction(String action, long positionMs) {
         if (action == null || action.trim().isEmpty()) return;
+        if ("browser".equals(AiForegroundService.getMediaSessionChannel())) {
+            // Browser-owned MediaSession commands must control the active HTML5 media
+            // element directly; routing them to the music/video React stores is wrong.
+            EmbeddedBrowserManager.getInstance().handleMediaSessionAction(action, positionMs);
+            return;
+        }
         JSObject data = buildMediaSessionAction(action, positionMs);
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst == null) {
