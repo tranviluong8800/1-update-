@@ -82,17 +82,22 @@ internal object NativeAssistantLocalQueryEngine {
         if (query.isEmpty()) return null
 
         val countRequest = listOf(
-            "bao nhieu", "tong so", "thong ke", "so luong", "dem ",
-            "hien co", "dang co bao nhieu"
+            "bao nhieu", "tong so", "tong don", "so don", "thong ke",
+            "so luong", "dem ", "hien co", "dang co bao nhieu"
         ).any { query.contains(it) }
 
-        val hasOrders = query.contains("don hang") || query.contains("so don") || query.contains("don ")
+        val hasOrders = query.contains("don hang") ||
+            query.contains("so don") || query.contains("bao nhieu don") ||
+            query.contains("dem don") || query.contains("tong don") ||
+            query.split(' ').contains("don")
         if (hasOrders && (query.contains("tong gia tri") || query.contains("tong tien don"))) {
             return QueryKind.ORDER_VALUE
         }
         if (hasOrders && countRequest) return QueryKind.ORDER_COUNT
 
-        val hasCustomers = query.contains("khach hang") || query.contains("so khach")
+        val hasCustomers = query.contains("khach hang") || query.contains("so khach") ||
+            query.contains("bao nhieu khach") || query.contains("dem khach") ||
+            query.contains("tong khach")
         if (hasCustomers && countRequest) return QueryKind.CUSTOMER_COUNT
 
         val hasInventory = query.contains("ton kho") || query.contains("hang ton") || query.contains("kho hang")

@@ -23,6 +23,8 @@ assert.ok(nativeEngine.includes('repository.inventory(accountUid)'), 'Inventory 
 assert.ok(nativeEngine.includes('NativeSalesRepository.sharedExecutor()'), 'Room reads must use the shared serialized Native executor.');
 assert.ok(nativeEngine.includes('ORDER_COUNT') && nativeEngine.includes('ORDER_VALUE'), 'A first read-only order query slice must be available.');
 assert.ok(nativeEngine.includes('CUSTOMER_COUNT') && nativeEngine.includes('INVENTORY_SUMMARY'), 'Customer and inventory summaries must be available natively.');
+assert.ok(nativeEngine.includes('query.contains("bao nhieu don")'), 'Natural Vietnamese count questions must match even when the noun is the final word.');
+assert.ok(nativeEngine.includes('query.contains("bao nhieu khach")'), 'Natural Vietnamese customer-count questions must be recognized.');
 assert.ok(nativeEngine.includes('return null'), 'Unsupported prompts must be left to the existing assistant engine.');
 assert.ok(nativeScreen.includes('NativeAssistantLocalQueryEngine.tryHandle'), 'Native Assistant must try the Native engine before dispatching to React.');
 assert.ok(nativeScreen.includes('continueWithExistingAssistant()'), 'Unsupported or unavailable Native handling must preserve the existing assistant fallback.');
