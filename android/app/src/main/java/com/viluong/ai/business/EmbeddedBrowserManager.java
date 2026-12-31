@@ -1171,15 +1171,18 @@ public final class EmbeddedBrowserManager {
             "document.addEventListener('pause',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){publish(true,false);},80);}},true);" +
             "document.addEventListener('ended',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){var p=[].slice.call(document.querySelectorAll('video,audio')).some(function(m){return !m.paused&&!m.ended;});if(!p&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,page:pageUrl()}));else publish(true,false);},80);}},true);" +
             "['timeupdate','loadedmetadata','durationchange','seeked','waiting','stalled'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===active)publish(false,false);},true);});" +
-            "window.__vlBrowserMediaCommand=function(action,positionMs){var m=choose();if(!m)return false;try{" +
+            "window.__vlBrowserMediaCommandLocal=function(action,positionMs){var m=choose();if(!m)return false;try{" +
             "if(action==='play'){var p=m.play();if(p&&p.catch)p.catch(function(){});return true;}" +
             "if(action==='pause'||action==='stop'){m.pause();return true;}" +
             "if(action==='seek'&&Number.isFinite(m.duration)&&m.duration>0){m.currentTime=Math.max(0,Math.min(m.duration,(Number(positionMs)||0)/1000));return true;}" +
             "return false;}catch(e){return false;}};" +
-            "setInterval(function(){if(active&&!active.paused&&!active.ended)publish(false,false);},1500);" +
-            "var mo=new MutationObserver(function(){if(!active)choose();});mo.observe(document.documentElement,{childList:true,subtree:true});" +
+            "window.addEventListener('message',function(e){var d=e.data;if(!d||d.__vlBrowserMediaCommandV1!==true)return;" +
+            "try{window.__vlBrowserMediaCommandLocal(d.action,d.positionMs);for(var i=0;i<window.frames.length;i++){try{window.frames[i].postMessage(d,'*');}catch(x){}}}catch(x){}});" +
+            "window.__vlBrowserMediaCommand=function(action,positionMs){var handled=window.__vlBrowserMediaCommandLocal(action,positionMs);" +
+            "try{var d={__vlBrowserMediaCommandV1:true,action:action,positionMs:positionMs};for(var i=0;i<window.frames.length;i++)window.frames[i].postMessage(d,'*');}catch(e){}return handled;};" +
+            "setInterval(function(){var m=choose();if(m&&!m.paused&&!m.ended){active=m;publish(false,false);}},1500);" +
             "var first=choose();if(first&&!first.paused&&!first.ended){active=first;publish(true,false);}" +
-            "}catch(e){}})();";;
+            "}catch(e){}})();";
 
     private void installBrowserMediaMonitor(WebView owner) {
         if (owner == null) return;
