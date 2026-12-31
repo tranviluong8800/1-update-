@@ -13,7 +13,8 @@ import kotlin.math.roundToLong
  * command returns false to preserve the complete existing assistant workflow.
  * The source of truth is the encrypted Room payload exposed by NativeSalesRepository.
  */
-internal object NativeAssistantLocalQueryEngine {
+object NativeAssistantLocalQueryEngine {
+    @JvmStatic
     fun tryHandle(
         context: Context,
         uid: String,

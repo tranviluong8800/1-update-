@@ -443,6 +443,43 @@ public class ViLuongBridgePlugin extends Plugin {
         String clean = text.trim();
         String trig = (triggerSource != null && !triggerSource.trim().isEmpty()) ? triggerSource.trim() : "floating_bubble";
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst != null && !isLocked && !"native_shell".equals(trig)) {
+            try {
+                String uid = inst.getBrowserStorageUid();
+                Activity activity = inst.getActivity();
+                boolean nativeCandidate = uid != null && !uid.trim().isEmpty()
+                    && !"device_local".equals(uid)
+                    && activity != null && !activity.isFinishing() && !activity.isDestroyed()
+                    && (NativeOfflineMathSolver.solve(clean) != null
+                        || NativeMachineCatalog.answer(clean) != null
+                        || NativeAssistantQueryMatcher.classify(clean) != null);
+                if (nativeCandidate) {
+                    boolean accepted = NativeAssistantLocalQueryEngine.tryHandle(
+                        activity.getApplicationContext(), uid.trim(), clean, reply -> {
+                            boolean published = reply != null && !reply.trim().isEmpty()
+                                && emitNativeAssistantLocalReply(clean, reply);
+                            if (!published) {
+                                dispatchNativeVoiceCommandToWeb(sessionId, clean, isLocked, trig);
+                            }
+                            return kotlin.Unit.INSTANCE;
+                        }
+                    );
+                    if (accepted) return true;
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Native assistant routing failed; preserving the existing Web assistant route", error);
+            }
+        }
+        return dispatchNativeVoiceCommandToWeb(sessionId, clean, isLocked, trig);
+    }
+
+    private static boolean dispatchNativeVoiceCommandToWeb(
+        long sessionId,
+        String clean,
+        boolean isLocked,
+        String trig
+    ) {
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null) {
             try {
                 JSObject data = new JSObject();
