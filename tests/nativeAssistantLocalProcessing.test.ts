@@ -53,6 +53,12 @@ const nativeKnowledgeMatcher = readFileSync('android/app/src/main/java/com/viluo
 assert.ok(nativeKnowledgeEngine.includes('CapacitorStorage'), 'Native offline knowledge must read the existing Capacitor Preferences group.');
 assert.ok(nativeKnowledgeEngine.includes('vl_offline_knowledge_pack_v1_'), 'Native offline knowledge must retain the existing pack storage keys.');
 assert.ok(nativeKnowledgeEngine.includes('SUPPORTED_PACK_IDS'), 'Native offline search must use only the 21 packs exposed by the existing React catalogue.');
+const offlineKnowledgeSource = readFileSync('src/services/offlineKnowledgeEngine.ts', 'utf8');
+const supportedKnowledgePackIds = [...offlineKnowledgeSource.matchAll(/id:\\s*'([^']+)'/g)].map((entry) => entry[1]);
+assert.equal(supportedKnowledgePackIds.length, 21, 'The existing offline knowledge catalogue should retain all 21 packs.');
+for (const packId of supportedKnowledgePackIds) {
+  assert.ok(nativeKnowledgeEngine.includes(`"${packId}"`), `Native offline allowlist is missing pack ${packId}.`);
+}
 assert.ok(nativeKnowledgeEngine.includes('skip one damaged pack, keep searching the others'), 'A corrupt offline pack must not block valid installed knowledge packs.');
 assert.ok(nativeKnowledgeEngine.includes('bách-khoa') && nativeKnowledgeEngine.includes('may-dap-in-logo'), 'Native offline allowlist must cover the existing general and specialist knowledge packs.');
 assert.ok(nativeKnowledgeEngine.includes('getSharedPreferences'), 'Native offline knowledge must read the persisted packs without rewriting them.');
