@@ -54,7 +54,7 @@ assert.ok(nativeKnowledgeEngine.includes('CapacitorStorage'), 'Native offline kn
 assert.ok(nativeKnowledgeEngine.includes('vl_offline_knowledge_pack_v1_'), 'Native offline knowledge must retain the existing pack storage keys.');
 assert.ok(nativeKnowledgeEngine.includes('SUPPORTED_PACK_IDS'), 'Native offline search must use only the 21 packs exposed by the existing React catalogue.');
 const offlineKnowledgeSource = readFileSync('src/services/offlineKnowledgeEngine.ts', 'utf8');
-const supportedKnowledgePackIds = [...offlineKnowledgeSource.matchAll(/id:\\s*'([^']+)'/g)].map((entry) => entry[1]);
+const supportedKnowledgePackIds = [...offlineKnowledgeSource.matchAll(/id:\s*'([^']+)'/g)].map((entry) => entry[1]);
 assert.equal(supportedKnowledgePackIds.length, 21, 'The existing offline knowledge catalogue should retain all 21 packs.');
 for (const packId of supportedKnowledgePackIds) {
   assert.ok(nativeKnowledgeEngine.includes(`"${packId}"`), `Native offline allowlist is missing pack ${packId}.`);
