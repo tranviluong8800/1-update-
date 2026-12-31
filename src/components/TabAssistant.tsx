@@ -363,6 +363,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     return () => window.removeEventListener('vl-web-text-to-assistant', handleWebSelectedText);
   }, []);
   const [loading, setLoading] = useState(false);
+  // Ignore repeated voice/text submissions of the same command for a short
+  // window. The in-flight lock below still protects the full async operation.
+  const recentSendRef = useRef<{ signature: string; at: number } | null>(null);
   const [listening, setListening] = useState(false);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('vl-assistant-nav-listening-state', { detail: { listening } }));
@@ -1531,8 +1534,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   ) => {
     const text = (overrideText ?? input).trim();
     if (!text || loading || !settings.assistantEnabled) return;
-    const dedupeSig = stripAccentsLower(text);
+    const dedupeSig = stripAccentsLower(text).replace(/\\s+/g, ' ').trim();
     if (inFlightSendKeyRef.current === dedupeSig) return;
+    const now = Date.now();
+    const recentSend = recentSendRef.current;
+    if (recentSend?.signature === dedupeSig && now - recentSend.at < 4500) {
+      console.info('[VL-ASSISTANT-DUPLICATE-SUPPRESSED]', { source: sendOpts?.source || 'text' });
+      return;
+    }
+    recentSendRef.current = { signature: dedupeSig, at: now };
     inFlightSendKeyRef.current = dedupeSig;
     clearFollowUpTimer();
     lastUserTranscriptRef.current = text;
