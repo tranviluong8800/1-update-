@@ -2147,9 +2147,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     public void stopCommandRecognition() {
-        // Invalidate queued start/retry callbacks synchronously, before they can win
-        // a race against the posted main-thread cleanup below.
-        backgroundCommandRequestCounter.incrementAndGet();
+        // A generic tab/system stop must not invalidate a separate bubble request
+        // that is still waiting to acquire the microphone.
         stopCommandRecognitionInternal(false);
     }
 
