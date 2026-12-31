@@ -25,6 +25,11 @@ internal object NativeAssistantLocalQueryEngine {
             onResult(mathReply)
             return true
         }
+        val machineCatalogReply = NativeMachineCatalog.answer(rawCommand)
+        if (machineCatalogReply != null) {
+            onResult(machineCatalogReply)
+            return true
+        }
         val kind = NativeAssistantQueryMatcher.classify(rawCommand)
         val accountUid = uid.trim()
         if (kind == null || accountUid.isEmpty()) return false

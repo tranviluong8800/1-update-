@@ -34,6 +34,16 @@ assert.ok(nativeMatcher.includes('"bao nhieu khach"'), 'Customer-count terms mus
 assert.ok(nativeMatcher.includes('"cap nhat "'), 'Record-mutation requests must be excluded from the read-only Native engine.');
 assert.ok(nativeEngine.includes('NativeAssistantQueryMatcher.classify(rawCommand)'), 'Native assistant must use the deterministic Java query matcher.');
 assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'Offline arithmetic must be processed in Native before falling back to React.');
+assert.ok(nativeEngine.includes('NativeMachineCatalog.answer(rawCommand)'), 'Offline machine catalogue and combo queries must be processed in Native.');
+const machineCatalogSource = readFileSync('src/data/machineCatalog.ts', 'utf8');
+const nativeMachineCatalog = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMachineCatalog.java', 'utf8');
+const catalogEntries = [...machineCatalogSource.matchAll(/id: '([^']+)'[\\s\\S]*?name: '([^']+)'[\\s\\S]*?category: '([^']+)'[\\s\\S]*?price: (\\d+)/g)];
+assert.equal(catalogEntries.length, 11, 'The source machine catalogue should retain all 11 products.');
+for (const entry of catalogEntries) {
+  assert.ok(nativeMachineCatalog.includes(`"${entry[1]}"`), `Native catalogue is missing ${entry[1]}.`);
+  assert.ok(nativeMachineCatalog.includes(`"${entry[2]}"`), `Native catalogue name mismatch for ${entry[1]}.`);
+  assert.ok(nativeMachineCatalog.includes(`${entry[4]}L`), `Native catalogue price mismatch for ${entry[1]}.`);
+}
 assert.ok(readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeAssistantQueryMatcher.java', 'utf8').includes('return null'), 'Unsupported prompts must be left to the existing assistant engine.');
 assert.ok(nativeScreen.includes('NativeAssistantLocalQueryEngine.tryHandle'), 'Native Assistant must try the Native engine before dispatching to React.');
 assert.ok(nativeScreen.includes('continueWithExistingAssistant()'), 'Unsupported or unavailable Native handling must preserve the existing assistant fallback.');
