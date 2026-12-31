@@ -32,6 +32,9 @@ object NativeAssistantLocalQueryEngine {
             return true
         }
         val kind = NativeAssistantQueryMatcher.classify(rawCommand)
+        // Native Shell may call this method for every voice command. Avoid scanning all
+        // offline packs for unrelated media, device, navigation or write commands.
+        if (kind == null && !NativeAssistantQueryMatcher.isKnowledgeQuestion(rawCommand)) return false
         val accountUid = uid.trim()
         if (kind == null || accountUid.isEmpty()) {
             // Search installed offline packs off the UI thread. A null result
