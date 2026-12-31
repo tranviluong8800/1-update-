@@ -1394,6 +1394,15 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getBrowserBackgroundMediaEnabled(PluginCall call) {
+        boolean enabled = EmbeddedBrowserManager.getInstance().isBackgroundMediaEnabled();
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        result.put("enabled", enabled);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void setBrowserBackgroundMediaEnabled(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
         EmbeddedBrowserManager.getInstance().setBackgroundMediaEnabled(enabled);
