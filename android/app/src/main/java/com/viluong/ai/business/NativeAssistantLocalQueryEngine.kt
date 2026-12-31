@@ -2,9 +2,7 @@ package com.viluong.ai.business
 
 import android.content.Context
 import org.json.JSONObject
-import java.text.Normalizer
 import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.roundToLong
 
 /**
@@ -15,15 +13,13 @@ import kotlin.math.roundToLong
  * The source of truth is the encrypted Room payload exposed by NativeSalesRepository.
  */
 internal object NativeAssistantLocalQueryEngine {
-    private enum class QueryKind { ORDER_COUNT, ORDER_VALUE, CUSTOMER_COUNT, INVENTORY_SUMMARY }
-
     fun tryHandle(
         context: Context,
         uid: String,
         rawCommand: String,
         onResult: (String) -> Unit
     ): Boolean {
-        val kind = classify(rawCommand)
+        val kind = NativeAssistantQueryMatcher.classify(rawCommand)
         val accountUid = uid.trim()
         if (kind == null || accountUid.isEmpty()) return false
 
@@ -33,20 +29,20 @@ internal object NativeAssistantLocalQueryEngine {
                     NativeBusinessDatabase.getInstance(context.applicationContext)
                 )
                 when (kind) {
-                    QueryKind.ORDER_COUNT -> {
+                    NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT -> {
                         val rows = repository.orders(accountUid)
                         "Hiện có ${rows.size} đơn hàng được lưu trong cơ sở dữ liệu Native Room."
                     }
-                    QueryKind.ORDER_VALUE -> {
+                    NativeAssistantQueryMatcher.QueryKind.ORDER_VALUE -> {
                         val rows = repository.orders(accountUid)
                         val total = rows.sumOf { it.optDouble("totalPrice", 0.0) }
                         "Tổng giá trị các đơn hàng đang lưu trong Room là ${formatMoney(total)}. Đây là tổng giá trị đơn, không phải số tiền đã thu."
                     }
-                    QueryKind.CUSTOMER_COUNT -> {
+                    NativeAssistantQueryMatcher.QueryKind.CUSTOMER_COUNT -> {
                         val rows = repository.customers(accountUid)
                         "Hiện có ${rows.size} khách hàng được lưu trong cơ sở dữ liệu Native Room."
                     }
-                    QueryKind.INVENTORY_SUMMARY -> {
+                    NativeAssistantQueryMatcher.QueryKind.INVENTORY_SUMMARY -> {
                         val rows = repository.inventory(accountUid)
                         val totalUnits = rows.sumOf { it.optDouble("stock", it.optDouble("quantity", 0.0)) }
                         val inStock = rows.filter {
@@ -75,38 +71,6 @@ internal object NativeAssistantLocalQueryEngine {
             onResult(reply)
         }
         return true
-    }
-
-    private fun classify(rawCommand: String): QueryKind? {
-        val query = normalize(rawCommand)
-        if (query.isEmpty()) return null
-
-        val countRequest = listOf(
-            "bao nhieu", "tong so", "tong don", "so don", "thong ke",
-            "so luong", "dem ", "hien co", "dang co bao nhieu"
-        ).any { query.contains(it) }
-
-        val hasOrders = query.contains("don hang") ||
-            query.contains("so don") || query.contains("bao nhieu don") ||
-            query.contains("dem don") || query.contains("tong don") ||
-            query.split(' ').contains("don")
-        if (hasOrders && (query.contains("tong gia tri") || query.contains("tong tien don"))) {
-            return QueryKind.ORDER_VALUE
-        }
-        if (hasOrders && countRequest) return QueryKind.ORDER_COUNT
-
-        val hasCustomers = query.contains("khach hang") || query.contains("so khach") ||
-            query.contains("bao nhieu khach") || query.contains("dem khach") ||
-            query.contains("tong khach")
-        if (hasCustomers && countRequest) return QueryKind.CUSTOMER_COUNT
-
-        val hasInventory = query.contains("ton kho") || query.contains("hang ton") || query.contains("kho hang")
-        val inventoryRequest = countRequest ||
-            query.contains("kiem tra") || query.startsWith("xem ") ||
-            query.contains("tong ton") || query.contains("con ton")
-        if (hasInventory && inventoryRequest) return QueryKind.INVENTORY_SUMMARY
-
-        return null
     }
 
     private fun normalize(value: String): String {

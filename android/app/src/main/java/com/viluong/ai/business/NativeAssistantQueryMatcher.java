@@ -1,0 +1,59 @@
+package com.viluong.ai.business;
+
+import java.text.Normalizer;
+import java.util.Locale;
+
+/** Pure-Java, deterministic classifier for safe read-only Native assistant queries. */
+public final class NativeAssistantQueryMatcher {
+    public enum QueryKind { ORDER_COUNT, ORDER_VALUE, CUSTOMER_COUNT, INVENTORY_SUMMARY }
+
+    private NativeAssistantQueryMatcher() {}
+
+    public static QueryKind classify(String rawCommand) {
+        String query = normalize(rawCommand);
+        if (query.isEmpty()) return null;
+
+        boolean countRequest = containsAny(query,
+                "bao nhieu", "tong so", "tong don", "so don", "thong ke",
+                "so luong", "dem ", "dem don", "hien co", "dang co bao nhieu");
+
+        boolean hasOrders = containsAny(query,
+                "don hang", "so don", "bao nhieu don", "dem don", "tong don")
+                || containsWord(query, "don");
+        if (hasOrders && containsAny(query, "tong gia tri", "tong tien don")) {
+            return QueryKind.ORDER_VALUE;
+        }
+        if (hasOrders && countRequest) return QueryKind.ORDER_COUNT;
+
+        boolean hasCustomers = containsAny(query,
+                "khach hang", "so khach", "bao nhieu khach", "dem khach", "tong khach");
+        if (hasCustomers && countRequest) return QueryKind.CUSTOMER_COUNT;
+
+        boolean hasInventory = containsAny(query,
+                "ton kho", "hang ton", "kho hang", "trong kho", "mat hang trong kho");
+        boolean inventoryRequest = countRequest
+                || containsAny(query, "kiem tra", "xem ", "tong ton", "con ton");
+        if (hasInventory && inventoryRequest) return QueryKind.INVENTORY_SUMMARY;
+
+        return null;
+    }
+
+    private static boolean containsAny(String value, String... terms) {
+        for (String term : terms) if (value.contains(term)) return true;
+        return false;
+    }
+
+    private static boolean containsWord(String value, String word) {
+        return (" " + value + " ").contains(" " + word + " ");
+    }
+
+    private static String normalize(String value) {
+        if (value == null) return "";
+        String lower = value.toLowerCase(Locale.ROOT).replace('đ', 'd');
+        return Normalizer.normalize(lower, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replaceAll("[^a-z0-9 ]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+}

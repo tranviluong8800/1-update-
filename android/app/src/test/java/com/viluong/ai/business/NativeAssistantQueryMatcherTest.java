@@ -1,0 +1,29 @@
+package com.viluong.ai.business;
+
+/** Dependency-free regression tests run by the Native Data Guard workflow. */
+public final class NativeAssistantQueryMatcherTest {
+    private static void expect(NativeAssistantQueryMatcher.QueryKind expected, String input) {
+        NativeAssistantQueryMatcher.QueryKind actual = NativeAssistantQueryMatcher.classify(input);
+        if (actual != expected) {
+            throw new AssertionError("Expected " + expected + " for [" + input + "] but got " + actual);
+        }
+    }
+
+    public static void main(String[] args) {
+        expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Cho anh biết có bao nhiêu đơn?");
+        expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Tổng số đơn hàng hiện có");
+        expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Thống kê số đơn");
+        expect(NativeAssistantQueryMatcher.QueryKind.ORDER_VALUE, "Tổng giá trị đơn hàng");
+        expect(NativeAssistantQueryMatcher.QueryKind.ORDER_VALUE, "Tổng tiền đơn hàng đang lưu");
+        expect(NativeAssistantQueryMatcher.QueryKind.CUSTOMER_COUNT, "Có bao nhiêu khách hàng?");
+        expect(NativeAssistantQueryMatcher.QueryKind.CUSTOMER_COUNT, "Thống kê tổng khách");
+        expect(NativeAssistantQueryMatcher.QueryKind.INVENTORY_SUMMARY, "Kiểm tra tồn kho");
+        expect(NativeAssistantQueryMatcher.QueryKind.INVENTORY_SUMMARY, "Xem kho hàng");
+        expect(NativeAssistantQueryMatcher.QueryKind.INVENTORY_SUMMARY, "Có bao nhiêu mặt hàng trong kho?");
+        expect(null, "Tạo đơn cho khách Nguyễn Văn A");
+        expect(null, "Gọi điện cho khách");
+        expect(null, "Mở YouTube phát nhạc");
+        expect(null, "Sửa số lượng tồn kho của máy");
+        System.out.println("Native Assistant query matcher: 14 cases passed.");
+    }
+}
