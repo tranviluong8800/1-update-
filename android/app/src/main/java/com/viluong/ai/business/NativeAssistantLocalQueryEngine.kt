@@ -29,6 +29,26 @@ internal object NativeAssistantLocalQueryEngine {
                     NativeBusinessDatabase.getInstance(context.applicationContext)
                 )
                 when (kind) {
+                    NativeAssistantQueryMatcher.QueryKind.ORDER_OUTSTANDING -> {
+                        val rows = repository.orders(accountUid)
+                        val outstanding = rows.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
+                        "Tổng tiền còn phải thu theo các đơn hàng đang lưu là ${formatMoney(outstanding)}."
+                    }
+                    NativeAssistantQueryMatcher.QueryKind.UNPAID_ORDER_COUNT -> {
+                        val rows = repository.orders(accountUid)
+                        val unpaid = rows.filter { row ->
+                            row.optDouble("remainingAmount", 0.0) > 0.0 ||
+                                row.optString("status", "").equals("pending", true) ||
+                                row.optString("status", "").equals("partial", true)
+                        }
+                        val outstanding = unpaid.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
+                        "Có ${unpaid.size} đơn chưa thanh toán đủ; tổng số tiền còn phải thu là ${formatMoney(outstanding)}."
+                    }
+                    NativeAssistantQueryMatcher.QueryKind.CUSTOMER_DEBT -> {
+                        val rows = repository.customers(accountUid)
+                        val outstanding = rows.sumOf { it.optDouble("totalDebt", 0.0).coerceAtLeast(0.0) }
+                        "Tổng công nợ theo hồ sơ khách hàng đang lưu là ${formatMoney(outstanding)}."
+                    }
                     NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT -> {
                         val rows = repository.orders(accountUid)
                         "Hiện có ${rows.size} đơn hàng được lưu trong cơ sở dữ liệu Native Room."

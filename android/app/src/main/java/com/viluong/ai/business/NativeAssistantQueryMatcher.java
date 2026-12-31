@@ -5,7 +5,10 @@ import java.util.Locale;
 
 /** Pure-Java, deterministic classifier for safe read-only Native assistant queries. */
 public final class NativeAssistantQueryMatcher {
-    public enum QueryKind { ORDER_COUNT, ORDER_VALUE, CUSTOMER_COUNT, INVENTORY_SUMMARY }
+    public enum QueryKind {
+        ORDER_COUNT, ORDER_VALUE, ORDER_OUTSTANDING, UNPAID_ORDER_COUNT,
+        CUSTOMER_COUNT, CUSTOMER_DEBT, INVENTORY_SUMMARY
+    }
 
     private NativeAssistantQueryMatcher() {}
 
@@ -25,6 +28,14 @@ public final class NativeAssistantQueryMatcher {
         boolean hasOrders = containsAny(query,
                 "don hang", "so don", "bao nhieu don", "dem don", "tong don")
                 || containsWord(query, "don");
+        boolean debtQuestion = containsAny(query,
+                "con no", "con lai", "chua thu", "chua thanh toan",
+                "con phai thu", "tong no", "tong cong no");
+        if (hasOrders && containsAny(query, "chua thanh toan", "don chua tra")
+                && countRequest) {
+            return QueryKind.UNPAID_ORDER_COUNT;
+        }
+        if (hasOrders && debtQuestion) return QueryKind.ORDER_OUTSTANDING;
         if (hasOrders && containsAny(query, "tong gia tri", "tong tien don")) {
             return QueryKind.ORDER_VALUE;
         }
@@ -32,6 +43,9 @@ public final class NativeAssistantQueryMatcher {
 
         boolean hasCustomers = containsAny(query,
                 "khach hang", "so khach", "bao nhieu khach", "dem khach", "tong khach");
+        if (hasCustomers && containsAny(query, "cong no", "no khach", "tong no", "con phai thu")) {
+            return QueryKind.CUSTOMER_DEBT;
+        }
         if (hasCustomers && countRequest) return QueryKind.CUSTOMER_COUNT;
 
         boolean hasInventory = containsAny(query,
