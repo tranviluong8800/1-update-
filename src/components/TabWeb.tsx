@@ -1681,7 +1681,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
               >
                 {videoFullscreen ? (
                   <div className="w-full space-y-1.5 text-white">
-                    <div className="flex items-center gap-2 text-[11px] font-semibold tabular-nums">
+                    <div className="flex min-h-9 items-center justify-end gap-2.5">
+                      <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">−10</button>
+                      <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipBack className="h-4 w-4" /></button>
+                      <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-sm active:bg-white/30 disabled:opacity-60">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
+                      <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipForward className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">+10</button>
+                      <label className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-[11px] font-bold text-white">
+                        <span className="sr-only">Tốc độ phát</span>
+                        <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[58px] bg-transparent text-white outline-none">
+                          {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1 text-[10px] font-semibold tabular-nums text-white/90">
                       <span className="w-10 shrink-0 text-left">{formatMediaClock(video.currentTimeSec)}</span>
                       <input
                         type="range"
@@ -1701,18 +1714,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       />
                       <span className="w-10 shrink-0 text-right">{formatMediaClock(video.durationSec)}</span>
                     </div>
-                    <div className="flex min-h-9 items-center justify-end gap-2.5">
-                      <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">−10</button>
-                      <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipBack className="h-4 w-4" /></button>
-                      <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-sm active:bg-white/30 disabled:opacity-60">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
-                      <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipForward className="h-4 w-4" /></button>
-                      <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">+10</button>
-                      <label className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-[11px] font-bold text-white">
-                        <span className="sr-only">Tốc độ phát</span>
-                        <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[58px] bg-transparent text-white outline-none">
-                          {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
-                        </select>
-                      </label>
                       <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => {
                         const nextMuted = !(videoMuted || savedVolume <= 0);
                         if (nextMuted) {
