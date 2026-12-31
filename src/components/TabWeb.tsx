@@ -89,6 +89,7 @@ interface TabWebProps {
   showMiniBrowser: boolean;
   onOpenMiniBrowser: (query?: string) => void;
   onCloseMiniBrowser: () => void;
+  onHideMediaPlayer?: () => void;
   miniBrowserRef: React.RefObject<AssistantMiniBrowserHandle | null>;
   activeEmbed: ActiveEmbedState | null;
   onSetActiveEmbed: React.Dispatch<React.SetStateAction<ActiveEmbedState | null>>;
@@ -110,6 +111,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   showMiniBrowser,
   onOpenMiniBrowser,
   onCloseMiniBrowser,
+  onHideMediaPlayer,
   miniBrowserRef,
   activeEmbed,
   onSetActiveEmbed,
@@ -181,7 +183,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
   });
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
-  const videoPopupDragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, x: 0, y: 0 });
+  const videoPopupDragRef = useRef({
+    active: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    x: 0,
+    y: 0,
+    minY: 0,
+    maxY: 0,
+  });
   const videoPopupRef = useRef<HTMLElement | null>(null);
   const browserFullscreenOwnedRef = useRef(false);
   const videoFullscreenRef = useRef(videoFullscreen);
@@ -541,19 +553,33 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const handleVideoPopupPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button,input,select,label,a,summary,details')) return;
     const d = videoPopupDragRef.current;
-    d.active = true; d.startX = e.clientX; d.startY = e.clientY; d.originX = d.x; d.originY = d.y;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    const el = videoPopupRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    d.active = true;
+    d.startX = e.clientX;
+    d.startY = e.clientY;
+    d.originX = d.x;
+    d.originY = d.y;
+    // Clamp against the popup's actual viewport rectangle. The collapsed player
+    // is bottom-anchored, so its vertical transform must be a delta, not -50%.
+    d.minY = 12 - rect.top;
+    d.maxY = window.innerHeight - 12 - rect.bottom;
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* WebView may reject capture during system gestures. */ }
   };
   const handleVideoPopupPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = videoPopupDragRef.current;
-    if (!d.active || !videoPopupRef.current) return;
     const el = videoPopupRef.current;
-    const dx = e.clientX - d.startX; const dy = e.clientY - d.startY;
+    if (!d.active || !el) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
     const maxX = Math.max(0, (window.innerWidth - el.offsetWidth) / 2 - 8);
-    const maxY = Math.max(0, (window.innerHeight - el.offsetHeight) / 2 - 12);
     d.x = Math.max(-maxX, Math.min(maxX, d.originX + dx));
-    d.y = Math.max(-maxY, Math.min(maxY, d.originY + dy));
-    el.style.transform = `translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px))`;
+    d.y = Math.max(d.minY, Math.min(d.maxY, d.originY + dy));
+    el.style.transform = videoPopupCollapsed
+      ? `translate(calc(-50% + ${d.x}px), ${d.y}px)`
+      : `translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px))`;
   };
   const handleVideoPopupPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     videoPopupDragRef.current.active = false;
@@ -1416,6 +1442,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
                 onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
                 aria-label="Kéo để di chuyển mini-player"
+                style={{ touchAction: 'none', cursor: 'grab' }}
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[9px] font-extrabold leading-tight text-blue-950" title={videoTrack.title}>{videoTrack.title}</div>
@@ -1423,7 +1450,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
                 <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cho phép" title="Tải video" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><Download className="h-3 w-3" /></button>
                 <button type="button" onClick={(event) => { event.stopPropagation(); if (videoPopupRef.current) videoPopupRef.current.style.transform = ''; setVideoPopupCollapsed(false); }} aria-label="Mở bảng điều khiển đầy đủ" title="Mở rộng điều khiển" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><Maximize2 className="h-3 w-3" /></button>
-                <button type="button" onClick={(event) => { event.stopPropagation(); setVideoPopupOpen(false); setVideoPopupCollapsed(false); }} aria-label="Đóng mini-player" title="Đóng" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><X className="h-3 w-3" /></button>
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); onHideMediaPlayer?.(); }} aria-label="Ẩn mini-player, tiếp tục phát nền" title="Ẩn trình phát, tiếp tục phát nền" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><X className="h-3 w-3" /></button>
               </div>
             )}
             {!videoPopupCollapsed && !videoFullscreen && (
