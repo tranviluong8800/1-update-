@@ -590,6 +590,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoPopupDragRef.current.active = false;
   };
 
+  const resetVideoPopupPosition = () => {
+    const drag = videoPopupDragRef.current;
+    drag.active = false;
+    drag.x = 0;
+    drag.y = 0;
+    const surface = videoPopupRef.current;
+    if (surface) {
+      // Dragging writes an inline transform. Clear it before switching from the
+      // centered/bottom-anchored popup back to the inline player layout.
+      surface.style.removeProperty('transform');
+      surface.style.removeProperty('left');
+      surface.style.removeProperty('top');
+    }
+  };
+
+  const closeVideoPopup = (hidePlayer = false) => {
+    resetVideoPopupPosition();
+    setVideoPopupOpen(false);
+    setVideoPopupCollapsed(false);
+    setUnifiedVideoFullscreen(false);
+    if (hidePlayer) onHideMediaPlayer?.();
+  };
+
   // Only true fullscreen owns Android's immersive/orientation lease.
   // A floating Popup must stay inside the current app window and must not
   // rotate the device or hide the system bars.
@@ -1450,7 +1473,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
                 <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cho phép" title="Tải video" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><Download className="h-3 w-3" /></button>
                 <button type="button" onClick={(event) => { event.stopPropagation(); if (videoPopupRef.current) videoPopupRef.current.style.transform = ''; setVideoPopupCollapsed(false); }} aria-label="Mở bảng điều khiển đầy đủ" title="Mở rộng điều khiển" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><Maximize2 className="h-3 w-3" /></button>
-                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); onHideMediaPlayer?.(); }} aria-label="Ẩn mini-player, tiếp tục phát nền" title="Ẩn trình phát, tiếp tục phát nền" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><X className="h-3 w-3" /></button>
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); closeVideoPopup(true); }} aria-label="Ẩn mini-player, tiếp tục phát nền" title="Ẩn trình phát, tiếp tục phát nền" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><X className="h-3 w-3" /></button>
               </div>
             )}
             {!videoPopupCollapsed && !videoFullscreen && (
@@ -1569,7 +1592,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <Headphones className="h-4 w-4" />
                     </button>
                     <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/70 bg-white/80 px-2.5 text-[11px] font-extrabold text-blue-900 shadow-lg"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => closeVideoPopup()} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
                   </>
                 ) : (
                   <>
@@ -1608,7 +1631,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         {videoPopupOpen && <button type="button" onClick={async () => { const currentTrack = playerState.video.currentTrack; const useNativeMedia3 = Boolean(currentTrack?.directPlaybackUrl); const result = await nativeEnterVideoPictureInPicture(useNativeMedia3); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
                       </div>
                     </details>
-                    {videoPopupOpen && <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng popup video" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>}
+                    {videoPopupOpen && <button type="button" onClick={() => closeVideoPopup()} aria-label="Đóng popup video" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>}
                   </>
                 )}
               </div>
