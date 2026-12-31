@@ -1090,13 +1090,13 @@ public final class EmbeddedBrowserManager {
         return browserMediaBackgroundEnabled;
     }
 
-    public void setBackgroundMediaEnabled(boolean enabled) {
+    public void setBackgroundMediaEnabled(android.content.Context context, boolean enabled) {
         mainHandler.post(() -> {
             browserMediaBackgroundEnabled = enabled;
-            Activity activity = activityRef.get();
-            if (activity != null && !activity.isDestroyed()) {
+            if (context != null) {
                 try {
-                    activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
+                    context.getApplicationContext()
+                        .getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
                         .edit().putBoolean("background_media_enabled", enabled).apply();
                 } catch (Throwable error) {
                     android.util.Log.w("ViLuongWebView", "Could not persist background media preference", error);
