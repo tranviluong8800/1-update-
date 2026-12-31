@@ -36,7 +36,7 @@ assert.ok(tabWeb.includes('aria-label="Phóng to video toàn màn hình"')
   && tabWeb.includes('onClick={(event) => enterVideoFullscreen(event)}')
   && tabWeb.includes('title="Phóng to toàn màn hình"'),
   'The normal video control panel must keep a visible fullscreen restore button after the player is minimized.');
-assert.match(tabWeb, /: videoPopupOpen\s*\?\s*'fixed left-1\/2 top-\[46%\][^']*max-h-\[76dvh\]/,
+assert.match(tabWeb, /: videoPopupOpen\s*\?\s*'fixed left-1\/2 top-\[46%\][^']*max-h-\[58dvh\]/,
   'The non-fullscreen popup must be a bounded floating card centered below the status bar, not a full-screen surface.');
 assert.match(tabWeb, /aria-label="Chuyển video sang chế độ tai nghe"/,
   'Fullscreen must retain its explicit exit-to-background control.');
