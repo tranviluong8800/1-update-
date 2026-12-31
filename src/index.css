@@ -536,6 +536,37 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   aspect-ratio: 16 / 9 !important;
   transform: translate(-50%, -50%) !important;
 }
+/* Explicit fullscreen aspect-ratio presets. Apply to the actual media surface, not only its wrapper. */
+.vl-video-fullscreen-stage[data-video-display="ratio16"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="ratio16"] .vl-video-fullscreen-host > video,
+.vl-video-fullscreen-stage[data-video-display="ratio16"] > iframe,
+.vl-video-fullscreen-stage[data-video-display="ratio16"] > video {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: min(100vw, 177.7778dvh) !important;
+  height: min(56.25vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  object-fit: contain !important;
+  transform: translate(-50%, -50%) !important;
+}
+.vl-video-fullscreen-stage[data-video-display="ratio4"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="ratio4"] .vl-video-fullscreen-host > video,
+.vl-video-fullscreen-stage[data-video-display="ratio4"] > iframe,
+.vl-video-fullscreen-stage[data-video-display="ratio4"] > video {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: min(100vw, 133.3333dvh) !important;
+  height: min(75vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 4 / 3 !important;
+  object-fit: contain !important;
+  transform: translate(-50%, -50%) !important;
+}
 .vl-video-fullscreen-stage[data-video-display="fill"] .vl-video-fullscreen-host > iframe,
 .vl-video-fullscreen-stage[data-video-display="fill"] > iframe {
   inset: auto !important;
