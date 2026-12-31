@@ -32,6 +32,13 @@ public final class NativeOfflineKnowledgeMatcherTest {
         );
         expect(maintenance.answer, "cách bảo dưỡng máy may công nghiệp?", Collections.singletonList(maintenance));
         expect(maintenance.answer, "Hướng dẫn bảo dưỡng máy may công nghiệp", Collections.singletonList(maintenance));
+        NativeOfflineKnowledgeMatcher.Match attributed = NativeOfflineKnowledgeMatcher.search(
+                "Cách bảo dưỡng máy may công nghiệp?",
+                Collections.singletonList(maintenance)
+        );
+        if (attributed == null || !maintenance.question.equals(attributed.title)) {
+            throw new AssertionError("Native offline answer must retain its source question/title.");
+        }
         expect(cutter.answer, "bảo trì máy chặt da thủy lực", Collections.singletonList(cutter));
         expectNull("keo", Collections.singletonList(maintenance));
         expectNull("máy", Collections.singletonList(maintenance));

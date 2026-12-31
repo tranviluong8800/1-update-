@@ -10,6 +10,15 @@ import org.json.JSONObject
 internal object NativeOfflineKnowledgeEngine {
     private const val PREFERENCES_GROUP = "CapacitorStorage"
     private const val STORAGE_PREFIX = "vl_offline_knowledge_pack_v1_"
+    // Keep this allowlist identical to OFFLINE_KNOWLEDGE_PACKS in
+    // src/services/offlineKnowledgeEngine.ts. Old/orphaned keys are not searchable.
+    private val SUPPORTED_PACK_IDS = setOf(
+        "bách-khoa", "khoa-hoc-giao-duc", "lich-van-hoa-viet", "tu-dien-ngon-ngu",
+        "lich-su", "dia-ly", "thien-van", "toan-hoc", "vat-ly", "hoa-hoc",
+        "sinh-hoc", "suc-khoe", "cong-nghe-dien-tu", "doi-song", "phap-luat",
+        "may-moc-giay-da", "ba-lo-tui-xach", "vat-lieu-da-keo",
+        "quy-trinh-san-xuat", "bao-tri-sua-loi", "may-dap-in-logo"
+    )
 
     fun answer(context: Context, rawQuery: String): String? {
         if (rawQuery.isBlank()) return null
@@ -19,11 +28,11 @@ internal object NativeOfflineKnowledgeEngine {
                 Context.MODE_PRIVATE
             )
             val entries = ArrayList<NativeOfflineKnowledgeMatcher.Entry>()
-            for ((key, rawValue) in preferences.all) {
-                if (!key.startsWith(STORAGE_PREFIX) || rawValue !is String || rawValue.isBlank()) continue
-                val expectedPackId = key.removePrefix(STORAGE_PREFIX)
+            for (packId in SUPPORTED_PACK_IDS) {
+                val rawValue = preferences.getString(STORAGE_PREFIX + packId, null) ?: continue
+                if (rawValue.isBlank()) continue
                 val pack = JSONObject(rawValue)
-                if (pack.optString("id") != expectedPackId) continue
+                if (pack.optString("id") != packId) continue
                 val packEntries = pack.optJSONArray("entries") ?: continue
                 for (index in 0 until packEntries.length()) {
                     val item = packEntries.optJSONObject(index) ?: continue
@@ -39,7 +48,8 @@ internal object NativeOfflineKnowledgeEngine {
                     entries.add(NativeOfflineKnowledgeMatcher.Entry(question, answer, keywords))
                 }
             }
-            NativeOfflineKnowledgeMatcher.search(rawQuery, entries)?.answer
+            val match = NativeOfflineKnowledgeMatcher.search(rawQuery, entries) ?: return null
+            "Theo thư viện kiến thức offline — ${match.title}:\\n${match.answer}\\n\\n(Lưu ý: kiến thức tham khảo; đối chiếu tài liệu nhà sản xuất hoặc quy định hiện hành khi áp dụng.)"
         } catch (_: Exception) {
             // Invalid/unavailable Preferences cache must never block the existing React knowledge path.
             null

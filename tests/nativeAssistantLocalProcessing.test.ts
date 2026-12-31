@@ -47,7 +47,10 @@ const nativeKnowledgeEngine = readFileSync('android/app/src/main/java/com/viluon
 const nativeKnowledgeMatcher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeOfflineKnowledgeMatcher.java', 'utf8');
 assert.ok(nativeKnowledgeEngine.includes('CapacitorStorage'), 'Native offline knowledge must read the existing Capacitor Preferences group.');
 assert.ok(nativeKnowledgeEngine.includes('vl_offline_knowledge_pack_v1_'), 'Native offline knowledge must retain the existing pack storage keys.');
+assert.ok(nativeKnowledgeEngine.includes('SUPPORTED_PACK_IDS'), 'Native offline search must use only the 21 packs exposed by the existing React catalogue.');
+assert.ok(nativeKnowledgeEngine.includes('bách-khoa') && nativeKnowledgeEngine.includes('may-dap-in-logo'), 'Native offline allowlist must cover the existing general and specialist knowledge packs.');
 assert.ok(nativeKnowledgeEngine.includes('getSharedPreferences'), 'Native offline knowledge must read the persisted packs without rewriting them.');
+assert.ok(nativeKnowledgeEngine.includes('Theo thư viện kiến thức offline'), 'Native offline answers must preserve the existing attribution and reference warning.');
 assert.ok(nativeKnowledgeMatcher.includes('Match second = matches.get(1);') && nativeKnowledgeMatcher.includes('second.score >= best.score * 0.85'), 'Native knowledge search must retain the existing ambiguity guard.');
 const machineCatalogSource = readFileSync('src/data/machineCatalog.ts', 'utf8');
 const nativeMachineCatalog = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMachineCatalog.java', 'utf8');
