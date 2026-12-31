@@ -203,7 +203,7 @@ async function searchYouTubeDataApi(
         thumbnails?: { high?: { url?: string }; medium?: { url?: string }; default?: { url?: string } };
       };
     }>;
-  }>(url, 10000);
+  }>(url, kind === 'movie' ? 6500 : 10000);
 
   if (!data?.items?.length) return [];
 
