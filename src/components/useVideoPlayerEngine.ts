@@ -5,7 +5,7 @@ import {
   MediaPlayerState, nextVideoTrack, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
-import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, getBridge } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeUpdateMediaSession, nativeClearMediaSession, getBridge } from '../utils/capacitorBridge';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -376,7 +376,21 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (cancelled || playerRef.current !== event.target) return;
               try {
               if (event.data === 1) {
-                if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(true);
+                if (isNativeAndroid() && singleWebViewYouTube) {
+                  void nativeSetWebViewMediaPlaybackActive(true);
+                  const duration = Math.max(0, Number(event.target.getDuration()) || 0);
+                  const position = Math.max(0, Number(event.target.getCurrentTime()) || 0);
+                  nativeUpdateMediaSession({
+                    title: getMediaPlayerState().video.currentTrack?.title || 'YouTube',
+                    artist: getMediaPlayerState().video.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+                    channel: 'video',
+                    playing: true,
+                    positionMs: Math.round(position * 1000),
+                    durationMs: Math.round(duration * 1000),
+                    hasNext: getMediaPlayerState().video.currentIndex < getMediaPlayerState().video.queue.length - 1,
+                    hasPrevious: getMediaPlayerState().video.currentIndex > 0,
+                  });
+                }
                 pauseRequestedByInterruptRef.current = false;
                 const duration = event.target.getDuration();
                 audioTaskManager.notifyMediaPlaybackState(true, false);
@@ -402,13 +416,28 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   }, 350);
                   return;
                 }
-                if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
+                if (isNativeAndroid() && singleWebViewYouTube) {
+                  void nativeSetWebViewMediaPlaybackActive(false);
+                  const duration = Math.max(0, Number(event.target.getDuration()) || 0);
+                  const position = Math.max(0, Number(event.target.getCurrentTime()) || 0);
+                  nativeUpdateMediaSession({
+                    title: getMediaPlayerState().video.currentTrack?.title || 'YouTube',
+                    artist: getMediaPlayerState().video.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+                    channel: 'video',
+                    playing: false,
+                    positionMs: Math.round(position * 1000),
+                    durationMs: Math.round(duration * 1000),
+                  });
+                }
                 const interrupted = pauseRequestedByInterruptRef.current;
                 pauseRequestedByInterruptRef.current = false;
                 audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
                 _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
               } else if (event.data === 0) {
-                if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
+                if (isNativeAndroid() && singleWebViewYouTube) {
+                  void nativeSetWebViewMediaPlaybackActive(false);
+                  nativeClearMediaSession();
+                }
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const current = getMediaPlayerState().video;
                 if (current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
