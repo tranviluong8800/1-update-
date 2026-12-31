@@ -1094,6 +1094,14 @@ public final class EmbeddedBrowserManager {
                     android.util.Log.w("ViLuongWebView", "Could not persist background media preference", error);
                 }
             }
+            if (webView != null && webView.getSettings() != null) {
+                try {
+                    webView.getSettings().setMediaPlaybackRequiresUserGesture(
+                        !enabled && !isYouTubeMediaUrl(webView.getUrl()));
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not apply background playback gesture preference", error);
+                }
+            }
             if (enabled && browserMediaPlaying && webView != null) {
                 try {
                     android.content.Context app = webView.getContext().getApplicationContext();
@@ -1164,6 +1172,17 @@ public final class EmbeddedBrowserManager {
                 browserMediaArtist = artist;
                 browserMediaPositionMs = positionMs;
                 browserMediaDurationMs = durationMs;
+                if (playing && browserMediaBackgroundEnabled) {
+                    // The user has already initiated playback in this page. Allow
+                    // subsequent MediaSession resume commands without another tap.
+                    try {
+                        if (owner.getSettings() != null) {
+                            owner.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                        }
+                    } catch (Throwable error) {
+                        android.util.Log.w("ViLuongWebView", "Could not enable user-started background media resume", error);
+                    }
+                }
 
                 long now = SystemClock.elapsedRealtime();
                 if (now - lastBrowserMediaPublishAtMs >= 900L || !playing) {
