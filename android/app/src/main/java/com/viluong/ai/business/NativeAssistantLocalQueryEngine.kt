@@ -86,9 +86,9 @@ object NativeAssistantLocalQueryEngine {
                         "Có ${unpaid.size} đơn chưa thanh toán đủ; tổng số tiền còn phải thu là ${formatMoney(outstanding)}."
                     }
                     NativeAssistantQueryMatcher.QueryKind.CUSTOMER_DEBT -> {
-                        val rows = repository.customers(accountUid)
-                        val outstanding = rows.sumOf { it.optDouble("totalDebt", 0.0).coerceAtLeast(0.0) }
-                        "Tổng công nợ theo hồ sơ khách hàng đang lưu là ${formatMoney(outstanding)}."
+                        val rows = repository.orders(accountUid)
+                        val outstanding = rows.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
+                        "Tổng công nợ khách hàng theo các đơn hàng đang lưu là ${formatMoney(outstanding)}."
                     }
                     NativeAssistantQueryMatcher.QueryKind.CUSTOMERS_WITH_DEBT -> {
                         val debtors = repository.customers(accountUid)
