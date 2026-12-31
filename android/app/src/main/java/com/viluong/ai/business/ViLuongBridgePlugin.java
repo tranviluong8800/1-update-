@@ -462,6 +462,24 @@ public class ViLuongBridgePlugin extends Plugin {
         return false;
     }
 
+    /** Publishes a read-only answer produced by the Native Room assistant engine. */
+    public static boolean emitNativeAssistantLocalReply(String userText, String replyText) {
+        if (userText == null || userText.trim().isEmpty() || replyText == null || replyText.trim().isEmpty()) return false;
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst == null) return false;
+        try {
+            JSObject data = new JSObject();
+            data.put("userText", userText.trim());
+            data.put("replyText", replyText.trim());
+            data.put("source", "native_room");
+            inst.notifyListeners("nativeAssistantLocalReply", data, true);
+            return true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not publish Native Room assistant reply", error);
+            return false;
+        }
+    }
+
     public static void emitMachinePaymentAlertAction(
             Context context, String action, String notificationId, String profileId,
             String packageName, String appName, String sender, String message, boolean bankSource

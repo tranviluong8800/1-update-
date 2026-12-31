@@ -776,6 +776,7 @@ export interface ViLuongBridgePlugin {
       | 'nativeNotification'
       | 'machinePaymentAlertAction'
       | 'nativeVoiceCommand'
+      | 'nativeAssistantLocalReply'
       | 'floatingBubbleState'
       | 'nativeTtsState'
       | 'permissionsMayHaveChanged'

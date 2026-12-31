@@ -242,8 +242,20 @@ internal fun NativeAssistantScreen(uid: String) {
         busy = true
         status = "Đang xử lý câu hỏi..."
         input = ""
-        val delivered = ViLuongBridgePlugin.emitNativeVoiceCommand(0L, command, false, "native_shell")
-        if (!delivered) status = "Đã xếp lệnh chờ đồng bộ với Trợ lý AI"
+        fun continueWithExistingAssistant() {
+            val delivered = ViLuongBridgePlugin.emitNativeVoiceCommand(0L, command, false, "native_shell")
+            if (!delivered) status = "Đã xếp lệnh chờ đồng bộ với Trợ lý AI"
+        }
+        val nativeHandled = NativeAssistantLocalQueryEngine.tryHandle(context.applicationContext, uid, command) { reply ->
+            handler.post {
+                if (reply.isNotBlank() && ViLuongBridgePlugin.emitNativeAssistantLocalReply(command, reply)) {
+                    status = "Đã xử lý trực tiếp bằng dữ liệu Room trên Android"
+                } else {
+                    continueWithExistingAssistant()
+                }
+            }
+        }
+        if (!nativeHandled) continueWithExistingAssistant()
     }
 
     fun beginRecognition() {

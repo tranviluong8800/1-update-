@@ -2724,6 +2724,7 @@ export default function App() {
     if (!bridge?.addListener) return;
     let wakeHandle: { remove: () => Promise<void> } | null = null;
     let voiceCmdHandle: { remove: () => Promise<void> } | null = null;
+    let nativeAssistantReplyHandle: { remove: () => Promise<void> } | null = null;
     let bubbleStateHandle: { remove: () => Promise<void> } | null = null;
     let permsHandle: { remove: () => Promise<void> } | null = null;
     let lockStateHandle: { remove: () => Promise<void> } | null = null;
@@ -2882,6 +2883,45 @@ export default function App() {
       })
       .then((h) => {
         wakeHandle = h;
+      })
+      .catch(() => {});
+
+    bridge
+      .addListener('nativeAssistantLocalReply', (payload) => {
+        const userText = typeof payload?.userText === 'string' ? payload.userText.trim() : '';
+        const replyText = typeof payload?.replyText === 'string' ? payload.replyText.trim() : '';
+        if (!userText || !replyText) return;
+        const timestamp = new Date().toISOString();
+        const messageId = Date.now();
+        setMessages((previous) => [
+          ...previous,
+          {
+            id: `msg-${messageId}-native-user`,
+            role: 'user',
+            text: userText,
+            timestamp,
+          },
+          {
+            id: `msg-${messageId}-native-reply`,
+            role: 'assistant',
+            text: replyText,
+            timestamp,
+            actionSummary: 'Trả lời trực tiếp từ Native Room',
+          },
+        ]);
+        const currentSettings = settingsRef.current;
+        if (currentSettings.assistantReadAloud && currentSettings.assistantEnabled) {
+          speakVietnamese(replyText, {
+            volume: currentSettings.assistantVolume,
+            persona: currentSettings.voicePersona,
+            enabled: true,
+            interrupt: false,
+            channel: 'assistant',
+          });
+        }
+      })
+      .then((h) => {
+        nativeAssistantReplyHandle = h;
       })
       .catch(() => {});
 
@@ -3111,6 +3151,7 @@ export default function App() {
       unsubBgState();
       wakeHandle?.remove().catch(() => {});
       voiceCmdHandle?.remove().catch(() => {});
+      nativeAssistantReplyHandle?.remove().catch(() => {});
       bubbleStateHandle?.remove().catch(() => {});
       permsHandle?.remove().catch(() => {});
       lockStateHandle?.remove().catch(() => {});

@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const nativeEngine = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeAssistantLocalQueryEngine.kt',
+  'utf8'
+);
+const nativeScreen = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeAssistantSettingsScreens.kt',
+  'utf8'
+);
+const bridge = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
+  'utf8'
+);
+const bridgeTypes = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
+
+assert.ok(nativeEngine.includes('NativeSalesRepository'), 'Native assistant reads the Native sales repository.');
+assert.ok(nativeEngine.includes('repository.orders(accountUid)'), 'Order summaries must read Room order payloads.');
+assert.ok(nativeEngine.includes('repository.customers(accountUid)'), 'Customer summaries must read Room customer payloads.');
+assert.ok(nativeEngine.includes('repository.inventory(accountUid)'), 'Inventory summaries must read Room inventory payloads.');
+assert.ok(nativeEngine.includes('NativeSalesRepository.sharedExecutor()'), 'Room reads must use the shared serialized Native executor.');
+assert.ok(nativeEngine.includes('ORDER_COUNT') && nativeEngine.includes('ORDER_VALUE'), 'A first read-only order query slice must be available.');
+assert.ok(nativeEngine.includes('CUSTOMER_COUNT') && nativeEngine.includes('INVENTORY_SUMMARY'), 'Customer and inventory summaries must be available natively.');
+assert.ok(nativeEngine.includes('return null'), 'Unsupported prompts must be left to the existing assistant engine.');
+assert.ok(nativeScreen.includes('NativeAssistantLocalQueryEngine.tryHandle'), 'Native Assistant must try the Native engine before dispatching to React.');
+assert.ok(nativeScreen.includes('continueWithExistingAssistant()'), 'Unsupported or unavailable Native handling must preserve the existing assistant fallback.');
+assert.ok(bridge.includes('notifyListeners("nativeAssistantLocalReply"'), 'Native replies must be returned over a distinct bridge event.');
+assert.ok(bridgeTypes.includes("'nativeAssistantLocalReply'"), 'The new Native reply event must be represented in the typed bridge contract.');
+assert.ok(app.includes("addListener('nativeAssistantLocalReply'"), 'The app must receive Native assistant replies.');
+assert.ok(app.includes("actionSummary: 'Trả lời trực tiếp từ Native Room'"), 'Native answers must enter the shared chat history.');
+assert.ok(app.includes("saveStorageSafe('vl_chat_messages', messages)"), 'Native assistant replies must use the existing persistent chat history.');
+console.log('Native assistant local processing route: passed.');
