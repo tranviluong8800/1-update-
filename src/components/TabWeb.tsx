@@ -679,14 +679,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setUnifiedVideoFullscreen(true);
   };
 
-  const openVideoPopup = (event?: React.SyntheticEvent<HTMLButtonElement>) => {
-    event?.preventDefault();
-    event?.stopPropagation();
-    if (videoPopupOpen) return;
-    setVideoPopupOpen(true);
-    setVideoPopupCollapsed(true);
-  };
-
   function setUnifiedVideoFullscreen(active: boolean): void {
     setVideoFullscreen(active);
     if (active) {
@@ -1450,9 +1442,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupCollapsed
                 ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(52vw,208px)] max-w-[208px] -translate-x-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
-                : videoPopupOpen
-                  ? 'fixed left-1/2 top-[46%] z-[2147483000] m-0 flex w-[min(82vw,340px)] max-h-[58dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain rounded-[20px] border border-white/60 bg-gradient-to-br from-[#102653]/95 via-[#263A8C]/95 to-[#5527A6]/95 p-2 text-white shadow-[0_18px_54px_rgba(20,30,100,.55)] backdrop-blur-2xl'
-                  : "vl-video-inline-compact relative mx-auto grid w-full max-w-[760px] grid-cols-[minmax(0,1.08fr)_minmax(0,.92fr)] grid-rows-[auto_minmax(0,1fr)] items-stretch gap-2 overflow-hidden rounded-[22px] border border-white/70 bg-gradient-to-br from-sky-400/20 via-indigo-500/20 to-violet-500/25 p-2 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.14)] backdrop-blur-2xl"}
+                : "vl-video-inline-compact relative mx-auto grid w-full max-w-[760px] grid-cols-[minmax(0,1.08fr)_minmax(0,.92fr)] grid-rows-[auto_minmax(0,1fr)] items-stretch gap-2 overflow-hidden rounded-[22px] border border-white/70 bg-gradient-to-br from-sky-400/20 via-indigo-500/20 to-violet-500/25 p-2 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.14)] backdrop-blur-2xl"}
           >
 
             {videoPopupCollapsed && (
@@ -1607,22 +1597,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <Maximize2 className="h-4 w-4" />
                       <span>Toàn màn hình</span>
                     </button>
-                    {!videoPopupOpen && (
-                      <button
-                        type="button"
-                        onPointerDown={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          if (event.isPrimary) openVideoPopup(event);
-                        }}
-                        aria-label="Mở Popup video"
-                        title="Popup"
-                        className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700 pointer-events-auto touch-manipulation"
-                      >
-                        <Maximize2 className="h-4 w-4" />
-                        <span>Popup</span>
-                      </button>
-                    )}
+
                     <details className="relative">
                       <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full border border-white/50 bg-slate-900/80 text-white shadow-lg">⋯</summary>
                       <div className="absolute right-0 top-10 z-50 min-w-[170px] rounded-xl border border-white/30 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur-xl">
@@ -1631,7 +1606,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         {videoPopupOpen && <button type="button" onClick={async () => { const currentTrack = playerState.video.currentTrack; const useNativeMedia3 = Boolean(currentTrack?.directPlaybackUrl); const result = await nativeEnterVideoPictureInPicture(useNativeMedia3); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
                       </div>
                     </details>
-                    {videoPopupOpen && <button type="button" onClick={() => closeVideoPopup()} aria-label="Đóng popup video" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>}
+
                   </>
                 )}
               </div>
