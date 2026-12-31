@@ -135,11 +135,11 @@ internal object NativeAssistantLocalQueryEngine {
                             buildString {
                                 append("Lịch sử máy đã bán và khách hàng tương ứng:")
                                 soldOrders.take(10).forEach { order ->
-                                    append("\\n• ").append(order.optString("productName", "Máy"))
+                                    append("\n• ").append(order.optString("productName", "Máy"))
                                         .append(" → ").append(order.optString("customerName", "Khách"))
                                         .append(" (#").append(order.optString("orderCode", "")).append(")")
                                 }
-                                if (soldOrders.size > 10) append("\\nCòn ").append(soldOrders.size - 10).append(" đơn cũ hơn.")
+                                if (soldOrders.size > 10) append("\nCòn ").append(soldOrders.size - 10).append(" đơn cũ hơn.")
                             }
                         }
                     }
