@@ -2891,6 +2891,11 @@ export default function App() {
         const userText = typeof payload?.userText === 'string' ? payload.userText.trim() : '';
         const replyText = typeof payload?.replyText === 'string' ? payload.replyText.trim() : '';
         if (!userText || !replyText) return;
+        const sessionId = Number(payload?.sessionId || 0);
+        if (sessionId > 0) {
+          nativeAcknowledgeVoiceCommand(sessionId);
+          setActiveNativeBubbleSession(sessionId);
+        }
         const timestamp = new Date().toISOString();
         const messageId = Date.now();
         setMessages((previous) => [
@@ -2918,6 +2923,9 @@ export default function App() {
             interrupt: false,
             channel: 'assistant',
           });
+        } else if (sessionId > 0) {
+          nativeUpdateFloatingBubbleState('idle', '', sessionId);
+          setActiveNativeBubbleSession(null);
         }
       })
       .then((h) => {
@@ -2938,6 +2946,9 @@ export default function App() {
           nativeUpdateFloatingBubbleState('thinking', locked ? 'Đang xử lý lệnh...' : String(cmd || '').slice(0, 78), sessionId);
         }
         setIsScreenLocked(locked);
+        // The Native engine owns supported foreground queries; this event only
+        // acknowledges the microphone session and updates the existing bubble UI.
+        if (payload?.nativeProcessing === true) return;
 
         if (locked) {
           // Route the requested device controls and non-sending UI actions to the

@@ -454,17 +454,24 @@ public class ViLuongBridgePlugin extends Plugin {
                         || NativeMachineCatalog.answer(clean) != null
                         || NativeAssistantQueryMatcher.classify(clean) != null);
                 if (nativeCandidate) {
-                    boolean accepted = NativeAssistantLocalQueryEngine.tryHandle(
-                        activity.getApplicationContext(), uid.trim(), clean, reply -> {
-                            boolean published = reply != null && !reply.trim().isEmpty()
-                                && emitNativeAssistantLocalReply(clean, reply);
-                            if (!published) {
-                                dispatchNativeVoiceCommandToWeb(sessionId, clean, isLocked, trig);
-                            }
-                            return kotlin.Unit.INSTANCE;
-                        }
+                    // Keep the existing wake-session acknowledgement and bubble UI alive,
+                    // but tell the Web assistant not to execute this command a second time.
+                    boolean uiNotified = dispatchNativeVoiceCommandToWeb(
+                        sessionId, clean, isLocked, trig, true
                     );
-                    if (accepted) return true;
+                    if (uiNotified) {
+                        boolean accepted = NativeAssistantLocalQueryEngine.tryHandle(
+                            activity.getApplicationContext(), uid.trim(), clean, reply -> {
+                                boolean published = reply != null && !reply.trim().isEmpty()
+                                    && emitNativeAssistantLocalReply(clean, reply, sessionId);
+                                if (!published) {
+                                    dispatchNativeVoiceCommandToWeb(sessionId, clean, isLocked, trig, false);
+                                }
+                                return kotlin.Unit.INSTANCE;
+                            }
+                        );
+                        if (accepted) return true;
+                    }
                 }
             } catch (Throwable error) {
                 Log.w(TAG, "Native assistant routing failed; preserving the existing Web assistant route", error);
@@ -479,6 +486,16 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean isLocked,
         String trig
     ) {
+        return dispatchNativeVoiceCommandToWeb(sessionId, clean, isLocked, trig, false);
+    }
+
+    private static boolean dispatchNativeVoiceCommandToWeb(
+        long sessionId,
+        String clean,
+        boolean isLocked,
+        String trig,
+        boolean nativeProcessing
+    ) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null) {
             try {
@@ -487,6 +504,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 data.put("text", clean);
                 data.put("isLocked", isLocked);
                 data.put("trigger", trig);
+                data.put("nativeProcessing", nativeProcessing);
                 inst.notifyListeners("nativeVoiceCommand", data, true);
                 return true;
             } catch (Throwable ignored) {
@@ -501,6 +519,10 @@ public class ViLuongBridgePlugin extends Plugin {
 
     /** Publishes a read-only answer produced by the Native Room assistant engine. */
     public static boolean emitNativeAssistantLocalReply(String userText, String replyText) {
+        return emitNativeAssistantLocalReply(userText, replyText, 0L);
+    }
+
+    public static boolean emitNativeAssistantLocalReply(String userText, String replyText, long sessionId) {
         if (userText == null || userText.trim().isEmpty() || replyText == null || replyText.trim().isEmpty()) return false;
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst == null) return false;
@@ -508,7 +530,8 @@ public class ViLuongBridgePlugin extends Plugin {
             JSObject data = new JSObject();
             data.put("userText", userText.trim());
             data.put("replyText", replyText.trim());
-            data.put("source", "native_room");
+            data.put("source", "native_assistant");
+            data.put("sessionId", sessionId);
             inst.notifyListeners("nativeAssistantLocalReply", data, true);
             return true;
         } catch (Throwable error) {
