@@ -8494,7 +8494,7 @@ export default function App() {
 
       {activeProactiveBanner &&
         (activeProactiveBanner.group === 'bank_transfer' || activeProactiveBanner.group === 'deposit_debt') && (
-        <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+12px)] z-[95] flex justify-center pointer-events-none">
+        <div className="fixed inset-x-3 top-[12%] z-[95] flex justify-center pointer-events-none">
           <section
             role="dialog"
             aria-label="Thông báo thanh toán máy đang chờ xử lý"
