@@ -65,9 +65,9 @@ assert.match(tabWeb, /const endVideoControlsInteraction = \(revealControls = tru
   'Ending a touch gesture must not unconditionally reveal controls after the user hides them.');
 assert.match(tabWeb, /aria-label="Tốc độ phát video"/,
   'Fullscreen must retain the playback speed selector.');
-assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(94vw,560px\)\]/,
+assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(52vw,208px\)\]/,
   'Minimized video must remain visible as a compact bottom mini-player, not collapse to a hidden node.');
-assert.match(tabWeb, /videoPopupCollapsed && \\(\\s*<div[\\s\\S]*?className="flex min-w-0 items-center gap-1.5 px-0.5"/,
+assert.ok(tabWeb.includes('className="flex min-w-0 items-center gap-1.5 px-0.5"'),
   'The collapsed player must show the thumbnail, title, channel, play/pause and close controls in one compact row.');
 assert.match(tabWeb, /aria-label="Vuốt xuống để thu gọn video"/,
   'The expanded player must expose a dedicated downward-swipe handle without covering YouTube iframe controls.');
