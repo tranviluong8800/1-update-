@@ -100,10 +100,10 @@ internal object NativeAssistantLocalQueryEngine {
                                 append("Có ${debtors.size} khách hàng còn công nợ:")
                                 debtors.take(10).forEach { customer ->
                                     val name = customer.optString("name", "Khách hàng").ifBlank { "Khách hàng" }
-                                    append("\\n• ").append(name).append(": ")
+                                    append("\n• ").append(name).append(": ")
                                         .append(formatMoney(customer.optDouble("totalDebt", 0.0)))
                                 }
-                                if (debtors.size > 10) append("\\nCòn ").append(debtors.size - 10).append(" khách khác.")
+                                if (debtors.size > 10) append("\nCòn ").append(debtors.size - 10).append(" khách khác.")
                             }
                         }
                     }
@@ -117,18 +117,19 @@ internal object NativeAssistantLocalQueryEngine {
                         buildString {
                             append("Có ${withoutDeposit.size} đơn chưa ghi nhận tiền cọc.")
                             withoutDeposit.take(8).forEach { order ->
-                                append("\\n• #").append(order.optString("orderCode", order.optString("id", "")))
+                                append("\n• #").append(order.optString("orderCode", order.optString("id", "")))
                                     .append(" — ").append(order.optString("customerName", "Khách"))
                                     .append(" — ").append(order.optString("productName", "Máy"))
                                     .append(": còn ").append(formatMoney(order.optDouble("remainingAmount", 0.0)))
                             }
-                            if (withoutDeposit.size > 8) append("\\nCòn ").append(withoutDeposit.size - 8).append(" đơn khác.")
+                            if (withoutDeposit.size > 8) append("\nCòn ").append(withoutDeposit.size - 8).append(" đơn khác.")
                         }
                     }
                     NativeAssistantQueryMatcher.QueryKind.CUSTOMER_PURCHASE_COUNT -> {
                         val customers = repository.customers(accountUid)
                         val matched = customers.filter { customer ->
-                            NativeCustomerPhoneMatcher.containsName(rawCommand, customer.optString("name", ""))
+                            val savedName = customer.optString("name", "").trim()
+                            savedName.isNotEmpty() && NativeCustomerPhoneMatcher.containsName(rawCommand, savedName)
                         }
                         if (matched.size != 1) {
                             if (matched.isEmpty()) {
@@ -161,10 +162,10 @@ internal object NativeAssistantLocalQueryEngine {
                             buildString {
                                 append(customerName).append(" đã mua ").append(purchases.size).append(" đơn/máy.")
                                 purchases.take(5).forEach { order ->
-                                    append("\\n• ").append(order.optString("productName", "Máy"))
+                                    append("\n• ").append(order.optString("productName", "Máy"))
                                         .append(" (#").append(order.optString("orderCode", "")).append(")")
                                 }
-                                if (purchases.size > 5) append("\\nCòn ").append(purchases.size - 5).append(" đơn cũ hơn.")
+                                if (purchases.size > 5) append("\nCòn ").append(purchases.size - 5).append(" đơn cũ hơn.")
                             }
                         }
                     }
