@@ -30,6 +30,11 @@ internal object NativeAssistantLocalQueryEngine {
             onResult(machineCatalogReply)
             return true
         }
+        val offlineKnowledgeReply = NativeOfflineKnowledgeEngine.answer(context.applicationContext, rawCommand)
+        if (offlineKnowledgeReply != null) {
+            onResult(offlineKnowledgeReply)
+            return true
+        }
         val kind = NativeAssistantQueryMatcher.classify(rawCommand)
         val accountUid = uid.trim()
         if (kind == null || accountUid.isEmpty()) return false

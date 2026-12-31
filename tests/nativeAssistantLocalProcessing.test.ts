@@ -35,6 +35,13 @@ assert.ok(nativeMatcher.includes('"cap nhat "'), 'Record-mutation requests must 
 assert.ok(nativeEngine.includes('NativeAssistantQueryMatcher.classify(rawCommand)'), 'Native assistant must use the deterministic Java query matcher.');
 assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'Offline arithmetic must be processed in Native before falling back to React.');
 assert.ok(nativeEngine.includes('NativeMachineCatalog.answer(rawCommand)'), 'Offline machine catalogue and combo queries must be processed in Native.');
+assert.ok(nativeEngine.includes('NativeOfflineKnowledgeEngine.answer(context.applicationContext, rawCommand)'), 'Offline knowledge packs must be queried by Native before the existing React fallback.');
+const nativeKnowledgeEngine = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeOfflineKnowledgeEngine.kt', 'utf8');
+const nativeKnowledgeMatcher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeOfflineKnowledgeMatcher.java', 'utf8');
+assert.ok(nativeKnowledgeEngine.includes('CapacitorStorage'), 'Native offline knowledge must read the existing Capacitor Preferences group.');
+assert.ok(nativeKnowledgeEngine.includes('vl_offline_knowledge_pack_v1_'), 'Native offline knowledge must retain the existing pack storage keys.');
+assert.ok(nativeKnowledgeEngine.includes('getSharedPreferences'), 'Native offline knowledge must read the persisted packs without rewriting them.');
+assert.ok(nativeKnowledgeMatcher.includes('matches[1].score >= best.score * 0.85'), 'Native knowledge search must retain the existing ambiguity guard.');
 const machineCatalogSource = readFileSync('src/data/machineCatalog.ts', 'utf8');
 const nativeMachineCatalog = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMachineCatalog.java', 'utf8');
 const catalogEntries = [...machineCatalogSource.matchAll(/id: '([^']+)'[\s\S]*?name: '([^']+)'[\s\S]*?category: '([^']+)'[\s\S]*?price: (\d+)/g)];
