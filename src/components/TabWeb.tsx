@@ -1439,10 +1439,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
             data-vl-video-player="true"
             data-vl-oneplay-ui="true"
             className={videoFullscreen
-              ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
+              ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 text-white shadow-none'
               : videoPopupCollapsed
                 ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(52vw,208px)] max-w-[208px] -translate-x-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
-                : "vl-video-inline-compact relative mx-auto block aspect-[4/3] w-full max-w-[760px] overflow-hidden rounded-[22px] border border-white/70 bg-black p-0 text-white shadow-[0_12px_34px_rgba(58,75,180,.14)] backdrop-blur-2xl"}
+                : "vl-video-inline-compact relative mx-auto block aspect-[4/3] w-full max-w-[760px] overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"}
           >
 
             {videoPopupCollapsed && (
@@ -1500,17 +1500,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               data-vl-video-controls-top="true"
-              className={`${videoPopupCollapsed ? 'hidden' : ''} relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/35 p-2 shadow-[0_8px_30px_rgba(0,0,0,.25)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : 'absolute left-2 right-2 top-2 z-30 rounded-xl border border-white/20 bg-slate-950/55 p-1.5 backdrop-blur-xl'} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`${videoPopupCollapsed ? 'hidden' : ''} relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/35 bg-sky-100/15 p-2 shadow-[0_8px_30px_rgba(20,40,100,.16)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : 'absolute left-2 right-2 top-2 z-30 rounded-xl border border-white/55 bg-gradient-to-r from-sky-100/35 via-white/25 to-violet-100/35 p-1.5 text-slate-900 shadow-[0_4px_18px_rgba(30,60,120,.12)] backdrop-blur-2xl'} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="vl-video-inline-brand flex min-w-0 flex-1 items-center gap-2">
-                <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-2.5 py-1.5 text-white shadow-sm backdrop-blur-xl">
+                <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/60 bg-white/25 px-2.5 py-1.5 text-blue-950 shadow-sm backdrop-blur-xl">
                   <Film className="h-4 w-4" /><span className="text-[11px] font-black tracking-wide">ONE PLAY</span>
                 </div>
-                <div className={`min-w-0 truncate text-[10px] font-extrabold tracking-[0.16em] text-white`}>TRÌNH PHÁT VIDEO</div>
+                <div className={`min-w-0 truncate text-[10px] font-extrabold tracking-[0.16em] text-blue-950`}>TRÌNH PHÁT VIDEO</div>
               </div>
               <div className="relative z-[60] flex shrink-0 items-center justify-end gap-1 pointer-events-auto">
                 {videoFullscreen && (
-                  <label className="flex h-9 items-center gap-1 rounded-full border border-white/25 bg-white/10 px-2 text-[10px] font-extrabold text-white shadow-sm backdrop-blur-xl">
+                  <label className="flex h-9 items-center gap-1 rounded-full border border-white/60 bg-white/30 px-2 text-[10px] font-extrabold text-blue-950 shadow-sm backdrop-blur-xl">
                     <span className="whitespace-nowrap">Tỷ lệ</span>
                     <select
                       value={videoDisplayMode}
@@ -1543,7 +1543,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     onChange={(event) => handleVideoQualityChange(event.target.value as MediaQualityMode)}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => event.stopPropagation()}
-                    className="h-9 max-w-[126px] rounded-full border border-white/25 bg-white/10 px-2 text-[11px] font-extrabold text-white shadow-sm backdrop-blur-xl"
+                    className="h-9 max-w-[126px] rounded-full border border-white/60 bg-white/30 px-2 text-[11px] font-extrabold text-blue-950 shadow-sm backdrop-blur-xl"
                   >
                     {VIDEO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value} className="text-slate-900">{option.label}</option>)}
                   </select>
@@ -1577,12 +1577,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       }}
                       aria-label="Chuyển video sang chế độ tai nghe"
                       title="Chế độ tai nghe"
-                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white shadow-sm backdrop-blur-xl"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/60 bg-white/30 text-blue-950 shadow-sm backdrop-blur-xl"
                     >
                       <Headphones className="h-4 w-4" />
                     </button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/25 bg-white/10 px-2.5 text-[11px] font-extrabold text-white shadow-sm backdrop-blur-xl"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => closeVideoPopup()} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-rose-400 shadow-sm backdrop-blur-xl"><X className="h-4 w-4" /></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/60 bg-white/30 px-2.5 text-blue-950 shadow-sm backdrop-blur-xl"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => closeVideoPopup()} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-rose-200/80 bg-rose-500/15 text-rose-600 shadow-sm backdrop-blur-xl"><X className="h-4 w-4" /></button>
                   </>
                 ) : (
                   <>
@@ -1616,16 +1616,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
               data-video-display={videoDisplayMode}
               className={videoFullscreen
                 ? 'vl-video-fullscreen-stage absolute inset-0 flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-none'
-                : 'absolute inset-x-0 top-0 bottom-[34%] overflow-hidden rounded-[11px] border border-white/75 bg-black shadow-[0_5px_16px_rgba(15,23,70,.28)] ring-1 ring-blue-300/25'}
+                : 'absolute inset-x-0 top-0 bottom-[34%] overflow-hidden rounded-[11px] border border-white/75 bg-transparent shadow-[0_5px_16px_rgba(15,23,70,.18)] ring-1 ring-blue-300/25'}
             >
               <div
                 ref={videoYtHostRef}
                 className={videoFullscreen
                   ? 'vl-video-fullscreen-host absolute inset-0 h-full w-full overflow-hidden bg-black'
-                  : 'absolute inset-0 h-full w-full overflow-hidden bg-black'}
+                  : 'absolute inset-0 h-full w-full overflow-hidden bg-transparent'}
               />
               {videoFullscreen && (videoSeekDraft !== null || videoBrightnessDraft !== null) && (
-                <div className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/25 bg-slate-950/85 px-5 py-3 text-center text-white shadow-2xl backdrop-blur-xl">
+                <div className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/25 bg-slate-950/55 px-5 py-3 text-center text-white shadow-2xl backdrop-blur-2xl">
                   {videoSeekDraft !== null ? (
                     <>
                       <div className="text-[10px] font-bold uppercase tracking-wider text-white/65">Đang tua</div>
@@ -1717,7 +1717,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               </div>
             )}
 
-            <div data-vl-video-controls-bottom="true" data-vl-oneplay-controls="true" className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-transparent px-3 pb-[calc(env(safe-area-inset-bottom)+4px)] pt-1 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : 'absolute bottom-0 left-0 right-0 z-30 h-[34%] overflow-hidden rounded-t-xl border-t border-white/30 bg-gradient-to-b from-slate-900/75 to-slate-950/95 px-2 pb-1 pt-2 text-white shadow-[0_-8px_24px_rgba(0,0,0,.25)] backdrop-blur-md'}>
+            <div data-vl-video-controls-bottom="true" data-vl-oneplay-controls="true" className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-transparent px-3 pb-[calc(env(safe-area-inset-bottom)+4px)] pt-1 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : 'absolute bottom-0 left-0 right-0 z-30 h-[34%] overflow-hidden rounded-t-xl border-t border-white/65 bg-gradient-to-b from-sky-100/55 via-indigo-100/60 to-violet-200/70 px-2 pb-1 pt-2 text-blue-950 shadow-[0_-8px_24px_rgba(35,65,145,.16)] backdrop-blur-2xl'}>
               <div
                 onPointerDown={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
                 onPointerUp={() => endVideoControlsInteraction()}
@@ -1729,12 +1729,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 {videoFullscreen ? (
                   <div className="w-full space-y-1.5 text-white">
                     <div className="flex min-h-9 items-center justify-end gap-2.5">
-                      <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">−10</button>
-                      <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipBack className="h-4 w-4" /></button>
-                      <button type="button" disabled={video.isLoading} onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }} onTouchStart={(event) => { event.stopPropagation(); }} onTouchEnd={(event) => { event.stopPropagation(); }} onClick={(event) => { event.preventDefault(); event.stopPropagation(); if (!video.isLoading) toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="pointer-events-auto relative z-50 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-sm active:bg-white/30 disabled:opacity-60">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
-                      <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipForward className="h-4 w-4" /></button>
-                      <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">+10</button>
-                      <label className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-[11px] font-bold text-white">
+                      <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 px-2 text-[11px] font-bold text-white shadow-sm backdrop-blur-xl active:bg-white/30">−10</button>
+                      <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-8 w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white shadow-sm backdrop-blur-xl disabled:opacity-40"><SkipBack className="h-4 w-4" /></button>
+                      <button type="button" disabled={video.isLoading} onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }} onTouchStart={(event) => { event.stopPropagation(); }} onTouchEnd={(event) => { event.stopPropagation(); }} onClick={(event) => { event.preventDefault(); event.stopPropagation(); if (!video.isLoading) toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="pointer-events-auto relative z-50 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-rose-200/80 bg-gradient-to-br from-rose-400 via-red-600 to-rose-800 text-white shadow-[0_4px_16px_rgba(190,24,93,.45)] active:brightness-110 disabled:opacity-60">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
+                      <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-8 w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white shadow-sm backdrop-blur-xl disabled:opacity-40"><SkipForward className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 px-2 text-[11px] font-bold text-white shadow-sm backdrop-blur-xl active:bg-white/30">+10</button>
+                      <label className="flex h-8 items-center gap-1 rounded-full border border-white/40 bg-white/20 px-2 text-[11px] font-bold text-white backdrop-blur-xl">
                         <span className="sr-only">Tốc độ phát</span>
                         <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[58px] bg-transparent text-white outline-none">
                           {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
