@@ -171,6 +171,7 @@ public final class EmbeddedBrowserManager {
     private volatile long browserMediaPositionMs = 0L;
     private volatile long browserMediaDurationMs = 0L;
     private volatile long lastBrowserMediaPublishAtMs = 0L;
+    private volatile String browserMediaDocumentToken = java.util.UUID.randomUUID().toString();
     // Keep the docked browser session alive but completely hidden while the in-app video owns fullscreen.
     private boolean mediaFullscreenSuppressed = false;
     // Preserve browser visibility while the parallel Native Compose shell covers the legacy UI.
@@ -1127,6 +1128,11 @@ public final class EmbeddedBrowserManager {
      */
     public final class BrowserMediaJavascriptBridge {
         @JavascriptInterface
+        public String getDocumentToken() {
+            return browserMediaDocumentToken;
+        }
+
+        @JavascriptInterface
         public void onMediaState(String rawPayload) {
             if (rawPayload == null || rawPayload.length() > 8192) return;
             final JSONObject payload;
@@ -1142,11 +1148,11 @@ public final class EmbeddedBrowserManager {
             final boolean video = "video".equalsIgnoreCase(payload.optString("kind", "audio"));
             final long positionMs = Math.max(0L, payload.optLong("positionMs", 0L));
             final long durationMs = Math.max(0L, payload.optLong("durationMs", 0L));
-            final String reportedPage = payload.optString("page", "");
+            final String reportedToken = payload.optString("token", "");
             mainHandler.post(() -> {
                 WebView owner = webView;
-                if (owner == null || owner.getUrl() == null) return;
-                if (!reportedPage.isEmpty() && !reportedPage.equals(owner.getUrl())) return;
+                if (owner == null || reportedToken.isEmpty()
+                    || !reportedToken.equals(browserMediaDocumentToken)) return;
                 if (!active || title.isEmpty()) {
                     clearBrowserMediaSession();
                     return;
@@ -1186,13 +1192,13 @@ public final class EmbeddedBrowserManager {
             "(function(){try{if(window.__vlBrowserMediaMonitorV1)return;window.__vlBrowserMediaMonitorV1=true;" +
             "var active=null,lastSent=0,lastState='';" +
             "function text(v){return String(v||'').trim().slice(0,180);}" +
-            "function pageUrl(){try{return window.top.location.href||location.href;}catch(e){return document.referrer||location.href;}}" +
+            "function documentToken(){try{return window.VLBrowserMedia&&window.VLBrowserMedia.getDocumentToken()||'';}catch(e){return '';}}" +
             "function choose(){if(active&&!active.ended&&active.readyState>=1)return active;" +
             "var a=[].slice.call(document.querySelectorAll('video,audio'));" +
             "var p=a.filter(function(m){return !m.paused&&!m.ended;});" +
             "if(p.length){p.sort(function(x,y){return ((y.videoWidth||y.clientWidth||1)*(y.videoHeight||y.clientHeight||1))-((x.videoWidth||x.clientWidth||1)*(x.videoHeight||x.clientHeight||1));});return p[0];}" +
             "return a.length?a[a.length-1]:null;}" +
-            "function publish(force,ended){var m=choose();if(!m){if(ended&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,page:pageUrl()}));return;}" +
+            "function publish(force,ended){var m=choose();if(!m){if(ended&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,token:documentToken()}));return;}" +
             "var playing=!m.paused&&!m.ended;var meta=(navigator.mediaSession&&navigator.mediaSession.metadata)||null;" +
             "var title=text(meta&&meta.title)||text(m.getAttribute('aria-label'))||text(m.getAttribute('title'))||text(document.title)||'Media trên website';" +
             "var site=document.querySelector('meta[property=\"og:site_name\"]');" +
@@ -1200,11 +1206,11 @@ public final class EmbeddedBrowserManager {
             "var duration=Number.isFinite(m.duration)?Math.max(0,m.duration):0;var position=Number.isFinite(m.currentTime)?Math.max(0,m.currentTime):0;" +
             "var kind=m.tagName==='VIDEO'?'video':'audio';var key=[playing,kind,title,Math.floor(position),Math.floor(duration)].join('|');" +
             "var now=Date.now();if(!force&&key===lastState&&now-lastSent<1200)return;lastState=key;lastSent=now;" +
-            "try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:true,playing:playing,kind:kind,title:title,artist:artist,positionMs:Math.round(position*1000),durationMs:Math.round(duration*1000),page:pageUrl()}));}catch(e){}}" +
+            "try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:true,playing:playing,kind:kind,title:title,artist:artist,positionMs:Math.round(position*1000),durationMs:Math.round(duration*1000),token:documentToken()}));}catch(e){}}" +
             "document.addEventListener('play',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
             "document.addEventListener('playing',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
             "document.addEventListener('pause',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){publish(true,false);},80);}},true);" +
-            "document.addEventListener('ended',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){var p=[].slice.call(document.querySelectorAll('video,audio')).some(function(m){return !m.paused&&!m.ended;});if(!p&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,page:pageUrl()}));else publish(true,false);},80);}},true);" +
+            "document.addEventListener('ended',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){var p=[].slice.call(document.querySelectorAll('video,audio')).some(function(m){return !m.paused&&!m.ended;});if(!p&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,token:documentToken()}));else publish(true,false);},80);}},true);" +
             "['timeupdate','loadedmetadata','durationchange','seeked','waiting','stalled'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===active)publish(false,false);},true);});" +
             "window.__vlBrowserMediaCommandLocal=function(action,positionMs){var m=choose();if(!m)return false;try{" +
             "if(action==='play'){var p=m.play();if(p&&p.catch)p.catch(function(){});return true;}" +
@@ -1750,6 +1756,7 @@ public final class EmbeddedBrowserManager {
                     } catch (Throwable ignored) {
                     }
                     nativeShellPageGeneration++;
+                    browserMediaDocumentToken = java.util.UUID.randomUUID().toString();
                     if (browserMediaActive && !url.equals(currentUrl)) {
                         // A top-level navigation replaces the old document, so its
                         // browser media session must not remain on Android's lock screen.
