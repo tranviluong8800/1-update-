@@ -1173,7 +1173,7 @@ public final class EmbeddedBrowserManager {
             "['timeupdate','loadedmetadata','durationchange','seeked','waiting','stalled'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===active)publish(false,false);},true);});" +
             "window.__vlBrowserMediaCommandLocal=function(action,positionMs){var m=choose();if(!m)return false;try{" +
             "if(action==='play'){var p=m.play();if(p&&p.catch)p.catch(function(){});return true;}" +
-            "if(action==='pause'||action==='stop'){m.pause();return true;}" +
+            "if(action==='pause'||action==='stop'||action==='close'){m.pause();return true;}" +
             "if(action==='seek'&&Number.isFinite(m.duration)&&m.duration>0){m.currentTime=Math.max(0,Math.min(m.duration,(Number(positionMs)||0)/1000));return true;}" +
             "return false;}catch(e){return false;}};" +
             "window.addEventListener('message',function(e){var d=e.data;if(!d||d.__vlBrowserMediaCommandV1!==true)return;" +
