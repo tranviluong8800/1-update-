@@ -41,6 +41,27 @@ public final class NativeSalesRepository {
     public List<JSONObject> customers(String uid) throws Exception { return read(uid, "customers"); }
     public List<JSONObject> inventory(String uid) throws Exception { return read(uid, "inventory"); }
 
+    /** Recomputes debt per customer from linked orders instead of trusting cached profile totals. */
+    public synchronized List<JSONObject> customersWithDebt(String uid) throws Exception {
+        List<JSONObject> customerRows = customers(uid);
+        List<JSONObject> orderRows = orders(uid);
+        List<JSONObject> result = new ArrayList<>();
+        for (JSONObject customer : customerRows) {
+            double debt = 0.0;
+            for (JSONObject order : orderRows) {
+                if (sameCustomer(order, customer, customerRows)) {
+                    debt += Math.max(0.0, order.optDouble("remainingAmount", 0.0));
+                }
+            }
+            if (debt > 0.0) {
+                JSONObject snapshot = new JSONObject(customer.toString());
+                snapshot.put("totalDebt", debt);
+                result.add(snapshot);
+            }
+        }
+        return result;
+    }
+
     /**
      * Returns only orders linked to one resolved customer, using the same
      * authoritative-ID / unique-phone / unique-name rules used by CRUD.

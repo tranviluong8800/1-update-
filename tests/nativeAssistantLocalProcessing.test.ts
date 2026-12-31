@@ -31,6 +31,8 @@ assert.ok(nativeEngine.includes('repository.ordersForCustomer(accountUid, custom
 const salesRepository = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeSalesRepository.java', 'utf8');
 assert.ok(salesRepository.includes('ordersForCustomer(String uid, String customerId)'), 'Native sales repository must expose a customer-scoped order query.');
 assert.ok(salesRepository.includes('if (sameCustomer(order, customer, allCustomers))'), 'Customer-scoped order query must reuse authoritative ID, unique phone, and unique name identity rules.');
+assert.ok(salesRepository.includes('customersWithDebt(String uid)'), 'Native debtor lists must aggregate linked order balances per customer.');
+assert.ok(engine.includes('repository.customersWithDebt(accountUid)'), 'The Native assistant must not rely on a potentially stale cached customer debt total.');
 assert.ok(nativeEngine.includes('TODAY_REVENUE_SUMMARY') && nativeEngine.includes('todayOrders'), 'Daily revenue summaries must retain existing offline assistant calculation semantics.');
 const nativeMatcher = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeAssistantQueryMatcher.java',

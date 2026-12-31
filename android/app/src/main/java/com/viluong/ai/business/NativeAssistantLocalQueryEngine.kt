@@ -102,8 +102,7 @@ object NativeAssistantLocalQueryEngine {
                         "Tổng công nợ khách hàng theo các đơn hàng đang lưu là ${formatMoney(outstanding)}."
                     }
                     NativeAssistantQueryMatcher.QueryKind.CUSTOMERS_WITH_DEBT -> {
-                        val debtors = repository.customers(accountUid)
-                            .filter { it.optDouble("totalDebt", 0.0) > 0.0 }
+                        val debtors = repository.customersWithDebt(accountUid)
                             .sortedByDescending { it.optDouble("totalDebt", 0.0) }
                         if (debtors.isEmpty()) {
                             "Hiện không có khách hàng nào còn công nợ trong dữ liệu đang lưu."
