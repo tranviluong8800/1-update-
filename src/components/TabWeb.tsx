@@ -1850,7 +1850,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
             {!videoFullscreen && (
               <div className={`vl-video-inline-speed mt-2 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${videoPopupOpen ? 'border-white/20 bg-black/30 text-white' : 'border-white/65 bg-white/55 text-blue-950'}`}>
-                <span className="text-[10px] font-extrabold tracking-wide">TỐC ĐỘ</span>
+                <span className="text-[10px] font-extrabold tracking-wide">TỐC ĐỘ PHÁT</span>
                 <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className={`rounded-lg px-2 py-1 text-[11px] font-black outline-none ${videoPopupOpen ? 'bg-slate-950/70 text-white' : 'bg-white/75 text-blue-950'}`}>
                   {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
                 </select>
