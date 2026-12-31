@@ -1081,6 +1081,30 @@ public final class EmbeddedBrowserManager {
         return browserMediaBackgroundEnabled && browserMediaActive && browserMediaPlaying;
     }
 
+    public void setBackgroundMediaEnabled(boolean enabled) {
+        mainHandler.post(() -> {
+            browserMediaBackgroundEnabled = enabled;
+            Activity activity = activityRef.get();
+            if (activity != null && !activity.isDestroyed()) {
+                try {
+                    activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
+                        .edit().putBoolean("background_media_enabled", enabled).apply();
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not persist background media preference", error);
+                }
+            }
+            if (enabled && browserMediaPlaying && webView != null) {
+                try {
+                    android.content.Context app = webView.getContext().getApplicationContext();
+                    androidx.core.content.ContextCompat.startForegroundService(
+                        app, WebViewMediaKeepAliveService.startIntent(app));
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not resume background media guard", error);
+                }
+            }
+        });
+    }
+
     private void clearBrowserMediaSession() {
         boolean ownsMediaSession = browserMediaActive
             || "browser".equals(AiForegroundService.getMediaSessionChannel());
@@ -1255,6 +1279,7 @@ public final class EmbeddedBrowserManager {
                 activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE);
             adBlockEnabled = webPreferences.getBoolean("ad_block_enabled", true);
             desktopMode = webPreferences.getBoolean("desktop_mode", false);
+            browserMediaBackgroundEnabled = webPreferences.getBoolean("background_media_enabled", true);
         } catch (Throwable ignored) {
             adBlockEnabled = true;
             desktopMode = false;
