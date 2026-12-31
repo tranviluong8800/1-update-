@@ -1082,6 +1082,8 @@ public final class EmbeddedBrowserManager {
     }
 
     private void clearBrowserMediaSession() {
+        boolean ownsMediaSession = browserMediaActive
+            || "browser".equals(AiForegroundService.getMediaSessionChannel());
         browserMediaActive = false;
         browserMediaPlaying = false;
         browserMediaVideo = false;
@@ -1089,8 +1091,10 @@ public final class EmbeddedBrowserManager {
         browserMediaArtist = "";
         browserMediaPositionMs = 0L;
         browserMediaDurationMs = 0L;
-        AiForegroundService.clearMediaSessionState();
-        WebViewMediaKeepAliveService.requestStopAfterGrace();
+        if (ownsMediaSession) {
+            AiForegroundService.clearMediaSessionState();
+            WebViewMediaKeepAliveService.requestStopAfterGrace();
+        }
     }
 
     /**
