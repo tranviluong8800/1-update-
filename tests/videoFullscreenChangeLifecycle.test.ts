@@ -29,7 +29,7 @@ assert.match(tabWeb, /aria-label="Thu nhỏ trình phát video"/,
   'Fullscreen must retain its explicit minimize control.');
 assert.match(tabWeb, /const videoUiOwnsFullscreen = videoFullscreen;/,
   'The floating Popup must not activate Android immersive fullscreen or landscape orientation.');
-assert.doesNotMatch(tabWeb, /const videoUiOwnsFullscreen = videoPopupOpen \|\| videoFullscreen/,
+assert.ok(!tabWeb.includes('const videoUiOwnsFullscreen = videoPopupOpen || videoFullscreen'),
   'Only the explicit fullscreen action may own the native fullscreen lease.');
 
 assert.ok(tabWeb.includes('aria-label="Phóng to video toàn màn hình"')
