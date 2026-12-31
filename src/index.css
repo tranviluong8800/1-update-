@@ -1853,6 +1853,10 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   row-gap: 3px;
   font-size: 9px !important;
 }
+.vl-video-inline-compact .vl-video-inline-meta input[aria-label="Âm lượng riêng của video"] {
+  width: 48px !important;
+  min-width: 0 !important;
+}
 .vl-video-inline-compact .vl-video-inline-speed {
   min-height: 27px;
   margin: 0 !important;
