@@ -41,8 +41,10 @@ public final class NativeAssistantQueryMatcherTest {
         expect(NativeAssistantQueryMatcher.QueryKind.ORDER_OUTSTANDING, "Tổng tiền còn nợ đơn hàng");
         expect(NativeAssistantQueryMatcher.QueryKind.UNPAID_ORDER_COUNT, "Có bao nhiêu đơn chưa thanh toán?");
         expect(NativeAssistantQueryMatcher.QueryKind.UNPAID_ORDER_COUNT, "Có bao nhiêu đơn còn nợ?");
-        expect(null, "Đơn nào còn nợ?");
-        expect(null, "Liệt kê các đơn chưa thanh toán.");
+        expect(NativeAssistantQueryMatcher.QueryKind.UNPAID_ORDER_COUNT, "Đơn nào còn nợ?");
+        expect(NativeAssistantQueryMatcher.QueryKind.UNPAID_ORDER_COUNT, "Liệt kê các đơn chưa thanh toán.");
+        expect(NativeAssistantQueryMatcher.QueryKind.ORDER_OUTSTANDING, "Tổng công nợ hiện tại");
+        expect(NativeAssistantQueryMatcher.QueryKind.ORDER_OUTSTANDING, "Còn phải thu bao nhiêu tiền?");
         expect(NativeAssistantQueryMatcher.QueryKind.CUSTOMER_COUNT, "Có bao nhiêu khách hàng?");
         expect(NativeAssistantQueryMatcher.QueryKind.CUSTOMER_DEBT, "Tổng công nợ khách hàng");
         expect(NativeAssistantQueryMatcher.QueryKind.CUSTOMER_COUNT, "Thống kê tổng khách");
@@ -63,6 +65,6 @@ public final class NativeAssistantQueryMatcherTest {
         expect(null, "Mở YouTube phát nhạc");
         expect(null, "Sửa số lượng tồn kho của máy");
         expect(null, "Nhập thêm máy vào kho");
-        System.out.println("Native Assistant query matcher: 47 cases passed.");
+        System.out.println("Native Assistant query matcher: 51 cases passed.");
     }
 }

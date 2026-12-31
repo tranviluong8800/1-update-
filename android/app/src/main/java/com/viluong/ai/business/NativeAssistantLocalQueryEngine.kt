@@ -79,14 +79,22 @@ object NativeAssistantLocalQueryEngine {
                         "Tổng tiền còn phải thu theo các đơn hàng đang lưu là ${formatMoney(outstanding)}."
                     }
                     NativeAssistantQueryMatcher.QueryKind.UNPAID_ORDER_COUNT -> {
-                        val rows = repository.orders(accountUid)
-                        val unpaid = rows.filter { row ->
+                        val unpaid = repository.orders(accountUid).filter { row ->
                             row.optDouble("remainingAmount", 0.0) > 0.0 ||
                                 row.optString("status", "").equals("pending", true) ||
                                 row.optString("status", "").equals("partial", true)
-                        }
+                        }.sortedByDescending { it.optString("createdAt", "") }
                         val outstanding = unpaid.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
-                        "Có ${unpaid.size} đơn chưa thanh toán đủ; tổng số tiền còn phải thu là ${formatMoney(outstanding)}."
+                        buildString {
+                            append("Có ${unpaid.size} đơn chưa thanh toán đủ; tổng số tiền còn phải thu là ${formatMoney(outstanding)}.")
+                            unpaid.take(8).forEach { order ->
+                                append("\n• #").append(order.optString("orderCode", order.optString("id", "")))
+                                    .append(" — ").append(order.optString("customerName", "Khách"))
+                                    .append(" — ").append(order.optString("productName", "Máy"))
+                                    .append(": còn ").append(formatMoney(order.optDouble("remainingAmount", 0.0)))
+                            }
+                            if (unpaid.size > 8) append("\nCòn ").append(unpaid.size - 8).append(" đơn cũ hơn.")
+                        }
                     }
                     NativeAssistantQueryMatcher.QueryKind.CUSTOMER_DEBT -> {
                         val rows = repository.orders(accountUid)

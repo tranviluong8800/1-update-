@@ -55,10 +55,17 @@ public final class NativeAssistantQueryMatcher {
                 "con phai thu", "tong no", "tong cong no");
         boolean asksForOrderList = containsAny(query,
                 "don nao", "nhung don", "cac don", "liet ke", "danh sach");
+        if (hasOrders && debtQuestion && asksForOrderList) {
+            return QueryKind.UNPAID_ORDER_COUNT;
+        }
         if (hasOrders && countRequest && debtQuestion) {
             return QueryKind.UNPAID_ORDER_COUNT;
         }
         if (hasOrders && debtQuestion && !asksForOrderList && !countRequest) {
+            return QueryKind.ORDER_OUTSTANDING;
+        }
+        if (!containsAny(query, "khach hang", "so khach", "ai con no", "khach nao con no")
+                && containsAny(query, "tong no", "tong cong no", "con phai thu", "bao nhieu tien")) {
             return QueryKind.ORDER_OUTSTANDING;
         }
         if (hasOrders && containsAny(query, "tong gia tri", "tong tien don")) {
