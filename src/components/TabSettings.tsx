@@ -112,6 +112,8 @@ import {
   getBridge,
   isNativeAndroid,
   nativeGetAdaptiveVoiceDiagnostics,
+  nativeGetBrowserBackgroundMediaEnabled,
+  nativeSetBrowserBackgroundMediaEnabled,
   nativeGetCommunicationFeatureDiagnostics,
   nativeGetCurrentGps,
   nativeGetDefaultAssistantStatus,
@@ -230,6 +232,38 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   onRefreshAdaptiveVoiceDiagnostics,
 }) => {
   const [aiHealth, setAiHealth] = useState<LiveAiStatusSnapshot>(() => getLastLiveAiStatus());
+  const [browserBackgroundMediaEnabled, setBrowserBackgroundMediaEnabled] = useState(true);
+  const [savingBrowserBackgroundMedia, setSavingBrowserBackgroundMedia] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    void nativeGetBrowserBackgroundMediaEnabled().then((enabled) => {
+      if (mounted && enabled !== null) setBrowserBackgroundMediaEnabled(enabled);
+    });
+    return () => { mounted = false; };
+  }, []);
+  const handleBrowserBackgroundMediaToggle = async () => {
+    if (savingBrowserBackgroundMedia) return;
+    const next = !browserBackgroundMediaEnabled;
+    setSavingBrowserBackgroundMedia(true);
+    const saved = await nativeSetBrowserBackgroundMediaEnabled(next);
+    if (saved) {
+      setBrowserBackgroundMediaEnabled(next);
+      showCapsuleNotice({
+        severity: 'success',
+        title: next ? 'Đã bật phát nền' : 'Đã tắt phát nền',
+        message: next
+          ? 'Nhạc và video trong tab Web được phép tiếp tục phát khi chuyển ứng dụng hoặc khóa màn hình.'
+          : 'Nhạc và video trong tab Web sẽ tạm dừng khi ứng dụng xuống nền.',
+      });
+    } else {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Chưa lưu được cài đặt',
+        message: 'Không thể cập nhật quyền phát nền trên thiết bị này.',
+      });
+    }
+    setSavingBrowserBackgroundMedia(false);
+  };
   const [knowledgeLibraryOpen, setKnowledgeLibraryOpen] = useState(false);
   const [knowledgeInstalled, setKnowledgeInstalled] = useState<Record<string, number>>({});
   const [knowledgeBusy, setKnowledgeBusy] = useState<string | null>(null);
@@ -3493,6 +3527,22 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             <p className="text-[10px] font-medium opacity-75">
               Đồng bộ trực tiếp hai chiều với thanh âm lượng trong Trình phát nhạc/phim (không bị ghi đè khi tự giảm nhỏ lúc trợ lý nói).
             </p>
+          </div>
+          <div className="app-card-muted px-4 py-3 flex items-center gap-3">
+            <Icon3D name="music" size={28} />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-extrabold">Cho phép phát nhạc và video dưới nền</div>
+              <p className="mt-1 text-[10px] font-medium opacity-75">
+                Tiếp tục phát khi chuyển ứng dụng hoặc khóa màn hình. Áp dụng cho trình duyệt trong tab Web.
+              </p>
+            </div>
+            <div className={savingBrowserBackgroundMedia ? 'pointer-events-none opacity-50' : ''}>
+              <LiquidToggle
+                checked={browserBackgroundMediaEnabled}
+                onChange={() => { void handleBrowserBackgroundMediaToggle(); }}
+                ariaLabel="Cho phép phát nhạc và video dưới nền"
+              />
+            </div>
           </div>
         </div>
 
