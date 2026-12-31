@@ -1840,11 +1840,11 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   min-width: 0;
   padding: 0 !important;
 }
-.vl-video-inline-compact .vl-video-inline-meta .text-\\[14px\\] {
+.vl-video-inline-compact .vl-video-inline-meta .font-black {
   font-size: 12px !important;
   line-height: 1.25 !important;
 }
-.vl-video-inline-compact .vl-video-inline-meta .text-\\[11px\\] {
+.vl-video-inline-compact .vl-video-inline-meta .font-semibold {
   font-size: 9px !important;
   line-height: 1.2 !important;
 }
