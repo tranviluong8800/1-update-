@@ -22,7 +22,7 @@ public final class NativeAssistantQueryMatcher {
                 "dieu chinh ", "tang ", "giam ", "tao don", "lap don", "chot don")) {
             return null;
         }
-        if (containsAny(query, "doanh thu", "ban duoc")) {
+        if (query.contains("doanh thu") || query.contains("ban duoc bao nhieu")) {
             return QueryKind.TODAY_REVENUE_SUMMARY;
         }
 

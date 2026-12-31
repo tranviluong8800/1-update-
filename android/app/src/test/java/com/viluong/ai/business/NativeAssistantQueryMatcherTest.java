@@ -26,6 +26,8 @@ public final class NativeAssistantQueryMatcherTest {
         expectKnowledge(false, "Tạo đơn cho khách mới");
         expect(NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY, "Hôm nay doanh thu bao nhiêu?");
         expect(NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY, "Bán được bao nhiêu máy hôm nay?");
+        expect(null, "Máy này bán được ở đâu?");
+        expect(null, "Bán được cho ai thì hợp?");
         expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Cho anh biết có bao nhiêu đơn?");
         expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Tổng số đơn hàng hiện có");
         expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Thống kê số đơn");
@@ -56,6 +58,6 @@ public final class NativeAssistantQueryMatcherTest {
         expect(null, "Mở YouTube phát nhạc");
         expect(null, "Sửa số lượng tồn kho của máy");
         expect(null, "Nhập thêm máy vào kho");
-        System.out.println("Native Assistant query matcher: 40 cases passed.");
+        System.out.println("Native Assistant query matcher: 42 cases passed.");
     }
 }
