@@ -1096,8 +1096,14 @@ public final class EmbeddedBrowserManager {
             }
             if (webView != null && webView.getSettings() != null) {
                 try {
-                    webView.getSettings().setMediaPlaybackRequiresUserGesture(
-                        !enabled && !isYouTubeMediaUrl(webView.getUrl()));
+                    if (!enabled) {
+                        webView.getSettings().setMediaPlaybackRequiresUserGesture(
+                            !isYouTubeMediaUrl(webView.getUrl()));
+                    } else if (browserMediaPlaying) {
+                        // Only remove the extra gesture gate after the page has already
+                        // started media from an explicit user action.
+                        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                    }
                 } catch (Throwable error) {
                     android.util.Log.w("ViLuongWebView", "Could not apply background playback gesture preference", error);
                 }
