@@ -6,8 +6,8 @@ import java.util.Locale;
 /** Pure-Java, deterministic classifier for safe read-only Native assistant queries. */
 public final class NativeAssistantQueryMatcher {
     public enum QueryKind {
-        ORDER_COUNT, ORDER_VALUE, ORDER_OUTSTANDING, UNPAID_ORDER_COUNT,
-        CUSTOMER_COUNT, CUSTOMER_DEBT, INVENTORY_SUMMARY
+        TODAY_REVENUE_SUMMARY, ORDER_COUNT, ORDER_VALUE, ORDER_OUTSTANDING,
+        UNPAID_ORDER_COUNT, CUSTOMER_COUNT, CUSTOMER_DEBT, INVENTORY_SUMMARY
     }
 
     private NativeAssistantQueryMatcher() {}
@@ -15,6 +15,9 @@ public final class NativeAssistantQueryMatcher {
     public static QueryKind classify(String rawCommand) {
         String query = normalize(rawCommand);
         if (query.isEmpty()) return null;
+        if (containsAny(query, "doanh thu", "ban duoc")) {
+            return QueryKind.TODAY_REVENUE_SUMMARY;
+        }
         // A read-only Native query must never consume commands that can mutate records.
         if (containsAny(query, "sua ", "cap nhat ", "them ", "xoa ", "nhap ",
                 "dieu chinh ", "tang ", "giam ", "tao don", "lap don", "chot don")) {

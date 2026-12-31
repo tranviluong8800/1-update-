@@ -24,6 +24,7 @@ assert.ok(nativeEngine.includes('NativeSalesRepository.sharedExecutor()'), 'Room
 assert.ok(nativeEngine.includes('ORDER_COUNT') && nativeEngine.includes('ORDER_VALUE'), 'A first read-only order query slice must be available.');
 assert.ok(nativeEngine.includes('CUSTOMER_COUNT') && nativeEngine.includes('INVENTORY_SUMMARY'), 'Customer and inventory summaries must be available natively.');
 assert.ok(nativeEngine.includes('ORDER_OUTSTANDING') && nativeEngine.includes('UNPAID_ORDER_COUNT') && nativeEngine.includes('CUSTOMER_DEBT'), 'Outstanding balances and unpaid-order summaries must be available natively.');
+assert.ok(nativeEngine.includes('TODAY_REVENUE_SUMMARY') && nativeEngine.includes('todayOrders'), 'Daily revenue summaries must retain existing offline assistant calculation semantics.');
 const nativeMatcher = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeAssistantQueryMatcher.java',
   'utf8'

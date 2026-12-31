@@ -10,6 +10,8 @@ public final class NativeAssistantQueryMatcherTest {
     }
 
     public static void main(String[] args) {
+        expect(NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY, "Hôm nay doanh thu bao nhiêu?");
+        expect(NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY, "Bán được bao nhiêu máy hôm nay?");
         expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Cho anh biết có bao nhiêu đơn?");
         expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Tổng số đơn hàng hiện có");
         expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Thống kê số đơn");
@@ -27,6 +29,6 @@ public final class NativeAssistantQueryMatcherTest {
         expect(null, "Gọi điện cho khách");
         expect(null, "Mở YouTube phát nhạc");
         expect(null, "Sửa số lượng tồn kho của máy");
-        System.out.println("Native Assistant query matcher: 17 cases passed.");
+        System.out.println("Native Assistant query matcher: 19 cases passed.");
     }
 }
