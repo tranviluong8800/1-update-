@@ -1684,16 +1684,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <span className="rounded-full border border-white/70 bg-slate-950/65 px-1.5 py-0.5 text-[8px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
                 </div>
               )}
-              {videoPopupCollapsed && (
-                <button
-                  type="button"
-                  onClick={() => toggleVideoPlayPause(true)}
-                  aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"}
-                  className="absolute left-1/2 top-1/2 z-30 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/90 bg-white/80 text-blue-700 shadow-[0_3px_12px_rgba(0,0,0,.28)] backdrop-blur-md"
-                >
-                  {video.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}
-                </button>
-              )}
             </div>
 
             {videoPopupCollapsed && (
