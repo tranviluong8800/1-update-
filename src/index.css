@@ -1789,6 +1789,8 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
    The video remains the same live WebView/Media3 surface; only its controls
    are rearranged into a compact side panel. Popup and fullscreen are untouched. */
 .vl-video-inline-compact {
+  background: linear-gradient(135deg, rgba(219,239,255,.58), rgba(230,225,255,.48) 52%, rgba(216,207,255,.58)) !important;
+  box-shadow: 0 12px 34px rgba(58,75,180,.18), inset 0 1px 0 rgba(255,255,255,.85) !important;
   box-sizing: border-box;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr) !important;
   grid-template-rows: auto minmax(0, 1fr) !important;
@@ -1816,6 +1818,9 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   aspect-ratio: 16 / 9;
 }
 .vl-video-inline-compact > [data-vl-video-controls-bottom] {
+  background: linear-gradient(145deg, rgba(225,242,255,.68), rgba(222,218,255,.62), rgba(242,226,255,.66)) !important;
+  color: #172554 !important;
+  border: 1px solid rgba(255,255,255,.78) !important;
   grid-column: 2 !important;
   grid-row: 2 !important;
   align-self: stretch;
