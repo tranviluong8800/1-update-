@@ -17,7 +17,14 @@ public final class NativeMachineCatalogTest {
         List<String> shoe = NativeMachineCatalog.matchingNames("máy may giày da");
         if (shoe.size() != 7) throw new AssertionError("Expected seven matching shoe/leather machines, got " + shoe.size());
         contains("Máy chặt da thủy lực 20 tấn", NativeMachineCatalog.answer("máy chặt da"), "Catalog search");
+        contains("Máy gò mũi giày chuyên dụng", NativeMachineCatalog.answer("Tìm máy gò mũi giày"), "Explicit product lookup");
         contains("3.000.000 đ", NativeMachineCatalog.answer("máy gò mũi giày"), "Catalog price formatting");
+        if (NativeMachineCatalog.answer("Anh đang làm giày da, giúp anh soạn tin nhắn") != null) {
+            throw new AssertionError("A business conversation that only mentions a product category must not be intercepted.");
+        }
+        if (NativeMachineCatalog.answer("Cách may giày da như thế nào?") != null) {
+            throw new AssertionError("A sewing-method question must stay on the existing assistant route.");
+        }
 
         String shoeCombo = NativeMachineCatalog.answer("Gợi ý combo xưởng giày da");
         contains("Gợi ý Combo Xưởng Giày Da", shoeCombo, "Shoe combo heading");

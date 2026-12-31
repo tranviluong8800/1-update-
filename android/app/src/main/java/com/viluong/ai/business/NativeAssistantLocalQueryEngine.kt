@@ -34,7 +34,8 @@ internal object NativeAssistantLocalQueryEngine {
         val accountUid = uid.trim()
         if (kind == null || accountUid.isEmpty()) return false
 
-        NativeSalesRepository.sharedExecutor().execute {
+        return try {
+            NativeSalesRepository.sharedExecutor().execute {
             val reply = try {
                 val repository = NativeSalesRepository(
                     NativeBusinessDatabase.getInstance(context.applicationContext)
@@ -110,8 +111,11 @@ internal object NativeAssistantLocalQueryEngine {
                 "Em chưa đọc được dữ liệu Native Room lúc này. Dữ liệu chưa bị thay đổi; anh thử lại sau nhé."
             }
             onResult(reply)
+            }
+            true
+        } catch (_: Exception) {
+            false
         }
-        return true
     }
 
     private fun formatMoney(value: Double): String =

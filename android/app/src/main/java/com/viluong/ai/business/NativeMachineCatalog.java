@@ -52,6 +52,15 @@ public final class NativeMachineCatalog {
         if (normalized.contains("combo") || normalized.contains("bang gia may")) {
             return combo(normalized);
         }
+        boolean explicitMachineRequest = normalized.startsWith("may ")
+                || normalized.contains("tim may")
+                || normalized.contains("mua may")
+                || normalized.contains("can may")
+                || normalized.contains("gia may")
+                || normalized.contains("bao gia")
+                || normalized.contains("danh muc may")
+                || normalized.contains("thiet bi may");
+        if (!explicitMachineRequest) return null;
         List<Entry> hits = search(rawQuery);
         if (hits.isEmpty()) return null;
         StringBuilder out = new StringBuilder();
