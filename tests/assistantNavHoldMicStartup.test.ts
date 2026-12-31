@@ -58,4 +58,15 @@ assert.match(coordinator, /public void stopBackgroundCommandRecognition\(\) \{\s
 assert.match(coordinator, /notificationTtsWaitRetries, backgroundRequestId/,
   'Wake AudioRecord retries must preserve the same cancellable request token.');
 
+const genericStopStart = coordinator.indexOf('public void stopCommandRecognition() {');
+const bubbleStopStart = coordinator.indexOf('public void stopBackgroundCommandRecognition()', genericStopStart);
+assert.ok(genericStopStart >= 0 && bubbleStopStart > genericStopStart);
+const genericStop = coordinator.slice(genericStopStart, bubbleStopStart);
+assert.doesNotMatch(genericStop, /backgroundCommandRequestCounter\\.incrementAndGet\\(\\)/,
+  'A regular tab/system stop must not cancel a pending bubble mic request.');
+const bubbleStopEnd = coordinator.indexOf('private void stopCommandRecognitionInternal(', bubbleStopStart);
+const bubbleStop = coordinator.slice(bubbleStopStart, bubbleStopEnd);
+assert.match(bubbleStop, /backgroundCommandRequestCounter\\.incrementAndGet\\(\\)/,
+  'Only a background-bubble stop should invalidate its pending mic request.');
+
 console.log('Assistant navigation long-press mic startup regression: all assertions passed.');
