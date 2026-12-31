@@ -83,6 +83,23 @@ public final class NativeAssistantQueryMatcher {
         return null;
     }
 
+    /** Recognizes plain-language questions that may match user-installed offline knowledge packs. */
+    public static boolean isKnowledgeQuestion(String rawCommand) {
+        String query = normalize(rawCommand);
+        if (query.isEmpty()) return false;
+        if (containsAny(query, "tao don", "lap don", "chot don", "gui tin nhan",
+                "nhan tin cho", "goi dien", "goi cho", "mo youtube", "mo phim",
+                "phat nhac", "dung nhac", "tat nhac", "tang am luong", "giam am luong",
+                "mo tab", "chuyen tab", "bat den pin", "tat den pin")) {
+            return false;
+        }
+        return containsAny(query, "la gi", "la the nao", "tai sao", "vi sao",
+                "nhu the nao", "lam sao", "cach ", "huong dan", "quy trinh",
+                "nguyen ly", "phan biet", "so sanh", "cong dung", "tac dung",
+                "bao lau", "khi nao", "o dau", "ai la", "khac phuc",
+                "bao tri", "bao duong", "su dung nhu the nao");
+    }
+
     private static boolean containsAny(String value, String... terms) {
         for (String term : terms) if (value.contains(term)) return true;
         return false;

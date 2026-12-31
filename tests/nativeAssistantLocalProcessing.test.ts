@@ -33,6 +33,8 @@ const nativeMatcher = readFileSync(
 assert.ok(nativeMatcher.includes('"bao nhieu"'), 'Natural Vietnamese count questions must be recognized by the Java matcher.');
 assert.ok(nativeMatcher.includes('"bao nhieu khach"'), 'Customer-count terms must be recognized by the Java matcher.');
 assert.ok(nativeMatcher.includes('"cap nhat "'), 'Record-mutation requests must be excluded from the read-only Native engine.');
+assert.ok(nativeMatcher.includes('isKnowledgeQuestion(String rawCommand)'), 'General knowledge questions must be offered to the Native offline knowledge engine before React.');
+assert.ok(bridge.includes('NativeAssistantQueryMatcher.isKnowledgeQuestion(clean)'), 'The global native voice bridge must route supported offline knowledge questions through Native first.');
 assert.ok(nativeEngine.includes('NativeAssistantQueryMatcher.classify(rawCommand)'), 'Native assistant must use the deterministic Java query matcher.');
 assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'Offline arithmetic must be processed in Native before falling back to React.');
 assert.ok(nativeEngine.includes('NativeMachineCatalog.answer(rawCommand)'), 'Offline machine catalogue and combo queries must be processed in Native.');

@@ -2,6 +2,13 @@ package com.viluong.ai.business;
 
 /** Dependency-free regression tests run by the Native Data Guard workflow. */
 public final class NativeAssistantQueryMatcherTest {
+    private static void expectKnowledge(boolean expected, String input) {
+        boolean actual = NativeAssistantQueryMatcher.isKnowledgeQuestion(input);
+        if (actual != expected) {
+            throw new AssertionError("Expected knowledge-question=" + expected + " for [" + input + "] but got " + actual);
+        }
+    }
+
     private static void expect(NativeAssistantQueryMatcher.QueryKind expected, String input) {
         NativeAssistantQueryMatcher.QueryKind actual = NativeAssistantQueryMatcher.classify(input);
         if (actual != expected) {
@@ -10,6 +17,13 @@ public final class NativeAssistantQueryMatcherTest {
     }
 
     public static void main(String[] args) {
+        expectKnowledge(true, "Cách bảo dưỡng máy may công nghiệp?");
+        expectKnowledge(true, "Máy chặt da thủy lực hoạt động như thế nào?");
+        expectKnowledge(true, "Vì sao da bị nhăn khi gò mũi giày?");
+        expectKnowledge(true, "Hướng dẫn phân biệt da thật và giả da");
+        expectKnowledge(false, "Mở YouTube phát nhạc thần thoại");
+        expectKnowledge(false, "Gọi điện cho khách Nguyễn Văn A");
+        expectKnowledge(false, "Tạo đơn cho khách mới");
         expect(NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY, "Hôm nay doanh thu bao nhiêu?");
         expect(NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY, "Bán được bao nhiêu máy hôm nay?");
         expect(NativeAssistantQueryMatcher.QueryKind.ORDER_COUNT, "Cho anh biết có bao nhiêu đơn?");
@@ -42,6 +56,6 @@ public final class NativeAssistantQueryMatcherTest {
         expect(null, "Mở YouTube phát nhạc");
         expect(null, "Sửa số lượng tồn kho của máy");
         expect(null, "Nhập thêm máy vào kho");
-        System.out.println("Native Assistant query matcher: 33 cases passed.");
+        System.out.println("Native Assistant query matcher: 40 cases passed.");
     }
 }

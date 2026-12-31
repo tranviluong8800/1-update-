@@ -452,7 +452,8 @@ public class ViLuongBridgePlugin extends Plugin {
                     && activity != null && !activity.isFinishing() && !activity.isDestroyed()
                     && (NativeOfflineMathSolver.solve(clean) != null
                         || NativeMachineCatalog.answer(clean) != null
-                        || NativeAssistantQueryMatcher.classify(clean) != null);
+                        || NativeAssistantQueryMatcher.classify(clean) != null
+                        || NativeAssistantQueryMatcher.isKnowledgeQuestion(clean));
                 if (nativeCandidate) {
                     // Keep the existing wake-session acknowledgement and bubble UI alive,
                     // but tell the Web assistant not to execute this command a second time.
