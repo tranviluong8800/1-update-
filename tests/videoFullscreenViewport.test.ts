@@ -37,9 +37,9 @@ assert.ok(tabWeb.includes('vl-video-fullscreen-shell'),
 const popupClass = tabWeb.match(/: videoPopupOpen\s*\?\s*'([^']+)'/);
 assert.ok(popupClass, 'The Popup button must have a dedicated floating-player layout.');
 assert.ok(popupClass[1].includes('fixed left-1/2 top-[46%]')
-  && popupClass[1].includes('w-[min(92vw,440px)]')
-  && popupClass[1].includes('max-h-[76dvh]')
-  && popupClass[1].includes('rounded-[24px]'),
+  && popupClass[1].includes('w-[min(82vw,340px)]')
+  && popupClass[1].includes('max-h-[58dvh]')
+  && popupClass[1].includes('rounded-[20px]'),
   'Popup must open as a bounded floating mini-player, not a full-screen panel.');
 assert.doesNotMatch(popupClass[1], /inset-0|w-screen|h-\[100dvh\]/,
   'Popup must never occupy the full app viewport.');
