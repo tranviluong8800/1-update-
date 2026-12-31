@@ -36,6 +36,7 @@ assert.ok(nativeEngine.includes('NativeAssistantQueryMatcher.classify(rawCommand
 assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'Offline arithmetic must be processed in Native before falling back to React.');
 assert.ok(nativeEngine.includes('NativeMachineCatalog.answer(rawCommand)'), 'Offline machine catalogue and combo queries must be processed in Native.');
 assert.ok(nativeEngine.includes('NativeOfflineKnowledgeEngine.answer(context.applicationContext, rawCommand)'), 'Offline knowledge packs must be queried by Native before the existing React fallback.');
+assert.ok(nativeEngine.includes('java.time.LocalDate.now().toString()'), 'Daily revenue summaries must use the Android device local date.');
 const nativeKnowledgeEngine = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeOfflineKnowledgeEngine.kt', 'utf8');
 const nativeKnowledgeMatcher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeOfflineKnowledgeMatcher.java', 'utf8');
 assert.ok(nativeKnowledgeEngine.includes('CapacitorStorage'), 'Native offline knowledge must read the existing Capacitor Preferences group.');
