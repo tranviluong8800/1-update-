@@ -55,9 +55,10 @@ public final class NativeAssistantQueryMatcher {
         if (hasCustomers && countRequest) return QueryKind.CUSTOMER_COUNT;
 
         boolean hasInventory = containsAny(query,
-                "ton kho", "hang ton", "kho hang", "trong kho", "mat hang trong kho");
+                "ton kho", "hang ton", "kho hang", "trong kho", "mat hang trong kho",
+                "kho con", "kho hien con");
         boolean inventoryRequest = countRequest
-                || containsAny(query, "kiem tra", "xem ", "tong ton", "con ton");
+                || containsAny(query, "kiem tra", "xem ", "tong ton", "con ton", "kho con", "ton kho");
         if (hasInventory && inventoryRequest) return QueryKind.INVENTORY_SUMMARY;
 
         return null;
