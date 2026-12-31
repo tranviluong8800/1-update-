@@ -99,6 +99,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static volatile boolean mediaPlaying = false;
     private static volatile boolean mediaBuffering = false;
     private static volatile boolean mediaVideo = false;
+    private static volatile boolean mediaBrowser = false;
     private static volatile boolean videoPipEligible = false;
     private static volatile String mediaTitle = "";
     private static volatile String mediaArtist = "";
@@ -1095,6 +1096,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         mediaPlaying = mediaActive && playing;
         mediaBuffering = mediaActive && buffering;
         mediaVideo = mediaActive && video;
+        mediaBrowser = false;
         mediaTitle = mediaActive ? title.trim() : "";
         mediaArtist = artist == null ? "" : artist.trim();
         mediaPositionMs = Math.max(0L, positionMs);
@@ -1138,8 +1140,22 @@ public class AiForegroundService extends Service implements SensorEventListener 
         return mediaActive && mediaPlaying && mediaVideo && videoPipEligible;
     }
 
+    /**
+     * Publishes media owned by the embedded browser. The browser WebView remains the
+     * decoder; this service owns only Android's transport controls and notification.
+     */
+    public static void updateBrowserMediaSessionState(
+        Context context, boolean active, boolean playing, boolean buffering,
+        boolean video, String title, String artist, long positionMs, long durationMs
+    ) {
+        updateMediaSessionState(context, active, playing, buffering, video, title, artist,
+            positionMs, durationMs, false, false);
+        mediaBrowser = active;
+    }
+
     /** Channel snapshot attached to transport actions so JS never guesses ownership. */
     public static String getMediaSessionChannel() {
+        if (mediaBrowser) return "browser";
         return mediaVideo ? "video" : "music";
     }
 
@@ -1152,6 +1168,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         mediaPlaying = false;
         mediaBuffering = false;
         mediaVideo = false;
+        mediaBrowser = false;
         videoPipEligible = false;
         mediaTitle = "";
         mediaArtist = "";
