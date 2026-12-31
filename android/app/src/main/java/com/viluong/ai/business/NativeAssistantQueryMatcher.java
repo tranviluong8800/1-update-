@@ -90,7 +90,14 @@ public final class NativeAssistantQueryMatcher {
         if (containsAny(query, "tao don", "lap don", "chot don", "gui tin nhan",
                 "nhan tin cho", "goi dien", "goi cho", "mo youtube", "mo phim",
                 "phat nhac", "dung nhac", "tat nhac", "tang am luong", "giam am luong",
-                "mo tab", "chuyen tab", "bat den pin", "tat den pin")) {
+                "mo tab", "chuyen tab", "bat den pin", "tat den pin",
+                "wikipedia", "wikidata", "tra cuu kien thuc", "kien thuc ve", "bach khoa",
+                "thoi tiet", "du bao", "co mua khong", "troi mua", "nhiet do", "tin tuc",
+                "tin moi", "bao moi", "thoi su", "rss",
+                "bao thuc", "hen lich", "dat lich", "tao lich", "nhac nho", "nhac toi",
+                "ban do", "chi duong", "duong den", "di den", "san bay", "nha hang",
+                "quan an", "tim mua", "muon mua", "can mua", "so sanh gia", "noi ban",
+                "cho nao ban", "tim san pham")) {
             return false;
         }
         return containsAny(query, "la gi", "la the nao", "tai sao", "vi sao",

@@ -24,6 +24,11 @@ public final class NativeAssistantQueryMatcherTest {
         expectKnowledge(false, "Mở YouTube phát nhạc thần thoại");
         expectKnowledge(false, "Gọi điện cho khách Nguyễn Văn A");
         expectKnowledge(false, "Tạo đơn cho khách mới");
+        expectKnowledge(false, "Tra cứu kiến thức về da thật trên Wikipedia");
+        expectKnowledge(false, "Dự báo thời tiết ngày mai khi nào mưa?");
+        expectKnowledge(false, "So sánh giá máy may để mua");
+        expectKnowledge(false, "Chỉ đường đến sân bay Tân Sơn Nhất");
+        expectKnowledge(false, "Đặt báo thức lúc nào?");
         expect(NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY, "Hôm nay doanh thu bao nhiêu?");
         expect(NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY, "Bán được bao nhiêu máy hôm nay?");
         expect(null, "Máy này bán được ở đâu?");
@@ -58,6 +63,6 @@ public final class NativeAssistantQueryMatcherTest {
         expect(null, "Mở YouTube phát nhạc");
         expect(null, "Sửa số lượng tồn kho của máy");
         expect(null, "Nhập thêm máy vào kho");
-        System.out.println("Native Assistant query matcher: 42 cases passed.");
+        System.out.println("Native Assistant query matcher: 47 cases passed.");
     }
 }

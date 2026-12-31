@@ -38,6 +38,7 @@ assert.ok(nativeMatcher.includes('"bao nhieu"'), 'Natural Vietnamese count quest
 assert.ok(nativeMatcher.includes('"bao nhieu khach"'), 'Customer-count terms must be recognized by the Java matcher.');
 assert.ok(nativeMatcher.includes('"cap nhat "'), 'Record-mutation requests must be excluded from the read-only Native engine.');
 assert.ok(nativeMatcher.includes('isKnowledgeQuestion(String rawCommand)'), 'General knowledge questions must be offered to the Native offline knowledge engine before React.');
+assert.ok(nativeMatcher.includes('"wikipedia"') && nativeMatcher.includes('"thoi tiet"') && nativeMatcher.includes('"chi duong"'), 'Wikipedia, weather and directions intents must stay on their existing specialized assistant paths.');
 assert.ok(bridge.includes('NativeAssistantQueryMatcher.isKnowledgeQuestion(clean)'), 'The global native voice bridge must route supported offline knowledge questions through Native first.');
 assert.ok(nativeEngine.includes('NativeAssistantQueryMatcher.classify(rawCommand)'), 'Native assistant must use the deterministic Java query matcher.');
 assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'Offline arithmetic must be processed in Native before falling back to React.');
