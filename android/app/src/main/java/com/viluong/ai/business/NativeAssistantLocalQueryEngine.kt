@@ -48,14 +48,15 @@ internal object NativeAssistantLocalQueryEngine {
                 when (kind) {
                     NativeAssistantQueryMatcher.QueryKind.TODAY_REVENUE_SUMMARY -> {
                         val orders = repository.orders(accountUid)
-                        val todayLocal = java.time.LocalDate.now().toString()
-                        val todayOrders = orders.filter { row ->
-                            val createdAt = row.optString("createdAt", "")
-                            createdAt.take(10) == todayLocal
-                        }
+                        val inventory = repository.inventory(accountUid)
+                        // Match the existing React offline assistant: createdAt is ISO UTC,
+                        // and its reporting day is new Date().toISOString().slice(0, 10).
+                        val todayUtc = java.time.Instant.now().toString().take(10)
+                        val todayOrders = orders.filter { it.optString("createdAt", "").take(10) == todayUtc }
                         val todayRevenue = todayOrders.sumOf { it.optDouble("totalPrice", 0.0) }
                         val totalDebt = orders.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
-                        "Hôm nay ($todayLocal): có ${todayOrders.size} đơn, doanh thu ${formatMoney(todayRevenue)}, tổng công nợ ${formatMoney(totalDebt)}."
+                        val totalStock = inventory.sumOf { it.optDouble("stock", 0.0) }
+                        "Hôm nay ($todayUtc): bán ${todayOrders.size} máy, doanh thu ${formatMoney(todayRevenue)}, tổng công nợ ${formatMoney(totalDebt)}, kho còn ${formatQuantity(totalStock)} máy."
                     }
                     NativeAssistantQueryMatcher.QueryKind.ORDER_OUTSTANDING -> {
                         val rows = repository.orders(accountUid)
