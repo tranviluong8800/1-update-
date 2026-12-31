@@ -1101,7 +1101,7 @@ public final class EmbeddedBrowserManager {
      * Narrow JavaScript bridge: accepts media metadata/state only; it cannot access
      * cookies, page storage, DOM content or arbitrary browser commands.
      */
-    private final class BrowserMediaJavascriptBridge {
+    public final class BrowserMediaJavascriptBridge {
         @JavascriptInterface
         public void onMediaState(String rawPayload) {
             if (rawPayload == null || rawPayload.length() > 8192) return;
