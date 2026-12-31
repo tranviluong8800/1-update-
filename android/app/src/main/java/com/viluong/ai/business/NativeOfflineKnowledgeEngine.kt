@@ -29,23 +29,28 @@ internal object NativeOfflineKnowledgeEngine {
             )
             val entries = ArrayList<NativeOfflineKnowledgeMatcher.Entry>()
             for (packId in SUPPORTED_PACK_IDS) {
-                val rawValue = preferences.getString(STORAGE_PREFIX + packId, null) ?: continue
-                if (rawValue.isBlank()) continue
-                val pack = JSONObject(rawValue)
-                if (pack.optString("id") != packId) continue
-                val packEntries = pack.optJSONArray("entries") ?: continue
-                for (index in 0 until packEntries.length()) {
-                    val item = packEntries.optJSONObject(index) ?: continue
-                    val question = item.optString("question").trim()
-                    val answer = item.optString("answer").trim()
-                    if (question.isEmpty() || answer.isEmpty()) continue
-                    val keywordArray = item.optJSONArray("keywords") ?: continue
-                    val keywords = ArrayList<String>(keywordArray.length())
-                    for (keywordIndex in 0 until keywordArray.length()) {
-                        val keyword = keywordArray.optString(keywordIndex).trim()
-                        if (keyword.isNotEmpty()) keywords.add(keyword)
+                try {
+                    val rawValue = preferences.getString(STORAGE_PREFIX + packId, null) ?: continue
+                    if (rawValue.isBlank()) continue
+                    val pack = JSONObject(rawValue)
+                    if (pack.optString("id") != packId) continue
+                    val packEntries = pack.optJSONArray("entries") ?: continue
+                    for (index in 0 until packEntries.length()) {
+                        val item = packEntries.optJSONObject(index) ?: continue
+                        val question = item.optString("question").trim()
+                        val answer = item.optString("answer").trim()
+                        if (question.isEmpty() || answer.isEmpty()) continue
+                        val keywordArray = item.optJSONArray("keywords") ?: continue
+                        val keywords = ArrayList<String>(keywordArray.length())
+                        for (keywordIndex in 0 until keywordArray.length()) {
+                            val keyword = keywordArray.optString(keywordIndex).trim()
+                            if (keyword.isNotEmpty()) keywords.add(keyword)
+                        }
+                        entries.add(NativeOfflineKnowledgeMatcher.Entry(question, answer, keywords))
                     }
-                    entries.add(NativeOfflineKnowledgeMatcher.Entry(question, answer, keywords))
+                } catch (_: Exception) {
+                    // Match React's per-pack isolation: skip one damaged pack, keep searching the others.
+                    continue
                 }
             }
             val match = NativeOfflineKnowledgeMatcher.search(rawQuery, entries) ?: return null
