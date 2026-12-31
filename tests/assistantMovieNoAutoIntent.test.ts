@@ -24,6 +24,9 @@ assert.ok(flow.includes("onNavigateTab('web')"), 'Assistant must navigate to the
 assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Movie commands must enter the dedicated assistant-to-Web playback session.');
 assert.ok(lookup.includes('async function searchYouTubeFirst('), 'Movie requests must resolve YouTube before archive/backend fallback sources.');
 assert.ok(lookup.includes('const youtubeItems = await searchYouTubeFirst(query, kind, limit);'), 'Movie requests must obtain an embeddable YouTube result before starting playback.');
+assert.ok(lookup.includes("kind === 'movie' ? 6500 : 10000"), 'Movie search must use a bounded 6.5-second YouTube API timeout.');
+assert.ok(assistant.includes('recentSendRef'), 'Assistant must suppress repeated identical submissions after a request finishes.');
+assert.ok(assistant.includes('now - recentSend.at < 4500'), 'Duplicate command suppression must cover the short repeat window.');
 assert.ok(lookup.includes('youtubeVideoId: videoId'), 'YouTube search results must carry a verified video ID into the existing IFrame player.');
 
 assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant music and movie playback must expose the existing Web media player surface.');
