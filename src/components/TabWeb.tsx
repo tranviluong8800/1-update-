@@ -1500,17 +1500,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               data-vl-video-controls-top="true"
-              className={`${videoPopupCollapsed ? 'hidden' : ''} relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : 'absolute left-2 right-2 top-2 z-30 rounded-xl border border-white/20 bg-slate-950/55 p-1.5 backdrop-blur-xl'} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`${videoPopupCollapsed ? 'hidden' : ''} relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/35 p-2 shadow-[0_8px_30px_rgba(0,0,0,.25)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : 'absolute left-2 right-2 top-2 z-30 rounded-xl border border-white/20 bg-slate-950/55 p-1.5 backdrop-blur-xl'} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="vl-video-inline-brand flex min-w-0 flex-1 items-center gap-2">
-                <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/55 bg-gradient-to-r from-blue-600 to-violet-600 px-2.5 py-1.5 text-white shadow-md">
+                <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-2.5 py-1.5 text-white shadow-sm backdrop-blur-xl">
                   <Film className="h-4 w-4" /><span className="text-[11px] font-black tracking-wide">ONE PLAY</span>
                 </div>
-                <div className={`min-w-0 truncate text-[10px] font-extrabold tracking-[0.16em] ${videoPopupOpen ? 'text-blue-100' : 'text-blue-800'}`}>TRÌNH PHÁT VIDEO</div>
+                <div className={`min-w-0 truncate text-[10px] font-extrabold tracking-[0.16em] text-white`}>TRÌNH PHÁT VIDEO</div>
               </div>
               <div className="relative z-[60] flex shrink-0 items-center justify-end gap-1 pointer-events-auto">
                 {videoFullscreen && (
-                  <label className="flex h-9 items-center gap-1 rounded-full border border-white/35 bg-slate-950/85 px-2 text-[10px] font-extrabold text-white shadow-lg">
+                  <label className="flex h-9 items-center gap-1 rounded-full border border-white/25 bg-white/10 px-2 text-[10px] font-extrabold text-white shadow-sm backdrop-blur-xl">
                     <span className="whitespace-nowrap">Tỷ lệ</span>
                     <select
                       value={videoDisplayMode}
@@ -1543,7 +1543,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     onChange={(event) => handleVideoQualityChange(event.target.value as MediaQualityMode)}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => event.stopPropagation()}
-                    className="h-9 max-w-[126px] rounded-full border border-white/25 bg-slate-900/90 px-2 text-[11px] font-extrabold text-white shadow-lg"
+                    className="h-9 max-w-[126px] rounded-full border border-white/25 bg-white/10 px-2 text-[11px] font-extrabold text-white shadow-sm backdrop-blur-xl"
                   >
                     {VIDEO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value} className="text-slate-900">{option.label}</option>)}
                   </select>
@@ -1577,12 +1577,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       }}
                       aria-label="Chuyển video sang chế độ tai nghe"
                       title="Chế độ tai nghe"
-                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white shadow-sm backdrop-blur-xl"
                     >
                       <Headphones className="h-4 w-4" />
                     </button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/70 bg-white/80 px-2.5 text-[11px] font-extrabold text-blue-900 shadow-lg"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => closeVideoPopup()} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/25 bg-white/10 px-2.5 text-[11px] font-extrabold text-white shadow-sm backdrop-blur-xl"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => closeVideoPopup()} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-rose-400 shadow-sm backdrop-blur-xl"><X className="h-4 w-4" /></button>
                   </>
                 ) : (
                   <>
