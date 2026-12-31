@@ -51,7 +51,9 @@ jobs:
             android/app/src/main/java/com/viluong/ai/business/NativeRoomPiiProjection.java \
             android/app/src/main/java/com/viluong/ai/business/NativeMoneyFormatter.java \
             android/app/src/main/java/com/viluong/ai/business/NativeAssistantQueryMatcher.java \
+            android/app/src/main/java/com/viluong/ai/business/NativeOfflineMathSolver.java \
             android/app/src/test/java/com/viluong/ai/business/NativeAssistantQueryMatcherTest.java \
+            android/app/src/test/java/com/viluong/ai/business/NativeOfflineMathSolverTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeBusinessRecordGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeSnapshotImportGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeDatabaseBackupCaptureGuardTest.java \
@@ -70,6 +72,7 @@ jobs:
           PACKAGE="com.viluong.ai.business"
 
           java -cp "$OUT" "$PACKAGE.NativeAssistantQueryMatcherTest"
+          java -cp "$OUT" "$PACKAGE.NativeOfflineMathSolverTest"
           java -cp "$OUT" "$PACKAGE.NativeBusinessRecordGuardTest"
           java -cp "$OUT" "$PACKAGE.NativeSnapshotImportGuardTest"
           java -cp "$OUT" "$PACKAGE.NativeDatabaseBackupCaptureGuardTest"

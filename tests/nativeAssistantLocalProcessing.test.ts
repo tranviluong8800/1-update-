@@ -33,6 +33,7 @@ assert.ok(nativeMatcher.includes('"bao nhieu"'), 'Natural Vietnamese count quest
 assert.ok(nativeMatcher.includes('"bao nhieu khach"'), 'Customer-count terms must be recognized by the Java matcher.');
 assert.ok(nativeMatcher.includes('"cap nhat "'), 'Record-mutation requests must be excluded from the read-only Native engine.');
 assert.ok(nativeEngine.includes('NativeAssistantQueryMatcher.classify(rawCommand)'), 'Native assistant must use the deterministic Java query matcher.');
+assert.ok(nativeEngine.includes('NativeOfflineMathSolver.solve(rawCommand)'), 'Offline arithmetic must be processed in Native before falling back to React.');
 assert.ok(readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeAssistantQueryMatcher.java', 'utf8').includes('return null'), 'Unsupported prompts must be left to the existing assistant engine.');
 assert.ok(nativeScreen.includes('NativeAssistantLocalQueryEngine.tryHandle'), 'Native Assistant must try the Native engine before dispatching to React.');
 assert.ok(nativeScreen.includes('continueWithExistingAssistant()'), 'Unsupported or unavailable Native handling must preserve the existing assistant fallback.');

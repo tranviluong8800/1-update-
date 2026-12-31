@@ -20,6 +20,11 @@ internal object NativeAssistantLocalQueryEngine {
         rawCommand: String,
         onResult: (String) -> Unit
     ): Boolean {
+        val mathReply = NativeOfflineMathSolver.solve(rawCommand)
+        if (mathReply != null) {
+            onResult(mathReply)
+            return true
+        }
         val kind = NativeAssistantQueryMatcher.classify(rawCommand)
         val accountUid = uid.trim()
         if (kind == null || accountUid.isEmpty()) return false
