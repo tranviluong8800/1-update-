@@ -103,6 +103,7 @@ import {
   nativeSendMediaUrlToExternalDownloader,
   nativeOpenWebDownloads,
   nativeSetEmbeddedBrowserAdBlockEnabled,
+  nativeSetBrowserBackgroundMediaEnabled,
   nativeSetEmbeddedBrowserDesktopMode,
   nativeReloadEmbeddedBrowser,
   nativeStopEmbeddedBrowserLoading,
@@ -283,6 +284,9 @@ export const AssistantMiniBrowser = forwardRef<
   const [adBlockEnabled, setAdBlockEnabled] = useState<boolean>(() => {
     try { return localStorage.getItem('vl_web_ad_block_enabled_v1') !== 'false'; } catch { return true; }
   });
+  const [backgroundMediaEnabled, setBackgroundMediaEnabled] = useState<boolean>(() => {
+    try { return localStorage.getItem('vl_web_background_media_enabled_v1') !== 'false'; } catch { return true; }
+  });
   const [autoTranslateVi, setAutoTranslateVi] = useState(() => { try { return localStorage.getItem('web_auto_translate_vi') === 'true'; } catch { return false; } });
   const [translationSuggested, setTranslationSuggested] = useState(false);
   const [pageTranslated, setPageTranslated] = useState(false);
@@ -318,6 +322,10 @@ export const AssistantMiniBrowser = forwardRef<
   useEffect(() => {
     void nativeSetEmbeddedBrowserAdBlockEnabled(adBlockEnabled);
   }, [adBlockEnabled]);
+  useEffect(() => {
+    try { localStorage.setItem('vl_web_background_media_enabled_v1', String(backgroundMediaEnabled)); } catch { /* Optional local preference. */ }
+    void nativeSetBrowserBackgroundMediaEnabled(backgroundMediaEnabled);
+  }, [backgroundMediaEnabled]);
   const [savedPages, setSavedPages] = useState<Array<{ id: string; title: string; url: string }>>(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem('vl_web_saved_pages_v1') || '[]');
@@ -2752,6 +2760,16 @@ export const AssistantMiniBrowser = forwardRef<
           <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 px-3 py-2.5 text-xs font-bold">
             <span className="flex items-center gap-2"><Monitor className="w-4 h-4 text-sky-600" /> Hiển thị trang web máy tính</span>
             <input type="checkbox" checked={desktopMode} onChange={(e) => handleToggleDesktopMode(e.target.checked)} className="h-4 w-4 accent-sky-600" />
+          </label>
+          <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 px-3 py-2.5 text-xs font-bold">
+            <span className="min-w-0">
+              <span className="flex items-center gap-2"><Volume2 className="w-4 h-4 text-emerald-600" /> Cho phép phát video và âm thanh dưới nền</span>
+              <span className="mt-1 block text-[10px] font-medium app-text-muted">Tiếp tục phát khi tắt màn hình hoặc chuyển sang ứng dụng khác.</span>
+            </span>
+            <input type="checkbox" checked={backgroundMediaEnabled} onChange={(e) => {
+              setBackgroundMediaEnabled(e.target.checked);
+              onStatusToast?.(e.target.checked ? 'Đã bật phát media dưới nền cho trình duyệt.' : 'Đã tắt phát media dưới nền; media sẽ dừng khi app chuyển nền.');
+            }} className="h-4 w-4 shrink-0 accent-emerald-600" />
           </label>
           <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 px-3 py-2.5 text-xs font-bold">
             <span className="flex items-center gap-2"><ShieldAlert className="w-4 h-4 text-emerald-600" /> Chặn quảng cáo và trình theo dõi phổ biến</span>
