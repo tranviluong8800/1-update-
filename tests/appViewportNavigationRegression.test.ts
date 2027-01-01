@@ -51,8 +51,8 @@ assert.ok(!app.includes("bottomNavAutoHidden ? 'vl-bottom-nav-reclaimed' : ''"),
   'Hiding the 7-tab dock must not change the shared main viewport class.');
 assert.ok(!css.includes('.app-canvas > main.app-main-scroll-region.vl-bottom-nav-reclaimed'),
   'Hiding the 7-tab dock must never expand or resize the shared main viewport.');
-assert.match(miniBrowser,
-  /fullScreenMode\s*\?\s*'h-\\[calc\\(100dvh-var\\(--content-safe-top,44px\\)-var\\(--vl-bottom-nav-height,110px\\)\\)\\] min-h-0'/,
+assert.ok(
+  miniBrowser.includes("fullScreenMode\n          ? 'h-[calc(100dvh-var(--content-safe-top,44px)-var(--vl-bottom-nav-height,110px))] min-h-0'\n          : expanded"),
   'The native browser viewport must keep the same nav-reserved height while the dock hides or shows.');
 assert.match(app,
   /if \(direction === 'up'\) hideBottomNav\(\);\s*else showBottomNav\(\);/,
