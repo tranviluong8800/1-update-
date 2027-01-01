@@ -7240,13 +7240,15 @@ public class ViLuongBridgePlugin extends Plugin {
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("X-Goog-Api-Format-Version", "1");
+            connection.setRequestProperty("x-origin", "https://www.youtube.com");
             connection.setRequestProperty("Origin", "https://www.youtube.com");
             connection.setRequestProperty("Referer", "https://www.youtube.com/");
             connection.setRequestProperty("X-YouTube-Client-Name", "1");
             connection.setRequestProperty("X-YouTube-Client-Version", clientVersion);
             connection.setRequestProperty(
                 "User-Agent",
-                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             );
             if (visitorData != null && !visitorData.isEmpty()) {
                 connection.setRequestProperty("X-Goog-Visitor-Id", visitorData);
@@ -7294,7 +7296,38 @@ public class ViLuongBridgePlugin extends Plugin {
         return out;
     }
 
-    private static YouTubeSearchOutcome fetchYouTubeContinuationPage(String continuationState, int limit) {
+    /**
+     * A continuation token can expire or become incompatible when YouTube rolls
+     * its WEB client schema. Refresh the initial search context once so the UI
+     * can deduplicate the repeated first page and continue with a fresh token.
+     */
+    private static YouTubeSearchOutcome refreshYouTubeContinuationSession(
+        String query, int limit, String previousError
+    ) {
+        if (query == null || query.trim().isEmpty()) {
+            YouTubeSearchOutcome failed = new YouTubeSearchOutcome();
+            failed.errorMsg = previousError == null || previousError.isEmpty()
+                ? "Không thể làm mới phiên video liên quan của YouTube."
+                : previousError;
+            return failed;
+        }
+        Log.w(TAG, "Refreshing YouTube related-video continuation session after an empty/invalid page.");
+        YouTubeSearchOutcome refreshed = fetchYouTubeInitialRelatedPage(query, limit);
+        if (!refreshed.nextPageToken.isEmpty()) {
+            // The first-page items are safe to return: appendVideoQueue rejects
+            // already-seen video IDs and keeps the currently playing item intact.
+            refreshed.errorMsg = "";
+            return refreshed;
+        }
+        if (refreshed.items.length() == 0 && previousError != null && !previousError.isEmpty()) {
+            String refreshError = refreshed.errorMsg == null || refreshed.errorMsg.isEmpty()
+                ? "YouTube chưa cấp phiên phân trang mới."
+                : refreshed.errorMsg;
+            refreshed.errorMsg = previousError + " Làm mới phiên cũng thất bại: " + refreshError;
+        }
+        return refreshed;
+    }
+    private static YouTubeSearchOutcome fetchYouTubeContinuationPage(String continuationState, String query, int limit) {
         YouTubeSearchOutcome out = new YouTubeSearchOutcome();
         HttpURLConnection connection = null;
         try {
@@ -7305,7 +7338,7 @@ public class ViLuongBridgePlugin extends Plugin {
             String visitorData = state.optString("visitorData", "").trim();
             if (token.isEmpty() || apiKey.isEmpty() || clientVersion.isEmpty()) {
                 out.errorMsg = "Thiếu thông tin phân trang tiếp theo của YouTube.";
-                return out;
+                return refreshYouTubeContinuationSession(query, limit, out.errorMsg);
             }
 
             String encodedKey = URLEncoder.encode(apiKey, "UTF-8");
@@ -7320,13 +7353,15 @@ public class ViLuongBridgePlugin extends Plugin {
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("X-Goog-Api-Format-Version", "1");
+            connection.setRequestProperty("x-origin", "https://www.youtube.com");
             connection.setRequestProperty("Origin", "https://www.youtube.com");
             connection.setRequestProperty("Referer", "https://www.youtube.com/");
             connection.setRequestProperty("X-YouTube-Client-Name", "1");
             connection.setRequestProperty("X-YouTube-Client-Version", clientVersion);
             connection.setRequestProperty(
                 "User-Agent",
-                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             );
             if (!visitorData.isEmpty()) connection.setRequestProperty("X-Goog-Visitor-Id", visitorData);
 
@@ -7355,7 +7390,7 @@ public class ViLuongBridgePlugin extends Plugin {
             if (status < 200 || status >= 300) {
                 out.errorMsg = "YouTube phân trang trả về HTTP " + status;
                 Log.w(TAG, out.errorMsg);
-                return out;
+                return refreshYouTubeContinuationSession(query, limit, out.errorMsg);
             }
 
             String responseBody = readYouTubeResponseBody(connection, 1_400_000);
@@ -7370,11 +7405,13 @@ public class ViLuongBridgePlugin extends Plugin {
             }
             if (out.items.length() == 0 && out.nextPageToken.isEmpty()) {
                 out.errorMsg = "YouTube không trả thêm video hoặc continuation token.";
+                return refreshYouTubeContinuationSession(query, limit, out.errorMsg);
             }
         } catch (Exception error) {
             out.errorMsg = "Không tải được trang video YouTube tiếp theo: "
                 + (error.getMessage() != null ? error.getMessage() : "lỗi không xác định");
             Log.w(TAG, out.errorMsg, error);
+            return refreshYouTubeContinuationSession(query, limit, out.errorMsg);
         } finally {
             if (connection != null) {
                 try { connection.disconnect(); } catch (Exception ignored) {}
@@ -7475,7 +7512,7 @@ public class ViLuongBridgePlugin extends Plugin {
         BG_IO_EXECUTOR.execute(() -> {
             YouTubeSearchOutcome res = continuationToken.isEmpty()
                 ? fetchYouTubeInitialRelatedPage(query, limit)
-                : fetchYouTubeContinuationPage(continuationToken, limit);
+                : fetchYouTubeContinuationPage(continuationToken, query, limit);
             JSObject ret = new JSObject();
             ret.put("ok", res.items.length() > 0);
             ret.put("items", res.items);
@@ -7800,6 +7837,41 @@ public class ViLuongBridgePlugin extends Plugin {
         if (node == null || out.length() >= limit) return;
         if (node instanceof JSONObject) {
             JSONObject obj = (JSONObject) node;
+            // Search/related results may use compact/grid/card renderers instead of
+            // the desktop videoRenderer shape. Normalize them into the same queue item.
+            String[] alternateRendererKeys = {
+                "compactVideoRenderer", "gridVideoRenderer", "videoCardRenderer", "videoLockupRenderer"
+            };
+            for (String rendererKey : alternateRendererKeys) {
+                JSONObject renderer = obj.optJSONObject(rendererKey);
+                if (renderer == null) continue;
+                String videoId = renderer.optString("videoId", renderer.optString("contentId", "")).trim();
+                String title = firstYouTubeText(renderer.optJSONObject("title"));
+                if (title.isEmpty()) title = firstYouTubeText(renderer.optJSONObject("headline"));
+                if (title.isEmpty()) title = firstYouTubeText(renderer.optJSONObject("primaryText"));
+                String channel = firstYouTubeText(renderer.optJSONObject("ownerText"));
+                if (channel.isEmpty()) channel = firstYouTubeText(renderer.optJSONObject("shortBylineText"));
+                if (channel.isEmpty()) channel = firstYouTubeText(renderer.optJSONObject("longBylineText"));
+                if (channel.isEmpty()) channel = firstYouTubeText(renderer.optJSONObject("bylineText"));
+                String thumbnailUrl = "";
+                JSONObject thumbnailObject = renderer.optJSONObject("thumbnail");
+                JSONArray thumbnails = thumbnailObject == null ? null : thumbnailObject.optJSONArray("thumbnails");
+                if (thumbnails != null && thumbnails.length() > 0) {
+                    JSONObject lastThumbnail = thumbnails.optJSONObject(thumbnails.length() - 1);
+                    if (lastThumbnail != null) thumbnailUrl = lastThumbnail.optString("url", "");
+                }
+                if (thumbnailUrl.isEmpty()) {
+                    JSONObject thumbnailViewModel = renderer.optJSONObject("thumbnailViewModel");
+                    JSONObject image = thumbnailViewModel == null ? null : thumbnailViewModel.optJSONObject("image");
+                    JSONArray sources = image == null ? null : image.optJSONArray("sources");
+                    if (sources != null && sources.length() > 0) {
+                        JSONObject lastSource = sources.optJSONObject(sources.length() - 1);
+                        if (lastSource != null) thumbnailUrl = lastSource.optString("url", "");
+                    }
+                }
+                addYouTubeVideoItem(out, seenIds, videoId, title, channel, thumbnailUrl, limit);
+            }
+
             JSONObject videoRenderer = obj.optJSONObject("videoRenderer");
             if (videoRenderer != null) {
                 String videoId = videoRenderer.optString("videoId", "").trim();
