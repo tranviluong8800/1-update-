@@ -7,6 +7,7 @@ const mini = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 const nativeBrowser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
+const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 
 const start = assistant.indexOf('const runAssistantMediaRequest = async');
 const end = assistant.indexOf('const speakAndGlow =', start);
@@ -27,6 +28,15 @@ assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })")
   'Movie requests retain their existing Web-tab playback route.');
 assert.ok(!flow.includes('onSetAssistantMediaSafeMode(true)'), 'A media request must not trigger destructive diagnostic teardown.');
 assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media requests must not directly close the Native WebView.');
+assert.ok(mini.includes("window.addEventListener('vl-native-web-close-request', closeFromSystemBack)")
+  && mini.includes('onClose();') && !mini.includes("updateTab(tab.id, (prev) => ({ ...prev, pageUrl: null, videoId: null }))"),
+  'Confirmed system Back must close the React browser surface without discarding its current URL/history.');
+assert.ok(mainActivity.includes('browser.hideForSystemBack(MainActivity.this);'),
+  'The native confirmation action must synchronously hide the actual embedded browser surface.');
+assert.ok(nativeBrowser.includes('public void hideForSystemBack(Activity activity)')
+  && nativeBrowser.includes('nativeShellBrowserActive = false;')
+  && nativeBrowser.includes('clearBrowserMediaSession();'),
+  'Confirmed close must release both legacy and Native Shell browser visibility/media ownership.');
 
 assert.ok(app.includes("visitedTabs.includes('web') && ("), 'TabWeb must stay mounted after it has been visited.');
 assert.ok(app.includes("activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'"), 'Safe mode must hide, not unmount, TabWeb.');
