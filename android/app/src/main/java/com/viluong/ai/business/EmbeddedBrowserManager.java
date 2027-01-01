@@ -1323,6 +1323,7 @@ public final class EmbeddedBrowserManager {
             "var artist=text(meta&&meta.artist)||text(site&&site.content)||location.hostname;" +
             "var art=meta&&meta.artwork&&meta.artwork.length?meta.artwork[meta.artwork.length-1].src:'';" +
             "art=text(art)||text(m.poster)||text((document.querySelector('meta[property=\\\"og:image\\\"]')||{}).content);" +
+            "try{if(art)art=new URL(art,document.baseURI).href;}catch(e){art='';}" +
             "if(art&&!/^https?:\\/\\//i.test(art))art='';" +
             "var duration=Number.isFinite(m.duration)?Math.max(0,m.duration):0;var position=Number.isFinite(m.currentTime)?Math.max(0,m.currentTime):0;" +
             "var kind=m.tagName==='VIDEO'?'video':'audio';var key=[playing,kind,title,artist,art,Math.floor(position),Math.floor(duration)].join('|');" +
