@@ -146,17 +146,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
   });
   const [videoRatioMenuOpen, setVideoRatioMenuOpen] = useState(false);
   const [videoRateMenuOpen, setVideoRateMenuOpen] = useState(false);
+  const [videoQualityMenuOpen, setVideoQualityMenuOpen] = useState(false);
   useEffect(() => {
-    if (!videoRatioMenuOpen && !videoRateMenuOpen) return;
+    if (!videoRatioMenuOpen && !videoRateMenuOpen && !videoQualityMenuOpen) return;
     const closeVideoMenus = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof Element && target.closest('.vl-video-menu-anchor')) return;
       setVideoRatioMenuOpen(false);
       setVideoRateMenuOpen(false);
+      setVideoQualityMenuOpen(false);
     };
     document.addEventListener('pointerdown', closeVideoMenus, true);
     return () => document.removeEventListener('pointerdown', closeVideoMenus, true);
-  }, [videoRatioMenuOpen, videoRateMenuOpen]);
+  }, [videoRatioMenuOpen, videoRateMenuOpen, videoQualityMenuOpen]);
 
   const [videoAvailableQualities, setVideoAvailableQualities] = useState<string[]>([]);
   const [videoQualityNote, setVideoQualityNote] = useState('');
@@ -1651,6 +1653,27 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       </div>
                     )}
                   </div>
+                  {videoTrack?.youtubeVideoId && (
+                    <div className="relative vl-video-menu-anchor">
+                      <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen(false); setVideoQualityMenuOpen((open) => !open); }} aria-label="Chọn chất lượng video" aria-expanded={videoQualityMenuOpen} title={videoQualityNote || 'Chọn chất lượng video'} className="vl-video-3d-control vl-video-3d-quality flex h-12 min-w-12 flex-col items-center justify-center rounded-[15px] border border-cyan-200/80 px-1.5 text-white shadow-[0_7px_18px_rgba(0,130,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                        <MonitorPlay className="h-5 w-5 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
+                        <span className="max-w-[54px] truncate text-[8px] font-black leading-none">{(() => { const reported = videoYtPlayerRef.current?.getPlaybackQuality?.(); return reported && reported !== 'auto' ? qualityLabel(reported).replace(' (4K)', '') : videoQuality === 'auto-max' ? 'Auto' : qualityLabel(youtubeQualityForMode(videoQuality)).replace(' (4K)', ''); })()}</span>
+                      </button>
+                      {videoQualityMenuOpen && (
+                        <div role="menu" aria-label="Chất lượng video" className="vl-video-glass-menu absolute right-0 top-[calc(100%+9px)] z-[90] max-h-[min(62vh,340px)] w-[min(190px,calc(100vw-24px))] overflow-y-auto p-1.5">
+                          {VIDEO_QUALITY_OPTIONS.filter((option, index, all) => !option.yt || (videoAvailableQualities.length === 0 || videoAvailableQualities.includes(option.yt)) && all.findIndex((candidate) => candidate.yt === option.yt) === index).map((option) => {
+                            const selected = videoQuality === option.value || (option.value === 'hd1080' && videoQuality === 'hd1080-60');
+                            return (
+                              <button key={option.value} type="button" role="menuitemradio" aria-checked={selected} onPointerDown={(event) => event.stopPropagation()} onClick={() => { handleVideoQualityChange(option.value); setVideoQualityMenuOpen(false); }} className={`vl-video-glass-menu-item ${selected ? 'is-selected' : ''}`}>
+                                <span>{option.label}</span><span className="vl-video-glass-menu-check">{selected ? '✓' : ''}</span>
+                              </button>
+                            );
+                          })}
+                          {videoQualityNote && <p className="px-2 py-1.5 text-[10px] leading-snug text-white/75">{videoQualityNote}</p>}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={async () => {
                     const current = getMediaPlayerState().video;
                     const track = current.currentTrack;
