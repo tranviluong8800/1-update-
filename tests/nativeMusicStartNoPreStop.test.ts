@@ -111,6 +111,9 @@ const assistantMusicEnd = assistant.indexOf('// Movie requests use the same veri
 const assistantMusicBlock = assistant.slice(assistantMusicStart, assistantMusicEnd);
 assert.ok(assistantMusicBlock.includes('openFull: true') && !assistantMusicBlock.includes("onNavigateTab('web')"),
   'Voice music commands open the internal player without changing the current tab.');
+assert.ok(assistantMusicBlock.includes('const nativeMedia3Track = isNativeAndroid()')
+  && assistantMusicBlock.includes('nativeMedia3Track ? true : resumeMusic(false)'),
+  'Direct Android full-track playback must not race NativeMusicPlaybackService ACTION_START with a redundant Play command.');
 assert.ok(mediaSearch.includes('items = androidYouTubeMusicFallback.map((track) => ({')
   && mediaSearch.includes('playableInApp: true') && mediaSearch.includes('isSearchOnly: false'),
   'Verified YouTube search results must enter the in-app music queue as IFrame tracks.');
