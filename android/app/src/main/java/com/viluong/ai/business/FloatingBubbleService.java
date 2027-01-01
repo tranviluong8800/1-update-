@@ -3057,15 +3057,18 @@ public class FloatingBubbleService extends Service {
 
         TextView resize = new TextView(this);
         resize.setText("◢");
-        resize.setTextColor(0xFFF1F6FF);
-        resize.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        resize.setTextColor(Color.WHITE);
+        resize.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        resize.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         resize.setGravity(Gravity.CENTER);
         resize.setContentDescription("Kéo để thay đổi kích thước khung video");
-        resize.setBackground(makeVideoOverlayButtonBackground());
+        resize.setBackground(makeVideoOverlayResizeHandleBackground());
+        resize.setAlpha(1f);
+        resize.setElevation(dp(12));
         FrameLayout.LayoutParams resizeParams =
-            new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM | Gravity.RIGHT);
-        resizeParams.rightMargin = dp(3);
-        resizeParams.bottomMargin = dp(3);
+            new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM | Gravity.RIGHT);
+        resizeParams.rightMargin = dp(2);
+        resizeParams.bottomMargin = dp(2);
         root.addView(resize, resizeParams);
         resize.setOnTouchListener(new View.OnTouchListener() {
             private int startWidth, startHeight;
@@ -3173,6 +3176,16 @@ public class FloatingBubbleService extends Service {
             new int[]{0xFF3984D8, 0xFF563CC0});
         shape.setCornerRadius(dp(12));
         shape.setStroke(dp(1), 0x99D8EDFF);
+        return shape;
+    }
+
+    /** High-contrast translucent ruby handle so resize affordance is easy to spot. */
+    private GradientDrawable makeVideoOverlayResizeHandleBackground() {
+        GradientDrawable shape = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0xF8FF7894, 0xF2E00046, 0xF0A90035});
+        shape.setCornerRadius(dp(13));
+        shape.setStroke(dp(2), 0xFFFFD9E3);
         return shape;
     }
 
