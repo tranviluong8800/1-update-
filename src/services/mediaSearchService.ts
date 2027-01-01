@@ -656,6 +656,16 @@ export async function searchLegalMedia(
     }
   }
 
+  // Android music fallback: search the official, embeddable YouTube catalogue
+  // when no authorized direct full-track stream was found. Keep these results
+  // search-only: a YouTube video ID is NOT an audio URL and must never be sent
+  // to NativeMusicPlaybackService. The user can open the verified YouTube item
+  // in the existing in-app Web player (foreground playback, not background).
+  let androidYouTubeMusicFallback: MediaTrackItem[] = [];
+  if (isNativeAndroid() && kind === 'music' && items.length === 0) {
+    androidYouTubeMusicFallback = await searchYouTubeFirst(query, 'music', limit);
+  }
+
   const playableItems = items.filter((i) => i.playableInApp);
   if (playableItems.length > 0) {
     const first = playableItems[0];
@@ -679,6 +689,13 @@ export async function searchLegalMedia(
     };
   }
 
+  // When a verified YouTube result exists, expose its exact official watch URL
+  // instead of a generic search URL. It is deliberately not an audio stream.
+  const youtubeFallback = androidYouTubeMusicFallback[0];
+  const fallbackOptions = youtubeFallback
+    ? buildOfficialExternalOptions(youtubeFallback.title, 'music', youtubeFallback.youtubeVideoId)
+    : externalOptions;
+
   // Honest search-only fallback — NEVER mark playableInApp = true!
   const searchOnlyItem: MediaTrackItem = {
     id: `search-${Date.now()}`,
@@ -689,8 +706,8 @@ export async function searchLegalMedia(
     sourceLabel: 'Chỉ liên kết tìm kiếm (YouTube)',
     playableInApp: false,
     isSearchOnly: true,
-    externalUrl: fallbackSearchUrl,
-    externalOptions,
+    externalUrl: fallbackOptions[0]?.url || fallbackSearchUrl,
+    externalOptions: fallbackOptions,
   };
 
   return {
@@ -699,10 +716,12 @@ export async function searchLegalMedia(
     kind,
     items: [searchOnlyItem],
     playableItems: [],
-    fallbackSearchUrl,
-    externalOptions,
+    fallbackSearchUrl: fallbackOptions[0]?.url || fallbackSearchUrl,
+    externalOptions: fallbackOptions,
     note: isNativeAndroid() && kind === 'music'
-      ? `Chưa tìm thấy luồng âm thanh được phép phát trực tiếp trong ứng dụng cho "${query}". Em không tự chuyển sang YouTube Music; anh có thể chọn nguồn ngoài nếu muốn.`
+      ? youtubeFallback
+        ? `Chưa có luồng âm thanh trực tiếp được cấp phép cho "${query}". Em đã tìm thấy video YouTube chính thức "${youtubeFallback.title}". Anh có thể mở trong trình phát Web tích hợp (phát khi đang mở app; không giả lập phát nhạc nền).`
+        : `Chưa tìm thấy luồng âm thanh được phép phát trực tiếp trong ứng dụng cho "${query}". Em không tự chuyển sang YouTube Music; anh có thể chọn nguồn ngoài nếu muốn.`
       : `Chưa lấy được nguồn phát trực tiếp trong app cho "${query}". Có thể mở kết quả tìm kiếm trên YouTube / trình duyệt chính thức.`,
   };
 }
