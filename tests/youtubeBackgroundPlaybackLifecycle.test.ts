@@ -106,9 +106,9 @@ assert.ok(mainActivity.includes('ViLuongBridgePlugin.isMainWebViewMediaPlaybackA
   'The Activity pause branch must use the native main-WebView playback ownership flag');
 
 const preflightStart = source.indexOf("const leaseReady = await nativeSetWebViewMediaPlaybackActive(true)");
-const iframeApiLoad = source.indexOf("const YT = await loadYouTubeIframeApi()", preflightStart);
+const preflightIframeApiLoad = source.indexOf("const YT = await loadYouTubeIframeApi()", preflightStart);
 const iframeFirstNavigation = source.indexOf("mountEl.src = playerUrl.toString()", preflightStart);
-assert.ok(preflightStart >= 0 && iframeApiLoad > preflightStart && iframeFirstNavigation > preflightStart,
+assert.ok(preflightStart >= 0 && preflightIframeApiLoad > preflightStart && iframeFirstNavigation > preflightStart,
   'Android must open its native media-playback lease before loading the YouTube IFrame or its first navigation.');
 assert.ok(source.includes('nativePlaybackLeaseActive')
   && source.includes('if (nativePlaybackLeaseActive) {\n                      startPlayback();\n                      schedulePlaybackRetries();'),
