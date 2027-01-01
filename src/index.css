@@ -2261,3 +2261,75 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   opacity: .48;
   cursor: not-allowed;
 }
+
+
+/* Compact single-row ruby liquid-glass controls for the inline video player. */
+.vl-video-inline-toolbar {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  flex-wrap: nowrap !important;
+  overflow: visible;
+  padding: 3px 5px;
+  border: 1px solid rgba(255, 160, 184, .58);
+  border-radius: 16px;
+  background: linear-gradient(115deg, rgba(75, 8, 32, .82), rgba(139, 20, 57, .72) 48%, rgba(52, 10, 38, .82));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.34), inset 0 -5px 12px rgba(35,0,15,.24), 0 5px 16px rgba(125, 10, 48, .2);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+}
+.vl-video-ruby-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 210, 222, .78);
+  border-radius: 11px;
+  color: #fff5f7;
+  background: linear-gradient(145deg, rgba(255,150,177,.9), rgba(192,25,70,.96) 45%, rgba(91,8,39,.98));
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.52), 0 3px 9px rgba(25,0,10,.28), 0 0 9px rgba(225,29,72,.22);
+  -webkit-backdrop-filter: blur(12px) saturate(165%);
+  backdrop-filter: blur(12px) saturate(165%);
+  flex: 0 0 auto;
+}
+.vl-video-ruby-button:disabled { opacity: .42; }
+.vl-video-ruby-button:active { transform: translateY(1px) scale(.96); filter: brightness(1.12); }
+.vl-video-ruby-primary {
+  border-radius: 13px;
+  background: linear-gradient(145deg, #ff9bb5, #e11d48 48%, #780d32);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.68), 0 0 12px rgba(244,63,94,.42);
+}
+.vl-video-inline-toolbar .vl-video-menu-anchor > button,
+.vl-video-inline-toolbar select[data-vl-video-quality] {
+  height: 29px !important;
+  min-height: 29px !important;
+  min-width: 0 !important;
+  max-width: 66px !important;
+  padding: 0 6px !important;
+  border: 1px solid rgba(255,205,220,.7) !important;
+  border-radius: 10px !important;
+  color: #fff4f7 !important;
+  background: linear-gradient(145deg, rgba(255,150,177,.82), rgba(155,17,57,.94) 55%, rgba(75,8,34,.96)) !important;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.42), 0 2px 7px rgba(20,0,8,.25) !important;
+  font-size: 9px !important;
+  font-weight: 850 !important;
+  flex: 0 1 auto;
+}
+.vl-video-inline-toolbar details { flex: 0 0 auto; }
+.vl-video-inline-toolbar details > summary {
+  width: 28px !important;
+  height: 29px !important;
+  border: 1px solid rgba(255,205,220,.7) !important;
+  border-radius: 10px !important;
+  color: #fff !important;
+  background: linear-gradient(145deg, #ff9bb5, #c0184b 52%, #690b31) !important;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.5), 0 2px 7px rgba(20,0,8,.25) !important;
+}
+.vl-video-inline-toolbar > button { width: 29px !important; min-width: 29px !important; }
+.vl-video-inline-progress-row { margin-top: 6px !important; min-height: 28px !important; padding-top: 4px !important; padding-bottom: 4px !important; }
+.vl-video-inline-progress-row input[type="range"] { accent-color: #e11d48 !important; }
+@media (max-width: 380px) {
+  .vl-video-inline-toolbar { gap: 3px !important; padding-inline: 3px; }
+  .vl-video-inline-toolbar .vl-video-menu-anchor > button,
+  .vl-video-inline-toolbar select[data-vl-video-quality] { max-width: 55px !important; padding-inline: 4px !important; font-size: 8px !important; }
+  .vl-video-inline-toolbar > button { width: 27px !important; min-width: 27px !important; }
+}
