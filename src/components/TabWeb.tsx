@@ -144,7 +144,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoDisplayMode, setVideoDisplayMode] = useState<VideoDisplayMode>(() => {
     try {
       const saved = localStorage.getItem('vl_video_display_mode');
-      return saved === 'fill' || saved === 'stretch' || saved === 'original' ? saved : 'fit';
+      return saved === 'fit' || saved === 'stretch' || saved === 'original' || saved === 'fill' ? saved : 'fill';
     } catch { return 'fit'; }
   });
   const [videoRatioMenuOpen, setVideoRatioMenuOpen] = useState(false);
@@ -180,6 +180,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoGestureFeedbackTimerRef = useRef<number | null>(null);
   const videoLastAudibleVolumeRef = useRef<number>(savedVolume);
   const videoGestureLayerRef = useRef<HTMLDivElement | null>(null);
+  const [videoPinchZoom, setVideoPinchZoom] = useState(1);
+  const videoPinchGestureRef = useRef<{ startDistance: number; startZoom: number } | null>(null);
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
     left: number; top: number; width: number; height: number; startTime: number; duration: number;
@@ -936,10 +938,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
       videoControlsInteractingRef.current = false;
       setVideoControlsInteracting(false);
       setVideoFullscreenControlsVisible(true);
+      videoPinchGestureRef.current = null;
       return;
     }
     revealVideoFullscreenControls();
   }, [videoFullscreen]);
+
+  // A new video starts at its normal scale; pinch zoom is local to the current track.
+  useEffect(() => {
+    setVideoPinchZoom(1);
+    videoPinchGestureRef.current = null;
+  }, [playerState.video.currentTrack?.id]);
 
   // Single owner for fullscreen auto-hide: pauses while the user is touching
   // controls and restarts the full delay after the interaction ends.
@@ -1180,8 +1189,33 @@ export const TabWeb: React.FC<TabWebProps> = ({
       pointerId: -1,
       preventDefault: () => event.preventDefault(),
     } as unknown as React.PointerEvent<HTMLDivElement>);
+    const touchDistance = (a: Touch, b: Touch) => {
+      const dx = b.clientX - a.clientX;
+      const dy = b.clientY - a.clientY;
+      return Math.max(1, Math.hypot(dx, dy));
+    };
     const onStart = (event: TouchEvent) => {
-      if (!videoFullscreenRef.current || event.changedTouches.length !== 1) return;
+      if (!videoFullscreenRef.current) return;
+      if (event.touches.length >= 2) {
+        if (event.cancelable) event.preventDefault();
+        if (!videoPinchGestureRef.current) {
+          const first = event.touches[0];
+          const second = event.touches[1];
+          if (first && second) {
+            videoPinchGestureRef.current = { startDistance: touchDistance(first, second), startZoom: videoPinchZoom };
+            videoGestureRef.current = null;
+            videoGestureHandlersRef.current.clearLongPress(true);
+            audioTaskManager.endUserMediaVolumeDrag();
+            videoGestureHandlersRef.current.begin();
+            setVideoSeekDraft(null);
+            setVideoBrightnessDraft(null);
+            setVideoFullscreenControlsVisible(true);
+          }
+        }
+        return;
+      }
+      // After a pinch, ignore the remaining finger until all fingers are lifted.
+      if (videoPinchGestureRef.current || event.changedTouches.length !== 1) return;
       const touch = event.changedTouches[0];
       if (!touch) return;
       if (event.cancelable) event.preventDefault();
@@ -1192,12 +1226,33 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (videoGestureRef.current) videoGestureRef.current.controlsWereVisible = controlsWereVisible;
     };
     const onMove = (event: TouchEvent) => {
+      const pinch = videoPinchGestureRef.current;
+      if (pinch) {
+        if (event.touches.length >= 2) {
+          if (event.cancelable) event.preventDefault();
+          const first = event.touches[0];
+          const second = event.touches[1];
+          if (first && second) {
+            const nextZoom = pinch.startZoom * touchDistance(first, second) / pinch.startDistance;
+            setVideoPinchZoom(Math.max(1, Math.min(3, nextZoom)));
+            setVideoFullscreenControlsVisible(true);
+          }
+        }
+        return;
+      }
       if (!videoGestureRef.current || event.changedTouches.length !== 1) return;
       if (event.cancelable) event.preventDefault();
       const touch = event.changedTouches[0];
       if (touch) videoGestureHandlersRef.current.move(asPointerLike(event, touch));
     };
     const onEnd = (event: TouchEvent) => {
+      if (videoPinchGestureRef.current) {
+        if (event.touches.length === 0) {
+          videoPinchGestureRef.current = null;
+          videoGestureHandlersRef.current.finishInteraction();
+        }
+        return;
+      }
       const gesture = videoGestureRef.current;
       if (!gesture) return;
       const touch = event.changedTouches[0];
@@ -1213,6 +1268,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     };
     const onCancel = () => {
       videoGestureRef.current = null;
+      videoPinchGestureRef.current = null;
       const handlers = videoGestureHandlersRef.current;
       handlers.clearLongPress(true);
       setVideoSeekDraft(null);
@@ -1653,14 +1709,26 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={async () => {
                     const current = getMediaPlayerState().video;
                     const track = current.currentTrack;
-                    if (isNativeAndroid() && track?.youtubeVideoId) {
+                    if (isNativeAndroid() && track && !track.directPlaybackUrl) {
                       const positionMs = Math.max(0, Math.round((current.currentTimeSec || 0) * 1000));
                       const durationMs = Math.max(0, Math.round((current.durationSec || 0) * 1000));
-                      const sessionReady = await nativeUpdateMediaSession({ title: track.title || 'YouTube', artist: track.artist || 'VĨ LƯƠNG BUSINESS', channel: 'video', playing: current.isPlaying, loading: current.isLoading, positionMs, durationMs, hasNext: current.currentIndex < current.queue.length - 1, hasPrevious: current.currentIndex > 0 });
+                      const sessionReady = await nativeUpdateMediaSession({
+                        title: track.title || 'Video',
+                        artist: track.artist || track.sourceLabel || 'VĨ LƯƠNG BUSINESS',
+                        channel: 'video',
+                        playing: current.isPlaying,
+                        loading: current.isLoading,
+                        positionMs,
+                        durationMs,
+                        hasNext: current.currentIndex < current.queue.length - 1,
+                        hasPrevious: current.currentIndex > 0,
+                      });
                       if (!sessionReady) {
                         showFloatingToast({ severity: 'warning', title: 'HONOR Live', message: 'Android chưa xác nhận phiên điều khiển media. Trình phát vẫn được giữ mở để không mất điều khiển.' });
                         return;
                       }
+                      // WebView-backed playback needs the existing keep-alive owner.
+                      // Direct Media3 playback keeps its own MediaSession and is not duplicated here.
                       if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
                     }
                     // Headphone mode must remove the in-app mini-player surface.
@@ -1690,6 +1758,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 className={videoFullscreen
                   ? 'vl-video-fullscreen-host absolute inset-0 h-full w-full overflow-hidden bg-black'
                   : 'absolute inset-0 h-full w-full overflow-hidden bg-transparent'}
+                style={videoFullscreen ? {
+                  transform: `scale(${(videoDisplayMode === 'fill'
+                    ? Math.max(
+                        1,
+                        (window.innerWidth / Math.max(1, window.innerHeight)) / (16 / 9),
+                        (16 / 9) / (window.innerWidth / Math.max(1, window.innerHeight)),
+                      )
+                    : 1) * videoPinchZoom})`,
+                  transformOrigin: 'center center',
+                } : undefined}
               />
               {!videoFullscreen && (
                 <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Phóng to toàn màn hình" className="absolute top-2 right-2 z-[120] flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-slate-950/55 text-white shadow-lg backdrop-blur-xl">
