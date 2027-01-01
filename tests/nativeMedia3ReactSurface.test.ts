@@ -105,6 +105,7 @@ assert.ok(tabWeb.includes('videoFullscreenControlsVisible'));
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer({'));
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'));
 assert.ok(mediaService.includes('private void startDirectVideo(Intent intent)'));
-assert.ok(mediaService.includes('replaceQueue(singleQueue, items, 0, "video", true)'));
+assert.ok(mediaService.includes('replaceQueue(singleQueue, items, 0, "video", true, startPositionMs)')
+  && mediaService.includes('player.setMediaItems(mediaItems, startIndex, Math.max(0L, startPositionMs))'));
 
 console.log('Media3 React surface integration regression: 16 assertions passed.');
