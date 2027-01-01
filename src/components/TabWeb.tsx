@@ -159,7 +159,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     getMediaPlayerState()
   );
   const gpsSyncAttemptedRef = useRef(false);
-  const [gpsSyncStatus, setGpsSyncStatus] = useState<'idle' | 'locating' | 'ready' | 'disabled' | 'denied'>('idle');
 
   const [savedVolume, setSavedVolume] = useState<number>(() =>
     audioTaskManager.getSavedMediaVolume()
@@ -421,7 +420,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
   useEffect(() => {
     if (!isNativeAndroid() || !isTabActive || activeEmbed?.type !== 'maps_directions') {
       gpsSyncAttemptedRef.current = false;
-      setGpsSyncStatus('idle');
       return;
     }
     let cancelled = false;
@@ -434,7 +432,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
         if (cancelled) return;
         if (enabled === false) {
           gpsSyncAttemptedRef.current = false;
-          setGpsSyncStatus('disabled');
           onSetActiveEmbed(prev => prev?.type === 'maps_directions'
             ? { ...prev, gpsCoords: undefined, gpsStatusNote: 'Bật Vị trí trên điện thoại để cập nhật điểm xuất phát.' }
             : prev);
@@ -445,11 +442,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
         // coordinates without repeatedly opening Android's permission dialog.
         if (gpsSyncAttemptedRef.current) return;
         gpsSyncAttemptedRef.current = true;
-        setGpsSyncStatus('locating');
         const location = await nativeGetCurrentGps();
         if (cancelled) return;
         if (!location?.ok || typeof location.lat !== 'number' || typeof location.lon !== 'number') {
-          setGpsSyncStatus(location?.permissionDenied ? 'denied' : 'idle');
           onSetActiveEmbed(prev => prev?.type === 'maps_directions'
             ? { ...prev, gpsStatusNote: location?.message || 'Chưa lấy được vị trí hiện tại.' }
             : prev);
@@ -457,7 +452,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
         }
         const lat = location.lat;
         const lon = location.lon;
-        setGpsSyncStatus('ready');
         onSetActiveEmbed(prev => {
           if (!prev || prev.type !== 'maps_directions') return prev;
           if (prev.gpsCoords && Math.abs(prev.gpsCoords.lat - lat) < 0.00001
@@ -484,7 +478,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
         if (cancelled) return;
         if (enabled === false) {
           gpsSyncAttemptedRef.current = false;
-          setGpsSyncStatus('disabled');
+          onSetActiveEmbed(prev => prev?.type === 'maps_directions'
+            ? { ...prev, gpsCoords: undefined, gpsStatusNote: 'Vị trí trên điện thoại đang tắt.' }
+            : prev);
         } else if (enabled === true && !gpsSyncAttemptedRef.current) {
           void syncGps();
         }
