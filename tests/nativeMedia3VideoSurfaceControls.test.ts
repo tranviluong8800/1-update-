@@ -32,6 +32,31 @@ assert.ok(service.includes('extends MediaSessionService'),
   'The Native Media3 playback owner must remain a MediaSessionService.');
 assert.ok(service.includes('new ExoPlayer.Builder(this, renderersFactory)'),
   'Media3 video UI must continue using the single shared native ExoPlayer service with the configured decoder selector.');
+const floatingService = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java',
+  'utf8',
+);
+const floatingStart = floatingService.indexOf('private void showVideoOverlayOnMain()');
+const floatingEnd = floatingService.indexOf('private GradientDrawable makeVideoOverlayButtonBackground()', floatingStart);
+assert.ok(floatingStart >= 0 && floatingEnd > floatingStart,
+  'The existing floating video overlay must remain implemented in FloatingBubbleService.');
+const floating = floatingService.slice(floatingStart, floatingEnd);
+assert.ok(floating.includes('Phóng to trình phát video') &&
+  floating.includes('new Intent(this, NativeVideoPlayerActivity.class)'),
+  'Floating video must provide an expand control that returns to the native fullscreen Activity.');
+assert.ok(floating.includes('Kéo để thay đổi kích thước khung video') &&
+  floating.includes('startWidth + Math.round(event.getRawX() - rawX)') &&
+  floating.includes('startHeight + Math.round(event.getRawY() - rawY)'),
+  'A dedicated corner handle must resize the floating window in both dimensions.');
+assert.ok(floating.includes('saveVideoOverlayGeometryOnMain()') &&
+  floating.includes('.putInt("width", videoOverlayLayoutParams.width)') &&
+  floating.includes('.putInt("height", videoOverlayLayoutParams.height)'),
+  'Floating window position and size must persist after move and resize.');
+assert.ok(floating.includes('metrics.widthPixels / 2') &&
+  floating.includes('videoOverlayLayoutParams.width / 2'),
+  'Dragging the title bar must snap the floating window to the nearest screen edge.');
+assert.ok(floating.includes('0xE82C568D') && floating.includes('0xD6B9D8FF'),
+  'The compact floating window must use the translucent cobalt-violet Liquid Glass treatment.');
 console.log('Media3 hardware volume and immersive focus regression: 7 assertions passed.');
 
 const trackMenuStart = activity.indexOf('private void showAudioSubtitleMenu()');
