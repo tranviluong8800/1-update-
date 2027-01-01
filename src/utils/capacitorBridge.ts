@@ -3004,6 +3004,8 @@ export async function nativeSetPocketDetectionConfig(enabled: boolean) {
 
 export interface NativeMusicPlaybackSnapshot {
   active?: boolean;
+  /** True only while NativeMusicPlaybackService exists in this app process. */
+  serviceRunning?: boolean;
   trackId?: string;
   title?: string;
   artist?: string;
