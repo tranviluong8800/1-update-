@@ -79,3 +79,12 @@ assert.match(engine, /lifecycleResumeGenerationRef\.current !== pauseGeneration[
   'A stale background resume must not override a newer user playback command.');
 
 console.log('Current-video player retry + native background lifecycle regression: 12 assertions passed.');
+
+const embedSkipStart = engine.indexOf("if (command.type === 'loadTrack') {");
+const embedSkipEnd = engine.indexOf("if (command.type === 'play' || command.type === 'pause')", embedSkipStart);
+const embedSkipHandler = engine.slice(embedSkipStart, embedSkipEnd);
+assert.ok(embedSkipStart >= 0
+  && embedSkipHandler.includes('embedAutoSkipPendingRef.current = false')
+  && engine.includes('failedEmbedVideoIdsRef.current.add(currentVideoId)')
+  && engine.includes('current.currentIndex < current.queue.length - 1'),
+  'Every queue switch must re-arm one auto-skip attempt while preserving failed IDs and preventing wraparound.');
