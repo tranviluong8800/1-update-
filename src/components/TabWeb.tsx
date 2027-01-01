@@ -183,7 +183,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   const [videoAvailableQualities, setVideoAvailableQualities] = useState<string[]>([]);
   const [videoQualityNote, setVideoQualityNote] = useState('');
-  const [videoPlaybackRate, setVideoPlaybackRate] = useState(1);
+  const [videoPlaybackRate, setVideoPlaybackRate] = useState(() => { try { const rate = Number(localStorage.getItem('vl_video_default_rate')); return [1, 1.25, 1.5, 1.75, 2].includes(rate) ? rate : 1; } catch { return 1; } });
   const [availableVideoPlaybackRates, setAvailableVideoPlaybackRates] = useState<number[]>([1]);
   const videoLongPressRef = useRef<{ timer: number; activated: boolean; previousRate: number } | null>(null);
   const videoFullscreenHideTimerRef = useRef<number | null>(null);
@@ -1968,7 +1968,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <div className="flex flex-wrap gap-2">
                         {availableVideoPlaybackRates.map((rate) => (
                           <button key={rate} type="button" aria-pressed={Math.abs(videoPlaybackRate - rate) < 0.01}
-                            onClick={() => applyVideoPlaybackRate(rate, true)}
+                            onClick={() => { if (applyVideoPlaybackRate(rate, true)) { try { localStorage.setItem('vl_video_default_rate', String(rate)); } catch { /* Optional preference. */ } } }
                             className={`rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${Math.abs(videoPlaybackRate - rate) < 0.01 ? 'border-rose-100 bg-gradient-to-r from-rose-300 via-red-600 to-rose-900 text-white shadow-[0_0_12px_rgba(225,29,72,.45)]' : 'border-white/20 bg-white/5 text-white/80'}`}>
                             {rate}×
                           </button>
