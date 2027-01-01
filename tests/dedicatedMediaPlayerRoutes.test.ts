@@ -14,7 +14,7 @@ const requestEnd = assistant.indexOf('const speakAndGlow =', requestStart);
 assert.ok(requestStart >= 0 && requestEnd > requestStart, 'Assistant media request router must exist.');
 const request = assistant.slice(requestStart, requestEnd);
 const musicStart = request.indexOf("if (kind === 'music') {");
-const movieStart = request.indexOf('// Movie requests use the same verified search/playback router', musicStart);
+const movieStart = request.indexOf('// Movie requests open the app-owned OnePlay route', musicStart);
 assert.ok(musicStart >= 0 && movieStart > musicStart, 'Music and movie branches must remain independently identifiable.');
 const musicRequest = request.slice(musicStart, movieStart);
 const movieRequest = request.slice(movieStart);
@@ -28,11 +28,11 @@ assert.ok(music.includes('queue_play_until_ready'), 'Music Play commands must be
 assert.ok(music.includes('playerState.music.engineGeneration'), 'Selecting the same song again must restart the music engine generation.');
 assert.ok(music.includes("allowTokens.add('autoplay')"), 'The generated YouTube iframe must explicitly allow autoplay in its Permissions Policy.');
 assert.ok(movieRequest.includes("playOrSearchMedia(query, 'movie'"), 'Movie must use the shared video resolver.');
-assert.ok(movieRequest.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Resolved videos must navigate to the Web tab with a return path.');
-assert.ok(movieRequest.includes('onSetWebMediaPlayerVisible(true)'), 'Resolved videos must show the inline Web player.');
-assert.ok(!movieRequest.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Assistant movie commands must not open standalone OnePlay.');
+assert.ok(movieRequest.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Resolved movies must open the independent OnePlay app route.');
+assert.ok(!movieRequest.includes("onNavigateTab('web'"), 'A movie voice command must not select or navigate to the Web tab.');
+assert.ok(movieRequest.includes('setShowMiniBrowser(false)'), 'The Mini Browser must be hidden while OnePlay owns the screen.');
 assert.ok(movieRequest.includes('resumeVideo(false)'), 'The resolved movie must receive an explicit autoplay request.');
-assert.ok(movieRequest.includes('target: \'web-inline-player\', fullscreen: false'), 'Assistant movie autoplay targets the inline player and leaves fullscreen off.');
+assert.ok(movieRequest.includes('target: \'standalone-oneplay-inline\', fullscreen: false'), 'Assistant movie autoplay targets the independent inline OnePlay route, not fullscreen.');
 
 // App retains the dedicated Music route; Assistant movie sessions use the standard Web-tab surface.
 assert.ok(app.includes("useState<'music' | 'oneplay' | null>(null)"), 'App must own independent music/OnePlay route state.');
@@ -45,11 +45,14 @@ assert.ok(app.includes("musicScreenOpen={dedicatedPlayerRoute === 'music'}"), 'A
 assert.ok(app.includes("showMediaPlayer={dedicatedPlayerRoute === 'oneplay' || (activeTab === 'web' && showWebMediaPlayer)}"), 'The Web tab can show the inline video surface independently of OnePlay.');
 assert.ok(app.includes("assistantMovieSessionActive={assistantMovieSessionRevision >= 0 && Boolean(assistantMovieSessionRef.current)}"), 'The inline Assistant movie session keeps its return path and Web-tab player lifecycle.');
 assert.ok(app.includes("standalonePlayerMode={dedicatedPlayerRoute === 'oneplay'}"), 'App must expose a standalone OnePlay surface.');
-assert.ok(app.includes("(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') && !assistantMediaSafeMode ? 'block' : 'hidden'"),
-  'The OnePlay WebView host must be visible when the standalone route is open, even when the Web tab is not selected.');
+assert.ok(app.includes("dedicatedPlayerRoute === 'oneplay'\n              ? (!assistantMediaSafeMode ? 'absolute inset-0 z-20 block overflow-y-auto"),
+  'OnePlay must be rendered as a separate overlay route inside the content area, not as the Web tab.');
 assert.ok(app.includes("aria-hidden={(activeTab !== 'web' && dedicatedPlayerRoute !== 'oneplay') || assistantMediaSafeMode}"),
   'The standalone OnePlay surface must not remain aria-hidden while the player is open.');
 assert.ok(app.includes("isTabActive={activeTab === 'web' || dedicatedPlayerRoute === 'oneplay'}"), 'OnePlay engine must stay active independently of the selected Web tab.');
+assert.ok(app.includes('app-main-scroll-region relative isolate'), 'The app content area must anchor the independent OnePlay route.');
+assert.ok(app.includes("dedicatedPlayerRoute === 'oneplay' ? false : bottomNavAutoHidden"), 'The bottom navigation must remain available on the OnePlay route.');
+assert.ok(app.includes('bottomNavAutoHidden && dedicatedPlayerRoute !== \'oneplay\''), 'OnePlay must not auto-hide the bottom navigation while related videos are scrolled.');
 
 // Music screen keeps the same shared playback engine, native Media3 owner and MediaSession.
 assert.ok(music.includes('musicScreenOpen?: boolean') && music.includes('musicScreenOpen = false'), 'Music screen is controlled by the app route.');
@@ -70,12 +73,16 @@ assert.ok(music.includes("onClick={() => { setMediaViewMode('hidden'); onCloseMu
 assert.ok(music.includes("setMediaViewMode('hidden')") && music.includes('onCloseMusicScreen?.()'), 'Closing the Music screen hides only the UI; playback is not stopped.');
 assert.ok(music.includes('stopMusic(true, true)'), 'An explicit Stop control remains available separately from hiding the screen.');
 
-// The optional standalone OnePlay surface remains available, but Assistant movie commands do not select it.
+// Assistant OnePlay is an independent portrait route with an inline 16:9 player.
 assert.ok(onePlay.includes('standalonePlayerMode?: boolean')
   && onePlay.includes("if (!standalonePlayerMode || !playerState.video.currentTrack"),
   'OnePlay has an explicit standalone mode independent of a Web-page route.');
-assert.ok(onePlay.includes('setUnifiedVideoFullscreen(true)'), 'Standalone OnePlay opens its own fullscreen surface.');
+assert.ok(onePlay.includes('setUnifiedVideoFullscreen(false)'), 'Standalone OnePlay must open inline and never auto-enter fullscreen.');
+assert.ok(onePlay.includes('aspect-video w-full max-w-none'), 'Standalone OnePlay must use a full-width 16:9 video frame.');
+assert.ok(onePlay.includes('!standalonePlayerMode && (') , 'Normal Web-page content must be hidden while the standalone OnePlay screen is open.');
+assert.ok(onePlay.includes("registerBackModalHandler('standalone-oneplay-screen'"), 'Android Back must close the standalone route and return to the prior tab.');
 assert.ok(onePlay.includes('aria-label={standalonePlayerMode ? "OnePlay độc lập"'), 'The standalone surface is not labelled as a Web-tab player.');
+assert.ok(onePlay.includes('onCloseStandalonePlayer?.()'), 'The standalone player must close through the app-level route owner.');
 const assistantInlineStart = onePlay.indexOf('// Assistant movie commands intentionally land on the normal inline Web-tab');
 const assistantInlineEnd = onePlay.indexOf('// When an Assistant-launched movie session ends', assistantInlineStart);
 const assistantInlineEffect = onePlay.slice(assistantInlineStart, assistantInlineEnd);
@@ -85,8 +92,8 @@ assert.ok(assistantInlineStart >= 0
   && assistantInlineEffect.includes('setVideoPopupCollapsed(false)')
   && assistantInlineEffect.includes('setUnifiedVideoFullscreen(false)'),
   'An Assistant movie session must force the existing Web-tab video into inline mode, even if the same video was previously fullscreen.');
-assert.ok(onePlay.includes('onCloseStandalonePlayer?.()'), 'OnePlay Back/Close returns from the app-level player route.');
 assert.ok(onePlay.includes('VideoPlayerSurface') && onePlay.includes('data-vl-oneplay-controls="true"'), 'The existing OnePlay UI and controls are retained.');
+assert.ok(onePlay.includes('Video liên quan') && onePlay.includes('relatedVideosScrollRef'), 'The standalone screen must retain the related-video list below the player.');
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer') && store.includes("emitCommand({ target: 'video'"), 'The existing video engine and shared video controls remain the playback owners.');
 
 console.log('Dedicated Music and OnePlay routes, no-Web handoff, and preserved Media3/MediaSession contracts passed.');
