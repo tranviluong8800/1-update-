@@ -115,3 +115,25 @@ assert.ok(downloader.includes('host.equals("youtube.com")') && downloader.includ
   'YouTube URLs must not be routed to third-party stream extractors.');
 assert.ok(downloader.includes('googlevideo.com') && downloader.includes('không trích xuất luồng tải YouTube'),
   'YouTube media hosts must be blocked with a Vietnamese explanation.');
+
+const localActivity = activity;
+assert.ok(localActivity.includes("new ScaleGestureDetector(this"),
+  "The dedicated local Media3 player must support two-finger pinch scaling.");
+assert.ok(localActivity.includes("pinchScale = clampFloat(pinchScale * detector.getScaleFactor(), 1f, 3f)"),
+  "Pinch zoom must be clamped and applied continuously without distorting the source aspect ratio.");
+assert.ok(localActivity.includes("if (pinchInProgress || event.getPointerCount() > 1)"),
+  "Multi-touch input must be isolated from seek, brightness, volume and long-press gestures.");
+assert.ok(localActivity.includes("rotateVideoManually()") &&
+  localActivity.includes("SCREEN_ORIENTATION_UNSPECIFIED"),
+  "The local player must offer manual 90-degree rotation and a long-press route back to device auto-rotation.");
+assert.ok(localActivity.includes("Settings.System.ACCELEROMETER_ROTATION"),
+  "The local player must explain when automatic rotation is disabled in Android quick settings.");
+assert.ok(localActivity.includes("immersive = false;") &&
+  localActivity.includes("Start with system bars visible"),
+  "Opening a local video must not implicitly enter immersive fullscreen.");
+assert.ok(localActivity.includes("R.drawable.ic_player_settings"),
+  "The settings control must use a centered vector icon instead of a font glyph.");
+const manifest = readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
+assert.match(manifest, /android:name="\.NativeVideoPlayerActivity"[\s\S]*?android:screenOrientation="unspecified"/,
+  "The dedicated local video Activity must follow the device's automatic rotation setting.");
+console.log("Local Media3 pinch, rotation and fullscreen separation: 8 assertions passed.");
