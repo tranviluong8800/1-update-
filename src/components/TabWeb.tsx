@@ -2428,11 +2428,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     </button>
                     <p className="text-[9px] text-blue-100/60">Ảnh được lưu tại thư viện Pictures/ViLuongBusiness. Chụp màn hình video chỉ hỗ trợ bề mặt TextureView của Media3 native.</p>
                     <button type="button" onClick={() => {
-                      new Promise<void>((resolve) => {
-                        const ok = window.confirm('Khôi phục toàn bộ cài đặt trình phát về mặc định?');
-                        resolve();
-                        if (ok) void resetVideoPlayerSettings();
-                      });
+                      if (window.confirm('Khôi phục toàn bộ cài đặt trình phát về mặc định?')) void resetVideoPlayerSettings();
                     }} className="w-full rounded-xl border border-white/20 bg-white/5 px-3 py-2.5 text-[10px] font-bold text-white/90">
                       KHÔI PHỤC CÀI ĐẶT MẶC ĐỊNH
                     </button>
@@ -2455,7 +2451,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   videoTouchLockedRef.current = false;
                   revealVideoFullscreenControls();
                 }} className="rounded-full border border-rose-100/80 bg-gradient-to-br from-rose-300 via-red-600 to-rose-950 px-5 py-2.5 text-[11px] font-black text-white shadow-[0_5px_18px_rgba(225,29,72,.55)]">
-                  <icon className="mr-1 inline-block" /> MỞ KHÓA CẢM ỨNG
+                  MỞ KHÓA CẢM ỨNG
                 </button>
               </div>
             )}
