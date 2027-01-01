@@ -21,8 +21,12 @@ assert.match(engine, /if \(playerReadyTimer !== null\) \{ window\.clearTimeout\(
 
 assert.match(engine, /const \[retryVersion, setRetryVersion\] = useState\(0\)/,
   'Video engine must hold a retry generation');
-assert.match(engine, /\[enabled, singleWebViewYouTube, playerState\.video\.engineGeneration, playerState\.activeChannel, retryVersion\]/,
-  'Changing suspension state, explicit playback generation or retry generation must remount the engine without destroying it for an in-place queue track switch');
+assert.match(engine, /\[enabled, singleWebViewYouTube, playerState\.video\.engineGeneration, retryVersion\]/,
+  'Suspension state, explicit playback generation or retry generation must remount the engine.');
+assert.match(engine, /playerState\.activeChannel !== 'video' && !playerRef\.current && !directNativeVideoRef\.current/,
+  'An inactive retained video must not mount and autoplay until the user taps its resume card.');
+assert.match(engine, /command\.type === 'play' && getMediaPlayerState\(\)\.activeChannel === 'video'[\s\S]*?setRetryVersion\(\(version\) => version \+ 1\)/,
+  'A resume command must mount the player on demand when TabWeb has not mounted it yet.');
 assert.doesNotMatch(engine, /\[enabled, singleWebViewYouTube, playerState\.video\.currentTrack\?\.id,/,
   'An in-place queue track switch must not remount the active fullscreen player.');
 assert.match(engine, /if \(!enabled\) \{[\s\S]*?stopEngine\(\);\s*return;/,

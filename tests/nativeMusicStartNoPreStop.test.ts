@@ -137,6 +137,6 @@ assert.ok(musicPlayer.includes('if (!nativeSessionReady) return;') && musicPlaye
   'Native music volume/pause controls must wait until ACTION_START has initialized its MediaSession.');
 assert.ok(plugin.includes('if (!NativeMusicPlaybackService.isServiceRunning())') && plugin.includes('if (!NativeVideoPlaybackService.isServiceRunning())'),
   'Pause/volume controls must not start an empty foreground MediaSessionService.');
-assert.ok(musicService.includes('if (!otherRunning)') && videoService.includes('if (!otherRunning)'),
+assert.ok(service.includes('if (!otherRunning)') && videoService.includes('if (!otherRunning)'),
   'Cross-channel pause must preserve the persisted queue when the other service is not running.');
 console.log('Independent Media3 music/video services, Android direct-stream-only music, deterministic Stop, direct video, gestures and fullscreen regression passed.');

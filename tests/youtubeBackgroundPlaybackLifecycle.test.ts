@@ -100,13 +100,9 @@ assert.match(activityPause,
 assert.ok(mainActivity.includes('ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive()'),
   'The Activity pause branch must use the native main-WebView playback ownership flag');
 
-const readyPlayStart = source.indexOf("else if (pendingPlaybackCommand === 'play' || resumeSnapshot?.wasPlaying || forcePlayAfterRetry || !resumeSnapshot)");
-const readyPlayEnd = source.indexOf("if (resumeSnapshot?.trackId === track.id) resumeSnapshotRef.current = null;", readyPlayStart);
-const readyPlay = source.slice(readyPlayStart, readyPlayEnd);
-assert.ok(readyPlayStart >= 0
-  && readyPlay.includes('nativeSetWebViewMediaPlaybackActive(true)')
-  && readyPlay.indexOf('nativeSetWebViewMediaPlaybackActive(true)') < readyPlay.indexOf('startPlayback();'),
-  'The initial iframe playback must wait for the native keep-alive result before starting playback');
+assert.match(source,
+  /if \(isNativeAndroid\(\) && singleWebViewYouTube\) \{[\s\S]*?nativeSetWebViewMediaPlaybackActive\(true\)\.then\(\(ready\) => \{[\s\S]*?if \(ready\) startPlayback\(\);[\s\S]*?if \(ready\) schedulePlaybackRetries\(\);/,
+  'The initial iframe playback and its retry attempts must wait for the native keep-alive result');
 const userPlayStart = source.indexOf("if (command.type === 'play') {\n        const playGeneration = ++lifecycleResumeGenerationRef.current;");
 const userPlayEnd = source.indexOf("} else playWhenReady();", userPlayStart);
 const userPlay = source.slice(userPlayStart, userPlayEnd);

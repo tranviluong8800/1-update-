@@ -48,7 +48,7 @@ assert.ok(engine.includes('nativeOpenVideoPlayer'), 'Native video playback from 
 assert.ok(player.includes('<audio ref={audioRef}'), 'The shared media engine must mount the browser audio element it controls.');
 assert.ok(player.includes('ref={ytHostRef}'), 'The shared media engine must mount the visible YouTube iframe host it controls.');
 assert.ok(engine.includes('forcePlayOnRetryRef.current = true')
-  && engine.includes('startPlaybackWithRetries')
+  && engine.includes('schedulePlaybackRetries') && engine.includes('if (ready) startPlayback();')
   && engine.includes('event.target.playVideo()'),
   'A fresh Assistant movie request must autoplay after YouTube IFrame readiness.');
 console.log('Assistant media YouTube handoff regression: all assertions passed.');
