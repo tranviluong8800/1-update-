@@ -928,6 +928,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (command.type === 'loadTrack') {
       lifecycleResumeGenerationRef.current += 1;
       pauseRequestedByCommandRef.current = false;
+      // Each in-place queue switch is a new embed attempt. Release only the
+      // pending-skip latch; keep the failed-ID set so consecutive 101/150
+      // responses can advance through several blocked search results safely.
+      embedAutoSkipPendingRef.current = false;
       const nextTrack = command.track;
       if (!nextTrack.youtubeVideoId) return;
       if (!playerRef.current || !readyRef.current) {
