@@ -613,6 +613,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       });
     } else if (track.youtubeVideoId) {
       // Official YouTube IFrame remains the in-app source on Android and web.
+      // YouTube IDs are never treated as audio URLs or sent to Media3.
       // Android acquires the native media lease and recovers transient Activity
       // background PAUSED events; YouTube's own embedding and account restrictions still apply.
       const videoId = track.youtubeVideoId;
