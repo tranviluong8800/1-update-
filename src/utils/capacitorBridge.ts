@@ -441,6 +441,7 @@ export interface ViLuongBridgePlugin {
     durationMs?: number;
     hasNext?: boolean;
     hasPrevious?: boolean;
+    artworkUrl?: string;
   }) => Promise<{ ok: boolean }>;
   clearMediaSession: () => Promise<{ cleared: boolean }>;
   showLockScreenOverlay: (options: { visible: boolean }) => Promise<{ shown: boolean }>;
