@@ -2732,7 +2732,21 @@ export default function App() {
     let paymentAlertActionHandle: { remove: () => Promise<void> } | null = null;
     let pocketHandle: { remove: () => Promise<void> } | null = null;
     let mediaSessionHandle: { remove: () => Promise<void> } | null = null;
+    let localVideoHandle: { remove: () => Promise<void> } | null = null;
     const recentSigMap = new Map<string, number>();
+
+    // Gallery/Files can launch MainActivity before the Web tab has ever been visited.
+    // Route to Web first; TabWeb then consumes the persisted URI and starts Media3.
+    bridge.addListener('incomingLocalVideo', () => {
+      handleSelectTab('web');
+      setActiveEmbed(null);
+      setShowMiniBrowser(false);
+      setShowWebMediaPlayer(true);
+    }).then((handle) => {
+      localVideoHandle = handle;
+    }).catch((error) => {
+      console.warn('[VLLocalVideo] Could not register Gallery video route listener:', error);
+    });
 
     const applyNativeBgState = (
       st: BackgroundAssistantStatusSnapshot | null,
@@ -3170,6 +3184,7 @@ export default function App() {
       paymentAlertActionHandle?.remove().catch(() => {});
       pocketHandle?.remove().catch(() => {});
       mediaSessionHandle?.remove().catch(() => {});
+      localVideoHandle?.remove().catch(() => {});
     };
   }, [appReady]);
 
