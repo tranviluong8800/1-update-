@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { parseVoiceOrderDraft } from '../src/utils/voiceBusinessParser';
 
 // Test the component imported by src/App.tsx, not the unused root-level legacy copy.
 const source = readFileSync('src/components/TabOrders.tsx', 'utf8');
@@ -47,5 +48,21 @@ assert.match(parser, /const shippingMatch = text\.match/,
   'A spoken shipping fee must be extracted.');
 assert.match(parser, /base\.shippingFee = fee/,
   'The spoken shipping fee must be retained in the draft.');
+
+const spokenOrder = 'bán máy may 1 kim cho anh Nguyễn Văn an giá máy 8000000 máy may 1 kim. địa chỉ 33 đường 1 a Vĩnh Lộc b, bình chánh. vận chuyển 300k, số đt khách 0766660309';
+const parsedSpokenOrder = parseVoiceOrderDraft(spokenOrder, [], [], {} as any);
+assert.ok(parsedSpokenOrder, 'The complete spoken example must produce a local order draft.');
+assert.equal(parsedSpokenOrder.customerName, 'Nguyễn Văn An',
+  'The spoken honorific must not be saved as part of the customer name.');
+assert.equal(parsedSpokenOrder.productName, 'máy may 1 kim',
+  'The product name must stop before the customer clause.');
+assert.equal(parsedSpokenOrder.totalPrice, 8_000_000,
+  'The spoken machine price must be extracted.');
+assert.equal(parsedSpokenOrder.address, '33 đường 1 a Vĩnh Lộc b, bình chánh',
+  'The explicit spoken delivery address must be extracted.');
+assert.equal(parsedSpokenOrder.shippingFee, 300_000,
+  'The spoken shipping fee must be extracted.');
+assert.equal(parsedSpokenOrder.phone, '0766660309',
+  'The spoken customer phone number must be extracted.');
 
 console.log('Voice order continuous dictation regression: all assertions passed.');
