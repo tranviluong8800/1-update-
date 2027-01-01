@@ -32,3 +32,10 @@ assert.ok(tabWeb.includes('setRelatedVideosHasMore(true)')
   && tabWeb.includes('setRelatedVideosLoadError(page.error)')
   && tabWeb.includes('relatedVideosSeenTokensRef.current.delete(requestKey)'),
   'A partial page without a continuation token must remain visible and retryable.');
+
+assert.ok(tabWeb.includes('const MAX_EMPTY_CONTINUATION_PAGES = 4')
+  && tabWeb.includes('const addedThisPage = appendVideoQueue(page.items)')
+  && tabWeb.includes('if (nextToken) {\n          // Skip empty/duplicate-only pages')
+  && tabWeb.includes('addedItemsTotal === 0')
+  && tabWeb.includes('page: pageIndex + 1'),
+  'A single load-more action must walk a bounded number of empty/duplicate continuation pages and report a retryable result.');
