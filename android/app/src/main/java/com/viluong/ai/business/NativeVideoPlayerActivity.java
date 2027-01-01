@@ -78,6 +78,14 @@ public final class NativeVideoPlayerActivity extends Activity {
     private TextView clockView;
     private TextView gestureHint;
     private TextView speedBadge;
+    private LinearLayout accessRecoveryPanel;
+    private TextView accessRecoveryMessage;
+    private TextView accessRecoverySettingsButton;
+    private Uri pendingVideoUri;
+    private String pendingVideoTitle;
+    private String pendingVideoMime;
+    private static final int REQUEST_VIDEO_ACCESS_PERMISSION = 7412;
+    private static final int REQUEST_VIDEO_DOCUMENT_PICKER = 7413;
     private SeekBar seekBar;
     private View settingsOverlay;
 
@@ -240,6 +248,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         gestureHint.setElevation(dp(12));
         gestureHint.setVisibility(View.GONE);
         root.addView(gestureHint, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        buildAccessRecoveryPanel();
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -405,6 +414,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                         java.util.ArrayList<Uri> streams = incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
                         if (streams != null && !streams.isEmpty()) videoUri = streams.get(0);
                     } else {
+                        //noinspection deprecation
                         videoUri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
                     }
                 }
@@ -422,58 +432,290 @@ public final class NativeVideoPlayerActivity extends Activity {
             return;
         }
 
-        final Uri requestedUri = videoUri;
-        final String requestedMime = incoming.getType();
-        String requestedTitle = requestedUri.getLastPathSegment();
+        String requestedTitle = videoUri.getLastPathSegment();
         if (requestedTitle == null || requestedTitle.trim().isEmpty()) requestedTitle = "Video";
-        final String suggestedTitle = requestedTitle;
-        final int grantFlags = incoming.getFlags()
-            & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        android.util.Log.i("VLNativeVideo", "EXT_VIDEO uri_resolved scheme=" + requestedUri.getScheme()
-            + " authority=" + requestedUri.getAuthority()
-            + " readGrant=" + ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0));
+        resolveIncomingVideoUri(videoUri, requestedTitle, incoming.getType(), incoming.getFlags());
+    }
 
-        if ((incoming.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0
-                && (grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
-                && "content".equalsIgnoreCase(requestedUri.getScheme())) {
+    private void buildAccessRecoveryPanel() {
+        accessRecoveryPanel = new LinearLayout(this);
+        accessRecoveryPanel.setOrientation(LinearLayout.VERTICAL);
+        accessRecoveryPanel.setGravity(Gravity.CENTER_HORIZONTAL);
+        accessRecoveryPanel.setPadding(dp(18), dp(16), dp(18), dp(16));
+        GradientDrawable glass = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0xF02B4770, 0xED242C61, 0xF016183D}
+        );
+        glass.setCornerRadius(dp(24));
+        glass.setStroke(dp(1), 0xBBAEDBFF);
+        accessRecoveryPanel.setBackground(glass);
+        accessRecoveryPanel.setElevation(dp(24));
+        accessRecoveryPanel.setVisibility(View.GONE);
+        accessRecoveryPanel.setClickable(true);
+        accessRecoveryPanel.setFocusable(true);
+
+        TextView heading = label("CẦN QUYỀN TRUY CẬP VIDEO", 16);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        heading.setGravity(Gravity.CENTER);
+        accessRecoveryPanel.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        accessRecoveryMessage = label(
+            "Vĩ Lương BUSINESS chưa đọc được tệp video này. Hãy cấp quyền video hoặc chọn lại tệp.",
+            12
+        );
+        accessRecoveryMessage.setTextColor(0xFFDDEBFF);
+        accessRecoveryMessage.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(-1, -2);
+        messageParams.setMargins(0, dp(8), 0, dp(12));
+        accessRecoveryPanel.addView(accessRecoveryMessage, messageParams);
+
+        TextView grant = button("CẤP QUYỀN VIDEO");
+        grant.setTypeface(null, android.graphics.Typeface.BOLD);
+        grant.setBackground(rubySettingsBackground());
+        grant.setOnClickListener(v -> requestVideoMediaPermission());
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(46));
+        actionParams.setMargins(0, dp(3), 0, dp(5));
+        accessRecoveryPanel.addView(grant, actionParams);
+
+        TextView chooseAgain = button("CHỌN LẠI VIDEO");
+        chooseAgain.setTypeface(null, android.graphics.Typeface.BOLD);
+        chooseAgain.setBackground(panelBackground());
+        chooseAgain.setOnClickListener(v -> openVideoDocumentPicker());
+        LinearLayout.LayoutParams chooseParams = new LinearLayout.LayoutParams(-1, dp(44));
+        chooseParams.setMargins(0, dp(3), 0, dp(5));
+        accessRecoveryPanel.addView(chooseAgain, chooseParams);
+
+        accessRecoverySettingsButton = button("MỞ CÀI ĐẶT QUYỀN ỨNG DỤNG");
+        accessRecoverySettingsButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        accessRecoverySettingsButton.setOnClickListener(v -> openApplicationPermissionSettings());
+        accessRecoverySettingsButton.setVisibility(View.GONE);
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(-1, dp(40));
+        settingsParams.setMargins(0, dp(3), 0, 0);
+        accessRecoveryPanel.addView(accessRecoverySettingsButton, settingsParams);
+
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        panelParams.setMargins(dp(20), dp(20), dp(20), dp(20));
+        root.addView(accessRecoveryPanel, panelParams);
+    }
+
+    private void resolveIncomingVideoUri(Uri uri, String title, String mimeType, int intentFlags) {
+        if (uri == null) {
+            showGestureHint("Không nhận được đường dẫn video");
+            return;
+        }
+        pendingVideoUri = uri;
+        pendingVideoTitle = title;
+        pendingVideoMime = mimeType;
+        if (accessRecoveryPanel != null) accessRecoveryPanel.setVisibility(View.GONE);
+        if (gestureHint != null) gestureHint.setVisibility(View.GONE);
+
+        int readFlags = intentFlags
+            & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        if ((intentFlags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0
+                && (readFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+                && "content".equalsIgnoreCase(uri.getScheme())) {
             try {
                 getContentResolver().takePersistableUriPermission(
-                    requestedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException | IllegalArgumentException ignored) {
-                // Most Gallery providers grant temporary access only. We stage the
-                // bytes in this Activity while that grant is still valid.
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                android.util.Log.i("VLNativeVideo", "Persisted read grant for " + uri);
+            } catch (SecurityException | IllegalArgumentException persistError) {
+                // Temporary Activity grants are still usable while this Activity is open.
+                android.util.Log.w("VLNativeVideo", "Provider did not allow a persistent video grant.", persistError);
             }
         }
 
         final long requestGeneration = incomingVideoRequestGeneration.incrementAndGet();
         if (clockView != null) clockView.setText("Đang đọc video...");
         showGestureHint("Đang đọc video từ bộ nhớ điện thoại");
+        android.util.Log.i("VLNativeVideo", "EXT_VIDEO resolving uri=" + uri
+            + " readGrant=" + ((readFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+            + " persistedFlag=" + ((intentFlags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0)
+            + " videoPermission=" + hasVideoMediaPermission());
 
-        // Important: the URI grant is guaranteed to the receiving Activity. Copy it
-        // here, before handing playback to the MediaSessionService. Media3 then opens
-        // an app-private file:// URI and no longer depends on a temporary provider grant.
         incomingVideoExecutor.execute(() -> {
             try {
                 LocalVideoSourceResolver.ResolvedSource source = LocalVideoSourceResolver.resolve(
-                    getApplicationContext(), requestedUri, suggestedTitle, requestedMime);
+                    getApplicationContext(), uri, title, mimeType);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()
                             || requestGeneration != incomingVideoRequestGeneration.get()) return;
+                    if (accessRecoveryPanel != null) accessRecoveryPanel.setVisibility(View.GONE);
                     launchResolvedVideoInMedia3(source);
                 });
             } catch (Throwable error) {
                 android.util.Log.e("VLNativeVideo", "LOCAL_VIDEO_RESOLVE_FAILED uri="
-                    + requestedUri + " grantFlags=0x" + Integer.toHexString(grantFlags), error);
+                    + uri + " grantFlags=0x" + Integer.toHexString(readFlags), error);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()
                             || requestGeneration != incomingVideoRequestGeneration.get()) return;
                     if (clockView != null) clockView.setText("Không đọc được tệp video");
-                    String message = error.getMessage();
-                    showGestureHint("Không mở được video: "
-                        + (message == null || message.trim().isEmpty() ? "Không có quyền đọc tệp" : message));
+                    if (isAccessDeniedError(error)) {
+                        showAccessRecoveryPanel("Không có quyền đọc video đã chọn. Cấp quyền video hoặc chọn lại tệp trong bộ nhớ máy.", false);
+                    } else {
+                        showGestureHint("Không mở được video: "
+                            + (error.getMessage() == null || error.getMessage().trim().isEmpty()
+                                ? "Không đọc được dữ liệu tệp." : error.getMessage()));
+                    }
                 });
             }
         });
+    }
+
+    private boolean isAccessDeniedError(Throwable error) {
+        Throwable current = error;
+        for (int depth = 0; current != null && depth < 8; depth++, current = current.getCause()) {
+            if (current instanceof SecurityException) return true;
+            String message = current.getMessage();
+            if (message != null) {
+                String normalized = message.toLowerCase(Locale.ROOT);
+                if (normalized.contains("permission denied")
+                        || normalized.contains("access denied")
+                        || normalized.contains("không có quyền")
+                        || normalized.contains("no permission")
+                        || normalized.contains("not allowed")) return true;
+            }
+        }
+        return false;
+    }
+
+    private void showAccessRecoveryPanel(String message, boolean showSettings) {
+        if (accessRecoveryPanel == null) {
+            showGestureHint(message);
+            return;
+        }
+        if (accessRecoveryMessage != null) accessRecoveryMessage.setText(message);
+        if (accessRecoverySettingsButton != null) {
+            accessRecoverySettingsButton.setVisibility(showSettings ? View.VISIBLE : View.GONE);
+        }
+        if (gestureHint != null) gestureHint.setVisibility(View.GONE);
+        accessRecoveryPanel.setVisibility(View.VISIBLE);
+        setControlsVisible(true);
+    }
+
+    private boolean hasVideoMediaPermission() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            return checkSelfPermission(android.Manifest.permission.READ_MEDIA_VIDEO)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            return checkSelfPermission(android.Manifest.permission.READ_MEDIA_VIDEO)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+        if (Build.VERSION.SDK_INT >= 23) {
+            return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    private void requestVideoMediaPermission() {
+        if (hasVideoMediaPermission()) {
+            retryPendingVideoResolution();
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                requestPermissions(new String[]{
+                    android.Manifest.permission.READ_MEDIA_VIDEO,
+                    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+                }, REQUEST_VIDEO_ACCESS_PERMISSION);
+            } else if (Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(new String[]{
+                    android.Manifest.permission.READ_MEDIA_VIDEO
+                }, REQUEST_VIDEO_ACCESS_PERMISSION);
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                requestPermissions(new String[]{
+                    android.Manifest.permission.READ_EXTERNAL_STORAGE
+                }, REQUEST_VIDEO_ACCESS_PERMISSION);
+            } else {
+                retryPendingVideoResolution();
+            }
+        } catch (Throwable error) {
+            android.util.Log.e("VLNativeVideo", "Could not request video media permission.", error);
+            showAccessRecoveryPanel("Không mở được hộp thoại cấp quyền video. Hãy chọn lại video bằng trình chọn Android.", true);
+        }
+    }
+
+    private void retryPendingVideoResolution() {
+        if (pendingVideoUri == null) {
+            openVideoDocumentPicker();
+            return;
+        }
+        int grantedFlags = checkUriPermission(
+            pendingVideoUri, android.os.Process.myPid(), android.os.Process.myUid(),
+            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        android.util.Log.i("VLNativeVideo", "Retry selected URI permission flags=0x"
+            + Integer.toHexString(grantedFlags) + " mediaPermission=" + hasVideoMediaPermission());
+        resolveIncomingVideoUri(pendingVideoUri, pendingVideoTitle, pendingVideoMime,
+            (grantedFlags & android.content.pm.PackageManager.PERMISSION_GRANTED) != 0
+                ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_VIDEO_ACCESS_PERMISSION) return;
+        if (hasVideoMediaPermission()) {
+            retryPendingVideoResolution();
+        } else {
+            showAccessRecoveryPanel(
+                "Bạn chưa cấp quyền truy cập video. Hãy cho phép quyền Video hoặc chọn lại tệp bằng trình chọn Android.",
+                true
+            );
+        }
+    }
+
+    private void openVideoDocumentPicker() {
+        try {
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("*/*");
+            picker.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"video/*", "application/octet-stream"});
+            picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(picker, REQUEST_VIDEO_DOCUMENT_PICKER);
+        } catch (Throwable error) {
+            android.util.Log.e("VLNativeVideo", "Could not launch Android video document picker.", error);
+            showAccessRecoveryPanel("Không mở được trình chọn video của Android: "
+                + (error.getMessage() == null ? "Lỗi không xác định." : error.getMessage()), true);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_VIDEO_DOCUMENT_PICKER) return;
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            showAccessRecoveryPanel("Chưa chọn lại video. Hãy thử cấp quyền hoặc chọn một tệp khác.", false);
+            return;
+        }
+        Uri selectedUri = data.getData();
+        if (selectedUri == null && data.getClipData() != null
+                && data.getClipData().getItemCount() > 0) {
+            selectedUri = data.getClipData().getItemAt(0).getUri();
+        }
+        if (selectedUri == null) {
+            showAccessRecoveryPanel("Trình chọn Android không trả về tệp video.", false);
+            return;
+        }
+        String title = selectedUri.getLastPathSegment();
+        if (title == null || title.trim().isEmpty()) title = "Video";
+        resolveIncomingVideoUri(selectedUri, title, data.getType(), data.getFlags());
+    }
+
+    private void openApplicationPermissionSettings() {
+        try {
+            Intent settings = new Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getPackageName())
+            );
+            startActivity(settings);
+        } catch (Throwable error) {
+            showGestureHint("Không mở được cài đặt quyền ứng dụng.");
+        }
     }
 
     private void launchResolvedVideoInMedia3(LocalVideoSourceResolver.ResolvedSource source) {
