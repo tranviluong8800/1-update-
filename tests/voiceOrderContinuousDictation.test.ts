@@ -25,3 +25,12 @@ assert.doesNotMatch(voice, /handleAiParseText\(transcript\);[\s\S]*?recognition\
   'Intermediate recognition results must not trigger order analysis.');
 
 console.log('Voice order continuous dictation regression: all assertions passed.');
+
+
+const orderParser = readFileSync('TabOrders.tsx', 'utf8');
+assert.match(orderParser, /const hasUsableParsedOrder = \(parsed:/,
+  'AI parser responses must be checked for actual extracted order fields.');
+assert.match(orderParser, /if \(hasUsableParsedOrder\(parsedOrder\)\)[\s\S]*?applyAiParsedOrder\(parsedOrder\)[\s\S]*?else if \(!tryParseOrderLocally\(content\)\)/,
+  'An empty AI response must fall back to local order extraction instead of silently leaving the form blank.');
+assert.match(orderParser, /Đã nhận giọng nói nhưng chưa trích xuất được thông tin đơn hàng/,
+  'If neither AI nor local extraction finds fields, show a clear error instead of claiming the order was filled.');
