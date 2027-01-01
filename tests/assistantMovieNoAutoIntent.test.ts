@@ -16,24 +16,24 @@ const end = assistant.indexOf('const speakAndGlow =', start);
 assert.ok(start >= 0 && end > start, 'Assistant media request handler must have a bounded implementation.');
 const flow = assistant.slice(start, end);
 assert.ok(flow.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests must use the shared verified video search/playback pipeline.');
-assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Movie requests must select the Web tab with a return session.');
-assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Movie requests must show the inline Web player.');
-assert.ok(!flow.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Assistant movie requests must not open standalone OnePlay.');
+assert.ok(flow.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Movie requests must open the independent OnePlay app route.');
+assert.ok(!flow.includes('onSetWebMediaPlayerVisible(true)'), 'Movie requests must not depend on normal Web-tab player visibility.');
+assert.ok(!flow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Assistant movie requests must not select the Web tab.');
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Assistant music requests must use the shared media search and playback pipeline.');
 assert.ok(flow.includes('fallbackOptions'), 'Unplayable movie searches must return honest source choices.');
 assert.ok(flow.includes('fallbackOptions'), 'If no playable source is found, assistant must return explicit source choices instead of claiming playback.');
 assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media playback must not leave the mini browser covering the in-app player.');
 const musicStart = flow.indexOf("if (kind === 'music') {");
-const movieStart = flow.indexOf('// Movie requests use the same verified search/playback router', musicStart);
+const movieStart = flow.indexOf('// Movie requests open the app-owned OnePlay route', musicStart);
 const musicFlow = flow.slice(musicStart, movieStart);
 assert.ok(musicFlow.includes('openFull: true') && !musicFlow.includes("onNavigateTab('web')"),
   'Assistant music must open the internal player without navigating to Web.');
 const movieFlow = flow.slice(movieStart);
-assert.ok(movieFlow.includes("onNavigateTab('web', { assistantMovieSession: true })")
-  && movieFlow.includes('onSetWebMediaPlayerVisible(true)')
-  && !movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')")
-  && movieFlow.includes('target: \'web-inline-player\', fullscreen: false'),
-  'Movie commands must open the selected Web-tab inline player and leave fullscreen off.');
+assert.ok(movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && !movieFlow.includes("onNavigateTab('web'")
+  && !movieFlow.includes('onSetWebMediaPlayerVisible(true)')
+  && movieFlow.includes('target: \'standalone-oneplay-inline\', fullscreen: false'),
+  'Movie commands must open independent inline OnePlay without selecting Web or entering fullscreen.');
 assert.ok(appNavigation.includes("dedicatedPlayerRoute === 'oneplay'")
   && appNavigation.includes("standalonePlayerMode={dedicatedPlayerRoute === 'oneplay'}"),
   'App must mount OnePlay as a standalone player route.');
@@ -45,9 +45,9 @@ assert.ok(assistant.includes('now - recentSend.at < 4500'), 'Duplicate command s
 assert.ok(lookup.includes('youtubeVideoId: videoId'), 'YouTube search results must carry a verified video ID into the existing IFrame player.');
 
 assert.ok(flow.includes("onOpenDedicatedMediaPlayer('music')")
-  && flow.includes("onNavigateTab('web', { assistantMovieSession: true })")
-  && !flow.includes("onOpenDedicatedMediaPlayer('oneplay')"),
-  'Music keeps its dedicated screen while movies select the Web-tab inline player.');
+  && flow.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && !flow.includes("onNavigateTab('web'"),
+  'Music and movies use separate app-owned screens without selecting the Web tab.');
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Assistant must start music only through the existing shared media engine.');
 assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"), 'Local music commands must use the shared media playback path.');
 assert.ok(!flow.includes('youtube.com/results?search_query='), 'Movie requests must not stop at a YouTube search page.');
