@@ -316,6 +316,10 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         // External Gallery/File Manager launches hand the app a content:// URI.
         // Existing in-app direct streams continue to use the "url" extra.
         String source = intent.getStringExtra("uri");
+        Log.i(TAG, "MEDIA3_DIAG direct_video_intent dataPresent=" + (intent.getData() != null)
+            + " extraUriPresent=" + (source != null && !source.trim().isEmpty())
+            + " readGrant=" + ((intent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+            + " clipCount=" + (intent.getClipData() == null ? 0 : intent.getClipData().getItemCount()));
         if (source == null || source.trim().isEmpty()) {
             Uri dataUri = intent.getData();
             source = dataUri == null ? "" : dataUri.toString();
@@ -332,8 +336,18 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         String artist = intent.getStringExtra("artist");
         String mimeType = intent.getStringExtra("mimeType");
         Log.i(TAG, "MEDIA3_SOURCE channel=video scheme=" + sourceUri.getScheme()
+            + " authority=" + sourceUri.getAuthority()
             + " host=" + sourceUri.getHost()
             + " mimeType=" + (mimeType == null || mimeType.trim().isEmpty() ? "auto" : mimeType.trim()));
+        if ("content".equalsIgnoreCase(sourceUri.getScheme())) {
+            try (android.os.ParcelFileDescriptor descriptor =
+                    getContentResolver().openFileDescriptor(sourceUri, "r")) {
+                Log.i(TAG, "MEDIA3_DIAG content_uri_readable=" + (descriptor != null));
+            } catch (Throwable accessError) {
+                Log.e(TAG, "MEDIA3_DIAG content_uri_readable=false", accessError);
+                throw new SecurityException("Media3 service cannot read the supplied content URI.", accessError);
+            }
+        }
 
         JSONObject item = new JSONObject();
         item.put("id", "direct-video-" + android.os.SystemClock.elapsedRealtime());
