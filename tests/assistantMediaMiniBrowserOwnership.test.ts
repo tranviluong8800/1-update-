@@ -17,15 +17,18 @@ assert.ok(flow.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests mus
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Music requests must use the shared in-app search/playback pipeline.');
 assert.ok(flow.includes("onSetAssistantMediaSafeMode(false)"), 'A YouTube request must restore the browser surface.');
 assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media requests must not leave the mini browser covering the in-app player.');
-assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant media requests must expose the existing in-app playback surface.');
-assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Movie requests must expose the existing video player surface.');
+assert.ok(flow.includes('onSetWebMediaPlayerVisible(false)'), 'Dedicated media routes must keep the Web-tab player surface hidden.');
+assert.ok(flow.includes("onOpenDedicatedMediaPlayer('music')") && flow.includes("onOpenDedicatedMediaPlayer('oneplay')"),
+  'The assistant must route music and video to separate app-level player screens.');
 const musicStart = flow.indexOf("if (kind === 'music') {");
 const movieStart = flow.indexOf('// Movie requests use the same verified search/playback router', musicStart);
 const musicFlow = flow.slice(musicStart, movieStart);
 assert.ok(musicFlow.includes('openFull: true') && !musicFlow.includes("onNavigateTab('web')"),
   'Voice music must open the internal player without changing the current tab.');
-assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"),
-  'Movie requests retain their existing Web-tab playback route.');
+const movieFlow = flow.slice(movieStart);
+assert.ok(movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && !movieFlow.includes("onNavigateTab('web')"),
+  'Voice movie requests must open OnePlay without navigating to the Web tab.');
 assert.ok(!flow.includes('onSetAssistantMediaSafeMode(true)'), 'A media request must not trigger destructive diagnostic teardown.');
 assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media requests must not directly close the Native WebView.');
 assert.ok(mini.includes("window.addEventListener('vl-native-web-close-request', closeFromSystemBack)")
@@ -38,7 +41,11 @@ assert.ok(nativeBrowser.includes('public void hideForSystemBack(Activity activit
   && nativeBrowser.includes('clearBrowserMediaSession();'),
   'Confirmed close must release both legacy and Native Shell browser visibility/media ownership.');
 
-assert.ok(app.includes("visitedTabs.includes('web') && ("), 'TabWeb must stay mounted after it has been visited.');
+assert.ok(app.includes("(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && ("),
+  'The OnePlay engine host must mount independently of Web-tab visitation.');
+assert.ok(app.includes("standalonePlayerMode={dedicatedPlayerRoute === 'oneplay'}")
+  && app.includes("musicScreenOpen={dedicatedPlayerRoute === 'music'}"),
+  'Music and OnePlay screens must be controlled by separate app-level routes.');
 assert.ok(app.includes("activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'"), 'Safe mode must hide, not unmount, TabWeb.');
 assert.ok(web.includes('enabled: !assistantMediaSafeMode'), 'The video iframe engine must suspend independently from WebView ownership.');
 assert.ok(engine.includes('if (!enabled) {') && engine.includes('stopEngine();'), 'Video iframe suspension must release the player without unmounting TabWeb.');
