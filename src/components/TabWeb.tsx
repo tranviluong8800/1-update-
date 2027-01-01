@@ -84,6 +84,7 @@ import { VideoPlayerSurface } from './VideoPlayerSurface';
 import { formatMediaClock } from './LiquidMediaPlayer';
 import { useVideoPlayerEngine } from './useVideoPlayerEngine';
 import { OsmMapModal } from './OsmMapModal';
+import { getRelatedVideoWindow, RELATED_VIDEO_ROW_HEIGHT, RELATED_VIDEO_ROW_PITCH } from '../utils/relatedVideoWindow';
 
 export interface ActiveEmbedState {
   type: 'maps_search' | 'maps_directions' | 'youtube';
@@ -117,6 +118,7 @@ interface TabWebProps {
 }
 
 const AUTO_HIDE_AFTER_END_MS = 10_000;
+// Related videos stay unlimited in the playback queue, but only a viewport-sized window is mounted.
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
 type VideoDisplayMode = 'fit' | 'fill' | 'stretch' | 'original' | 'ratio16' | 'ratio4';
 
@@ -278,6 +280,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const relatedVideosTrackIdRef = useRef<string | null>(null);
   const relatedVideosScrollRef = useRef<HTMLDivElement | null>(null);
   const loadMoreRelatedVideosRef = useRef<((manual?: boolean) => Promise<void>) | null>(null);
+  const [relatedVideosVirtualScrollTop, setRelatedVideosVirtualScrollTop] = useState(0);
+  const relatedVideosVirtualScrollTopRef = useRef(0);
+  const relatedVideosRequestGenerationRef = useRef(0);
   const videoPopupDragRef = useRef({
     active: false,
     startX: 0,
@@ -1870,8 +1875,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const video = playerState.video;
   const musicTrack = music.currentTrack;
   const videoTrack = video.currentTrack;
+  const relatedVideoCurrentQueueIndex = video.currentIndex >= 0 && video.currentIndex < video.queue.length
+    ? video.currentIndex : -1;
+  const relatedVideoItemCount = Math.max(0, video.queue.length - (relatedVideoCurrentQueueIndex >= 0 ? 1 : 0));
+  const relatedVideoWindow = getRelatedVideoWindow(
+    relatedVideoItemCount,
+    relatedVideosVirtualScrollTop,
+    relatedVideosPanelHeight,
+  );
 
   useEffect(() => {
+    relatedVideosRequestGenerationRef.current += 1;
     relatedVideosTrackIdRef.current = videoTrack?.id || null;
     // The native bridge obtains the first real continuation token from ytInitialData.
     // Do not seed a fake numeric page number: YouTube does not paginate by ?page=2.
@@ -1879,6 +1893,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
     relatedVideosLoadingRef.current = false;
     relatedVideosFailedRef.current = false;
     relatedVideosSeenTokensRef.current = new Set<string>();
+    relatedVideosVirtualScrollTopRef.current = 0;
+    setRelatedVideosVirtualScrollTop(0);
+    if (relatedVideosScrollRef.current) relatedVideosScrollRef.current.scrollTop = 0;
     setRelatedVideosLoading(false);
     setRelatedVideosHasMore(Boolean(videoTrack?.youtubeVideoId));
     setRelatedVideosLoadError('');
@@ -1889,6 +1906,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (relatedVideosFailedRef.current && !manual) return;
 
     const requestedTrackId = videoTrack.id;
+    const requestGeneration = relatedVideosRequestGenerationRef.current;
     const requestToken = relatedVideosPageTokenRef.current;
     const requestKey = requestToken || '__initial_continuation__';
     if (relatedVideosSeenTokensRef.current.has(requestKey)) {
@@ -1907,7 +1925,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
         requestToken,
         20
       );
-      if (relatedVideosTrackIdRef.current !== requestedTrackId) return;
+      if (requestGeneration !== relatedVideosRequestGenerationRef.current
+          || relatedVideosTrackIdRef.current !== requestedTrackId) return;
 
       appendVideoQueue(page.items);
       const nextToken = page.nextPageToken && !relatedVideosSeenTokensRef.current.has(page.nextPageToken)
@@ -1917,6 +1936,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setRelatedVideosHasMore(Boolean(nextToken));
       if (!nextToken) setRelatedVideosLoadError('');
     } catch (error) {
+      if (requestGeneration !== relatedVideosRequestGenerationRef.current
+          || relatedVideosTrackIdRef.current !== requestedTrackId) return;
       // Keep the current continuation token so the user can retry this exact page.
       relatedVideosSeenTokensRef.current.delete(requestKey);
       relatedVideosFailedRef.current = true;
@@ -1927,8 +1948,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
       );
       console.warn('[TabWeb] Không tải thêm được video liên quan.', error);
     } finally {
-      relatedVideosLoadingRef.current = false;
-      setRelatedVideosLoading(false);
+      // A late response from the previous video must never unlock a newer request.
+      if (requestGeneration === relatedVideosRequestGenerationRef.current) {
+        relatedVideosLoadingRef.current = false;
+        setRelatedVideosLoading(false);
+      }
     }
   };
   loadMoreRelatedVideosRef.current = loadMoreRelatedVideos;
@@ -3073,7 +3097,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onTouchMove={(event) => event.stopPropagation()}
               onScroll={(event) => {
                 const element = event.currentTarget;
-                const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
+                const scrollTop = element.scrollTop;
+                if (scrollTop <= 0
+                    || Math.abs(scrollTop - relatedVideosVirtualScrollTopRef.current) >= RELATED_VIDEO_ROW_PITCH * 2) {
+                  relatedVideosVirtualScrollTopRef.current = scrollTop;
+                  setRelatedVideosVirtualScrollTop(scrollTop);
+                }
+                const remaining = element.scrollHeight - scrollTop - element.clientHeight;
                 if (remaining < 180) void loadMoreRelatedVideosRef.current?.();
               }}
             >
@@ -3081,53 +3111,69 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <h3 className="text-sm font-extrabold">Video liên quan</h3>
                 <span className="shrink-0 text-[10px] font-semibold app-text-muted">Vuốt lên xuống để xem thêm</span>
               </div>
-              <div className="space-y-2">
-                {video.queue.map((item, index) => {
-                  if (index === video.currentIndex) return null;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      data-no-tab-swipe="true"
-                      onClick={() => {
-                        const started = playVideoTrackList(video.queue, index);
-                        if (started) {
-                          setVideoHeadphoneMode(false);
-                          setVideoPopupOpen(true);
-                          setVideoPopupCollapsed(false);
-                        }
-                      }}
-                      className="vl-related-video-item flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left hover:bg-white/45 active:bg-white/60"
-                    >
-                      <div className="relative h-[62px] w-[110px] shrink-0 overflow-hidden rounded-lg border border-white/70 bg-slate-900/90 shadow-sm">
-                        {item.thumbnailUrl ? (
-                          <img
-                            src={item.thumbnailUrl}
-                            alt=""
-                            loading="lazy"
-                            className="h-full w-full object-cover"
-                            onError={(event) => {
-                              event.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-white/85">
-                            <Film className="h-5 w-5" />
-                          </div>
-                        )}
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/10">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/80 bg-slate-950/55 text-white">
-                            <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+              <div className="flex flex-col gap-2">
+                {relatedVideoWindow.topSpacerHeight > 0 && (
+                  <div aria-hidden="true" style={{ height: relatedVideoWindow.topSpacerHeight }} />
+                )}
+                {Array.from(
+                  { length: relatedVideoWindow.end - relatedVideoWindow.start },
+                  (_, offset) => {
+                    const visibleIndex = relatedVideoWindow.start + offset;
+                    const queueIndex = relatedVideoCurrentQueueIndex >= 0
+                      && visibleIndex >= relatedVideoCurrentQueueIndex
+                      ? visibleIndex + 1 : visibleIndex;
+                    const item = video.queue[queueIndex];
+                    if (!item) return null;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-no-tab-swipe="true"
+                        onClick={() => {
+                          const started = playVideoTrackList(video.queue, queueIndex);
+                          if (started) {
+                            setVideoHeadphoneMode(false);
+                            setVideoPopupOpen(true);
+                            setVideoPopupCollapsed(false);
+                          }
+                        }}
+                        className="vl-related-video-item h-[74px] w-full min-w-0 shrink-0 flex items-center gap-2.5 rounded-xl p-1.5 text-left hover:bg-white/45 active:bg-white/60"
+                        style={{ height: RELATED_VIDEO_ROW_HEIGHT }}
+                      >
+                        <div className="relative h-[62px] w-[110px] shrink-0 overflow-hidden rounded-lg border border-white/70 bg-slate-900/90 shadow-sm">
+                          {item.thumbnailUrl ? (
+                            <img
+                              src={item.thumbnailUrl}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              className="h-full w-full object-cover"
+                              onError={(event) => {
+                                event.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-white/85">
+                              <Film className="h-5 w-5" />
+                            </div>
+                          )}
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/10">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/80 bg-slate-950/55 text-white">
+                              <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                            </span>
                           </span>
+                        </div>
+                        <span className="min-w-0 flex-1">
+                          <span className="block line-clamp-2 text-xs font-extrabold leading-snug">{item.title}</span>
+                          <span className="mt-1 block truncate text-[10px] app-text-muted">{item.artist || item.sourceLabel || 'Video đề xuất'}</span>
                         </span>
-                      </div>
-                      <span className="min-w-0 flex-1">
-                        <span className="block line-clamp-2 text-xs font-extrabold leading-snug">{item.title}</span>
-                        <span className="mt-1 block truncate text-[10px] app-text-muted">{item.artist || item.sourceLabel || 'Video đề xuất'}</span>
-                      </span>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  },
+                )}
+                {relatedVideoWindow.bottomSpacerHeight > 0 && (
+                  <div aria-hidden="true" style={{ height: relatedVideoWindow.bottomSpacerHeight }} />
+                )}
               </div>
               {relatedVideosLoading && (
                 <div className="flex items-center justify-center gap-2 py-3 text-[11px] font-semibold app-text-muted">
