@@ -37,8 +37,8 @@ assert.ok(source.includes('pauseRequestedByCommandRef.current = true;')
 assert.ok(source.includes('if (command.type === \'loadTrack\') {\n      lifecycleResumeGenerationRef.current += 1;'),
   'Loading a new track must invalidate pending resume callbacks from the previous track');
 
-assert.ok(pauseHandler.includes('&& !userPaused && !interrupted'),
-  'An explicit user pause or audio interruption must never be auto-resumed');
+assert.ok(pauseHandler.includes('!userPaused && !commandPaused && !interrupted'),
+  'An explicit user pause, programmatic pause or audio interruption must never be auto-resumed');
 assert.ok(pauseHandler.includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'A transient background pause must retain the WebView media foreground service');
 assert.ok(pauseHandler.includes('event.target.playVideo()'),
