@@ -97,10 +97,10 @@ const userPlayStart = source.indexOf("if (command.type === 'play') {\n        li
 const userPlayEnd = source.indexOf("playerRef.current.playVideo();", userPlayStart);
 assert.ok(userPlayStart >= 0 && source.slice(userPlayStart, userPlayEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'An explicit Play command must start the main-WebView keep-alive before calling the YouTube iframe');
-const interruptResumeStart = source.indexOf("resumeFromInterrupt: () => {");
+const interruptResumeStart = source.lastIndexOf("resumeFromInterrupt: () => {");
 const interruptResumeEnd = source.indexOf("playerRef.current.playVideo();", interruptResumeStart);
 assert.ok(interruptResumeStart >= 0 && source.slice(interruptResumeStart, interruptResumeEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
-  'Media resumed after an Assistant/AudioFocus interruption must restore the main-WebView keep-alive before playVideo');
+  'The main iframe controller resumed after an Assistant/AudioFocus interruption must restore its keep-alive before playVideo');
 
 assert.ok(keepAliveMethod.includes('applyMainWebViewMediaGesturePolicy(playing)'),
   'A user-started main-WebView YouTube session must disable WebView autoplay gesture gating before Android backgrounds it');
