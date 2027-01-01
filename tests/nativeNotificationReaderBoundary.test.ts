@@ -124,7 +124,7 @@ assert.ok(appTypes.includes('unansweredReplyReminderPackages?: string[]')
   && appTypes.includes('unanswered_message?: boolean'),
   'The reminder allowlist and group toggle must be persisted in application settings.');
 assert.ok(historyUi.includes('onMarkSuggestionReplied')
-  && historyUi.includes('Đã trả lời')
+  && historyUi.includes('Đã xử lý')
   && historyUi.includes('Đã xác nhận trả lời'),
   'History must let the user confirm a message has been answered without guessing from notification dismissal.');
 assert.ok(app.includes("status: 'replied' as const")
