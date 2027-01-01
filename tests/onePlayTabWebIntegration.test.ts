@@ -25,34 +25,58 @@ assert.ok(!tabWeb.includes('Chạm để phát'),
   'Related video cards must not display redundant tap-to-play helper text.');
 assert.ok(!tabWeb.includes('className={`truncate text-[14px] font-black ${videoPopupOpen'),
   'The inline player must not repeat the current video title and channel below the video surface.');
-assert.ok(tabWeb.includes('app-card-muted mt-1 h-[min(42dvh,340px)]'),
-  'Removing the inline title must pull the related-video list closer to the player controls.');
-
-// Related videos must keep scrolling like YouTube and append real next-page
-// results without restarting the active player or autoplaying the next item.
-assert.ok(tabWeb.includes('h-[min(42dvh,340px)] overflow-y-auto overscroll-y-contain')
+assert.ok(tabWeb.includes('height: relatedVideosPanelHeight')
+  && tabWeb.includes('ResizeObserver')
+  && tabWeb.includes('mainRect.bottom - playerRect.bottom')
+  && tabWeb.includes('main.app-main-scroll-region'),
+  'The related-video list must fill the exact remaining visible height below the player and track the reclaimed 7-tab viewport.');
+assert.ok(!tabWeb.includes('h-[min(42dvh,340px)]') && !tabWeb.includes('max-h-[min(52dvh,440px)]'),
+  'The related-video panel must not be constrained to a fixed 42dvh/52dvh box.');
+assert.ok(tabWeb.includes('overflow-y-auto overscroll-y-contain')
   && tabWeb.includes("touchAction: 'pan-y'")
   && tabWeb.includes('onTouchMove={(event) => event.stopPropagation()}'),
-  'The related-video box itself must be a touch-scrollable area, independently of the player/page.');
-assert.ok(tabWeb.includes('loadMoreRelatedVideos') && tabWeb.includes('remaining < 150'),
-  'Swiping near the end inside the related-video box must load the next page automatically.');
-assert.ok(tabWeb.includes("relatedVideosPageTokenRef.current = isNativeAndroid() ? 'native:2' : null"),
-  'Android related-video scrolling must continue from native YouTube search page two.');
+  'The related-video box itself must remain an independently touch-scrollable area.');
+assert.ok(tabWeb.includes('remaining < 180')
+  && tabWeb.includes('loadMoreRelatedVideosRef.current')
+  && tabWeb.includes('relatedVideosScrollRef.current'),
+  'Swiping near the end of the inner related-video list must fetch more, and short pages must auto-fill the viewport.');
+assert.ok(tabWeb.includes('relatedVideosPageTokenRef.current = null')
+  && tabWeb.includes('relatedVideosSeenTokensRef.current')
+  && tabWeb.includes('__initial_continuation__'),
+  'Each new current video must start a fresh continuation session and reject repeated continuation tokens.');
+assert.ok(tabWeb.includes('relatedVideosLoadError') && tabWeb.includes('loadMoreRelatedVideos(true)'),
+  'A failed page must preserve its continuation token and expose a retry instead of permanently disabling more results.');
 assert.ok(tabWeb.includes('searchYouTubeRelatedPage') && tabWeb.includes('appendVideoQueue'),
-  'New related videos must be fetched from YouTube pagination and appended to the existing queue.');
+  'New related videos must be fetched from YouTube continuation pages and appended to the existing queue.');
+
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
 const nativeBridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const nativePlugin = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
   'utf8',
 );
-assert.ok(mediaSearch.includes('nativeResolveYouTubeRelatedPage')
-  && mediaSearch.includes("pageToken || 'native:2'"),
-  'Android must use its native YouTube search pagination without requiring a separate Data API key.');
-assert.ok(nativeBridge.includes('resolveYouTubeRelatedPage')
-  && nativePlugin.includes('public void resolveYouTubeRelatedPage')
-  && nativePlugin.includes('&page=" + safePage'),
-  'The native bridge must fetch the requested next YouTube results page.');
+assert.ok(mediaSearch.includes('nativeResolveYouTubeRelatedPage(cleanQuery, pageToken, limit)')
+  && mediaSearch.includes('nextPageToken: nativePage.nextPageToken'),
+  'Android related-video paging must continue using the opaque native continuation state.');
+assert.ok(nativeBridge.includes('continuationToken?: string')
+  && nativeBridge.includes('nextPageToken?: string | null'),
+  'The Capacitor bridge must pass through an opaque YouTube continuation token.');
+assert.ok(nativePlugin.includes('public void resolveYouTubeRelatedPage')
+  && nativePlugin.includes('fetchInitialYouTubeContinuationState(query)')
+  && nativePlugin.includes('https://www.youtube.com/youtubei/v1/search')
+  && nativePlugin.includes('payload.put("continuation", token)')
+  && nativePlugin.includes('INNERTUBE_CONTEXT')
+  && nativePlugin.includes('findYouTubeContinuationToken(response)')
+  && nativePlugin.includes('nextPageToken'),
+  'Native Android must request real InnerTube continuation pages and return the next continuation token.');
+assert.ok(!nativePlugin.includes('&page=" + safePage')
+  && !mediaSearch.includes("'native:2'"),
+  'Pagination must not rely on the unsupported numeric page parameter.');
+assert.ok(mediaStore.includes('queue: [...state.video.queue, ...additions]')
+  && mediaStore.includes('existingYoutubeIds')
+  && !mediaStore.includes('queue: [...state.video.queue, ...additions].slice'),
+  'New pages must append without truncating the accumulated queue and must deduplicate by videoId.');
 
 const relatedVideoListStart = tabWeb.indexOf('{video.queue.map((item, index) => {');
 const relatedVideoListEnd = tabWeb.indexOf('</section>', relatedVideoListStart);
