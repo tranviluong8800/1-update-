@@ -2057,3 +2057,63 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   width: 28px !important;
   height: 28px !important;
 }
+
+/* Fullscreen video header: three independent colorful 3D Liquid Glass controls. */
+.vl-video-3d-control {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+  transform: translateZ(0);
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+.vl-video-3d-control::before {
+  content: "";
+  position: absolute;
+  inset: 1px 1px 48% 1px;
+  border-radius: 12px 12px 9px 9px;
+  background: linear-gradient(155deg, rgba(255,255,255,.62), rgba(255,255,255,.08) 72%);
+  pointer-events: none;
+  z-index: -1;
+}
+.vl-video-3d-control:active {
+  transform: translateY(2px) scale(.96);
+  filter: brightness(1.12);
+}
+.vl-video-3d-ratio {
+  background: linear-gradient(145deg, #37baff 0%, #1762dc 48%, #173a9d 72%, #7b5cff 100%);
+}
+.vl-video-3d-headphones {
+  background: linear-gradient(145deg, #58d8ff 0%, #3158e8 43%, #8527dc 76%, #d34bff 100%);
+}
+.vl-video-3d-minimize {
+  background: linear-gradient(145deg, #6bd9ff 0%, #2877e8 48%, #263fae 78%, #7c6bff 100%);
+}
+.vl-video-progress-glass {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid rgba(225, 241, 255, .48);
+  border-radius: 999px;
+  background:
+    linear-gradient(110deg, rgba(190, 220, 255, .22), rgba(255, 255, 255, .12) 48%, rgba(165, 170, 255, .2));
+  box-shadow:
+    inset 0 1px 1px rgba(255,255,255,.38),
+    inset 0 -1px 2px rgba(24,42,100,.12),
+    0 5px 18px rgba(5,18,55,.18);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+.vl-video-progress-glass input[type="range"] {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.vl-video-fullscreen-shell .vl-video-progress-glass {
+  color: rgba(255,255,255,.96);
+  border-color: rgba(255,255,255,.42);
+  background: linear-gradient(110deg, rgba(20,30,55,.58), rgba(110,130,165,.24), rgba(20,30,55,.58));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.3), 0 6px 22px rgba(0,0,0,.24);
+}
