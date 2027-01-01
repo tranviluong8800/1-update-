@@ -247,11 +247,15 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
     }
 
     @Override public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        boolean recoveredAfterProcessDeath = false;
         if (intent == null) {
-            // Do not restore or auto-play a stale queue after Android recreates
-            // this process. MediaSessionService may reconnect an empty session.
-            Log.i(TAG, "Null restart intent; refusing to resurrect saved playback.");
-            return START_NOT_STICKY;
+            intent = createRecoveryIntent();
+            if (intent == null) {
+                Log.i(TAG, "Null restart intent; no user-authorized active video session to restore.");
+                return START_NOT_STICKY;
+            }
+            recoveredAfterProcessDeath = true;
+            Log.w(TAG, "MEDIA3_LIFECYCLE restoring active direct video after process recreation.");
         }
 
         String action = intent.getAction();
@@ -293,10 +297,51 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
             }
         }
 
-        // Keep MediaSessionService's notification/foreground lifecycle active.
-        // We choose START_NOT_STICKY only for a null restart intent above so a
-        // process death cannot resurrect a previous track.
-        return super.onStartCommand(intent, flags, startId);
+        // MediaSessionService owns the transport notification. Request sticky
+        // recreation only while the current direct-video session is user-started
+        // and intended to play; pause and Stop tombstones never auto-resume.
+        int mediaSessionResult = super.onStartCommand(intent, flags, startId);
+        boolean activePlayback = player != null && player.getMediaItemCount() > 0
+            && player.getPlayWhenReady() && !userPaused && !explicitlyStopped;
+        return activePlayback ? START_STICKY
+            : (recoveredAfterProcessDeath ? START_NOT_STICKY : mediaSessionResult);
+    }
+
+    private Intent createRecoveryIntent() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean(KEY_WANTS_PLAY, false)
+                    || prefs.getBoolean(KEY_EXPLICITLY_STOPPED, false)
+                    || prefs.getBoolean(KEY_USER_PAUSED, false)
+                    || !"video".equalsIgnoreCase(prefs.getString(KEY_CHANNEL, "video"))
+                    || prefs.getInt("playback_state", Player.STATE_IDLE) == Player.STATE_ENDED) {
+                return null;
+            }
+            String savedQueue = prefs.getString(KEY_QUEUE, "[]");
+            JSONArray restored = new JSONArray(savedQueue == null ? "[]" : savedQueue);
+            int savedIndex = Math.max(0, Math.min(restored.length() - 1,
+                prefs.getInt(KEY_INDEX, 0)));
+            JSONObject current = restored.optJSONObject(savedIndex);
+            if (restored.length() == 0 || current == null) return null;
+            String source = current.optString("fullTrackAudioUrl", "").trim();
+            if (!isSupportedVideoUri(source)) return null;
+            Uri sourceUri = Uri.parse(source);
+            if ("file".equalsIgnoreCase(sourceUri.getScheme())) {
+                File savedFile = new File(sourceUri.getPath() == null ? "" : sourceUri.getPath());
+                if (!savedFile.isFile() || savedFile.length() <= 0L) return null;
+            }
+            return new Intent(this, NativeVideoPlaybackService.class)
+                .setAction(ACTION_START_VIDEO)
+                .putExtra("url", source)
+                .putExtra("title", current.optString("title", "Video"))
+                .putExtra("artist", current.optString("artist", "Vĩ Lương Business"))
+                .putExtra("mimeType", current.optString("mimeType", ""))
+                .putExtra("positionMs", Math.max(0L, prefs.getLong(KEY_POSITION, 0L)))
+                .putExtra("volume", prefs.getFloat(KEY_VOLUME, 100f));
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not restore saved direct video after process recreation", error);
+            return null;
+        }
     }
 
     /**
@@ -409,7 +454,13 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
         items.add(mediaItem.build());
         // Preserve single-active-source playback while using a distinct player.
         stopOtherMediaServiceIfActive("vl_native_music_state", NativeMusicPlaybackService.class);
-        replaceQueue(singleQueue, items, 0, "video", true);
+        long startPositionMs = Math.max(0L, intent.getLongExtra("positionMs", 0L));
+        float requestedVolumePercent = intent.getFloatExtra("volume", 100f);
+        replaceQueue(singleQueue, items, 0, "video", true, startPositionMs);
+        userVolume = normalizeVolumePercent(requestedVolumePercent);
+        player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
+        saveState();
+        publish(false);
     }
 
     private static boolean isUsableVideoMimeType(String mimeType) {
@@ -467,6 +518,11 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
 
     private void replaceQueue(JSONArray newQueue, List<MediaItem> mediaItems,
                               int startIndex, String newChannel, boolean play) {
+        replaceQueue(newQueue, mediaItems, startIndex, newChannel, play, 0L);
+    }
+
+    private void replaceQueue(JSONArray newQueue, List<MediaItem> mediaItems,
+                              int startIndex, String newChannel, boolean play, long startPositionMs) {
         explicitlyStopped = false;
         userPaused = false;
         appDucked = false;
@@ -509,7 +565,7 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
         player.setRepeatMode(Player.REPEAT_MODE_OFF);
         userVolume = 1f;
         player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
-        player.setMediaItems(mediaItems, startIndex, 0L);
+        player.setMediaItems(mediaItems, startIndex, Math.max(0L, startPositionMs));
         player.prepare();
         player.setPlayWhenReady(play);
         saveState();
