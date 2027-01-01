@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+const bridge = readFileSync(resolve(
+  process.cwd(),
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
+), 'utf8');
+const mainActivity = readFileSync(resolve(
+  process.cwd(),
+  'android/app/src/main/java/com/viluong/ai/business/MainActivity.java',
+), 'utf8');
+
 const source = readFileSync(resolve(
   process.cwd(),
   'src/components/useVideoPlayerEngine.ts',
@@ -31,4 +40,17 @@ assert.ok(pauseHandler.includes('return;'),
 assert.ok(source.includes('pauseRequestedByUserRef.current = Boolean(command.byUser)'),
   'Explicit user pause intent must be recorded before calling the YouTube iframe');
 
-console.log('YouTube background playback lifecycle: 7 assertions passed.');
+const keepAliveMethodStart = bridge.indexOf('public void setWebViewMediaPlaybackActive(PluginCall call)');
+const keepAliveMethodEnd = bridge.indexOf('\\n    @PluginMethod', keepAliveMethodStart + 10);
+const keepAliveMethod = bridge.slice(keepAliveMethodStart, keepAliveMethodEnd > keepAliveMethodStart ? keepAliveMethodEnd : undefined);
+assert.ok(keepAliveMethod.includes('mainWebViewMediaPlaybackActive = playing'),
+  'Native bridge must publish the main-WebView playback intent synchronously before starting the foreground service');
+
+const activityPauseStart = mainActivity.indexOf('public void onPause()');
+const activityPauseEnd = mainActivity.indexOf('\\n    /**', activityPauseStart);
+const activityPause = mainActivity.slice(activityPauseStart, activityPauseEnd > activityPauseStart ? activityPauseEnd : undefined);
+assert.match(activityPause,
+  /super\\.onPause\\(\\);[\\s\\S]*?ViLuongBridgePlugin\\.isMainWebViewMediaPlaybackActive\\(\\)[\\s\\S]*?getBridge\\(\\)[\\s\\S]*?getWebView\\(\\)[\\s\\S]*?appWebView\\.onResume\\(\\)/,
+  'MainActivity must resume the actual Capacitor WebView after super.onPause when TabWeb YouTube is active');
+
+console.log('YouTube background playback lifecycle: 9 assertions passed.');
