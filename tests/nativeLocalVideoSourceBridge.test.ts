@@ -62,6 +62,8 @@ assert.match(activity, /showAccessRecoveryPanel\(/);
 // refuses to hand Media3 an empty or partial cache file.
 assert.match(resolver, /resolver\.openInputStream\(source\)/);
 assert.match(resolver, /resolver\.openFileDescriptor\(source, "r"\)/);
+assert.match(resolver, /catch \(SecurityException error\)[\s\S]*?openFileDescriptor/,
+  'If an OEM stream wrapper denies access, the resolver must retry the granted URI through a file descriptor before reporting failure.');
 assert.match(resolver, /copyStream\(input, target\)/);
 assert.match(resolver, /copiedBytes <= 0L/);
 assert.match(resolver, /File\.createTempFile\("vl-local-video-"/);
