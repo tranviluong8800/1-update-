@@ -526,6 +526,19 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             case "volume":
                 player.setVolume(normalizeVolumePercent(requestedVolume));
                 break;
+            case "speed":
+                if (player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+                    player.setPlaybackSpeed(Math.max(0.25f, Math.min(4.0f, requestedVolume)));
+                } else {
+                    Log.w(TAG, "Playback speed change is not available for the current session.");
+                }
+                break;
+            case "repeatVideo":
+                if ("video".equals(channel)) {
+                    player.setRepeatMode(requestedVolume >= 0.5f
+                        ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
+                }
+                break;
             case "duck":
                 appDucked = true;
                 player.setVolume(0.2f);
