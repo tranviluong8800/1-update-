@@ -403,10 +403,31 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát video nội bộ. Anh có thể mở kết quả khác trong tab Web.' });
         return;
       }
-      const mountEl = document.createElement('div');
-      mountEl.className = 'w-full h-full';
-      host.innerHTML = '';
-      host.appendChild(mountEl);
+      // Create the iframe ourselves so its HTTP Referer policy is set before
+      // YouTube's first navigation. WebView embeds can otherwise omit Referer
+      // and be rejected with IFrame API error 153.
+      const mountEl = document.createElement('iframe');
+      mountEl.className = 'w-full h-full border-0';
+      mountEl.title = 'YouTube video player';
+      mountEl.width = '100%';
+      mountEl.height = '100%';
+      mountEl.referrerPolicy = 'strict-origin-when-cross-origin';
+      mountEl.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen; accelerometer; gyroscope';
+      mountEl.allowFullscreen = true;
+      const playerUrl = new URL(`https://www.youtube.com/embed/${encodeURIComponent(track.youtubeVideoId!)}`);
+      playerUrl.searchParams.set('enablejsapi', '1');
+      playerUrl.searchParams.set('origin', window.location.origin);
+      playerUrl.searchParams.set('autoplay', '1');
+      playerUrl.searchParams.set('playsinline', '1');
+      playerUrl.searchParams.set('mute', '0');
+      playerUrl.searchParams.set('rel', '0');
+      playerUrl.searchParams.set('controls', '0');
+      playerUrl.searchParams.set('fs', '0');
+      playerUrl.searchParams.set('iv_load_policy', '3');
+      playerUrl.searchParams.set('disablekb', '1');
+      playerUrl.searchParams.set('hl', 'vi');
+      mountEl.src = playerUrl.toString();
+      host.replaceChildren(mountEl);
       try {
         playerReadyTimer = window.setTimeout(() => {
           playerReadyTimer = null;
@@ -417,21 +438,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
             errorMessage: 'YouTube không phản hồi khi khởi tạo video. Anh kiểm tra mạng hoặc bấm Thử lại.',
           });
         }, 15000);
+        // The iframe already contains the video ID/player parameters above;
+        // the official IFrame API supports attaching YT.Player to that iframe.
         playerRef.current = new YT.Player(mountEl, {
-          videoId: track.youtubeVideoId!, width: '100%', height: '100%',
-          playerVars: {
-            autoplay: 1,
-            playsinline: 1,
-            mute: 0,
-            enablejsapi: 1,
-            rel: 0,
-            controls: 0,
-            fs: 0,
-            iv_load_policy: 3,
-            disablekb: 1,
-            hl: 'vi',
-            origin: window.location.origin,
-          },
           events: {
             onReady: (event) => {
               if (cancelled || playerRef.current !== event.target) return;
