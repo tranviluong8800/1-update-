@@ -77,3 +77,9 @@ assert.ok(engine.includes("document.createElement('iframe')")
   'The YouTube iframe must send the app origin with an explicit safe Referer policy before its first navigation.');
 assert.ok(appHtml.includes('<meta name="referrer" content="strict-origin-when-cross-origin" />'),
   'The main WebView document must not suppress the Referer header required by YouTube embeds.');
+
+const loadTrackHandlerStart = engine.indexOf("if (command.type === 'loadTrack') {");
+const loadTrackHandlerEnd = engine.indexOf("if (command.type === 'play' || command.type === 'pause')", loadTrackHandlerStart);
+const loadTrackHandler = engine.slice(loadTrackHandlerStart, loadTrackHandlerEnd);
+assert.ok(loadTrackHandlerStart >= 0 && loadTrackHandler.includes('embedAutoSkipPendingRef.current = false'),
+  'Each in-place loadVideoById switch must release the pending auto-skip latch so consecutive owner-blocked videos can be skipped.');
