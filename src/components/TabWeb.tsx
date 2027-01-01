@@ -1056,8 +1056,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const savePosition = () => {
       const current = getMediaPlayerState().video;
       if (current.currentTrack?.id !== track.id) return;
+      if (current.endedAtMs !== null) {
+        try { localStorage.removeItem(storageKey); } catch { /* Resume storage is optional. */ }
+        return;
+      }
       const seconds = Number(current.currentTimeSec);
       if (!Number.isFinite(seconds) || seconds < 1) return;
+      const duration = Number(current.durationSec || current.currentTrack?.durationSec || 0);
+      if (duration > 0 && seconds >= duration - 10) {
+        try { localStorage.removeItem(storageKey); } catch { /* Resume storage is optional. */ }
+        return;
+      }
       try { localStorage.setItem(storageKey, String(seconds)); } catch { /* Resume storage is optional. */ }
     };
     const interval = window.setInterval(savePosition, 1500);
@@ -1103,7 +1112,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
       restoredVideoTrackRef.current = trackId;
       window.clearInterval(interval);
       if (!Number.isFinite(savedSeconds) || savedSeconds < 5) return;
-      const safePosition = duration > 0 ? Math.min(savedSeconds, Math.max(0, duration - 3)) : savedSeconds;
+      if (duration > 0 && savedSeconds >= duration - 10) {
+        try { localStorage.removeItem(storageKey); } catch { /* Resume storage is optional. */ }
+        return;
+      }
+      const safePosition = duration > 0 ? Math.min(savedSeconds, Math.max(0, duration - 10)) : savedSeconds;
       if (duration > 0 && safePosition < 5) return;
       seekVideoTo(safePosition);
       showFloatingToast({
@@ -2401,6 +2414,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     </button>
                     {nativeVideoTracks?.available ? (
                       <div className="space-y-1.5 rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                        <button type="button" onClick={() => void selectNativeVideoTrack(3, -1, -2)} className="w-full rounded-lg border border-white/15 bg-white/5 px-2 py-2 text-left text-[10px] font-bold text-white">Phụ đề tự động</button>
                         <button type="button" onClick={() => void selectNativeVideoTrack(3, -1, -1)} className="w-full rounded-lg border border-white/15 bg-white/5 px-2 py-2 text-left text-[10px] font-bold text-white">Tắt phụ đề</button>
                         {nativeVideoTracks.tracks.filter((track) => track.typeLabel === 'text').map((track) => (
                           <button key={`${track.groupIndex}-${track.trackIndex}`} type="button" disabled={!track.supported}
