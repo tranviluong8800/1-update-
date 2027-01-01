@@ -39,6 +39,13 @@ assert.ok(pauseHandler.includes('return;'),
 assert.match(pauseHandler,
   /if \(backgroundLifecyclePause\)\s*\{\s*resumeAfterLifecyclePause\(\);\s*return;\s*\}[\s\S]*?window\.setTimeout\([\s\S]*?nativeIsAppInForeground\(\)[\s\S]*?\}, 450\)/,
   'A PAUSED event that arrives before Activity.onPause must be rechecked after the lifecycle transition instead of being committed immediately');
+assert.ok(source.includes('const lifecycleResumeGenerationRef = useRef(0);'),
+  'Delayed lifecycle recovery must carry a generation token');
+assert.ok(pauseHandler.includes('lifecycleResumeGenerationRef.current !== pauseGeneration'),
+  'A delayed background resume must be cancelled when a newer player state or user command supersedes it');
+assert.ok(source.includes('lifecycleResumeGenerationRef.current += 1;'),
+  'Explicit Play, Pause, Stop and engine teardown must invalidate stale background recovery callbacks');
+
 assert.ok(pauseHandler.includes('getPlayerState() !== 1'),
   'Background recovery must avoid sending a duplicate play command when the YouTube iframe has already resumed');
 
@@ -61,4 +68,4 @@ assert.match(activityPause,
   /super\.onPause\(\);[\s\S]*?ViLuongBridgePlugin\.isMainWebViewMediaPlaybackActive\(\)[\s\S]*?getBridge\(\)[\s\S]*?getWebView\(\)[\s\S]*?appWebView\.onResume\(\)/,
   'MainActivity must resume the actual Capacitor WebView after super.onPause when TabWeb YouTube is active');
 
-console.log('YouTube background playback lifecycle: 13 assertions passed.');
+console.log('YouTube background playback lifecycle: 16 assertions passed.');
