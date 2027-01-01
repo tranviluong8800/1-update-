@@ -7858,7 +7858,10 @@ export default function App() {
         )}
 
         {(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && (
-          <div className={activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'} aria-hidden={activeTab !== 'web' || assistantMediaSafeMode}>
+          <div
+            className={(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') && !assistantMediaSafeMode ? 'block' : 'hidden'}
+            aria-hidden={(activeTab !== 'web' && dedicatedPlayerRoute !== 'oneplay') || assistantMediaSafeMode}
+          >
             <MediaPlaybackErrorBoundary>
             <TabWeb
               isTabActive={activeTab === 'web' || dedicatedPlayerRoute === 'oneplay'}
