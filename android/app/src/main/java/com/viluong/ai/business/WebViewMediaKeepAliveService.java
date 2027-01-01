@@ -36,7 +36,6 @@ public final class WebViewMediaKeepAliveService extends Service {
     private static final String CHANNEL_ID = "vl_webview_media";
     private static final int NOTIFICATION_ID = 7319;
     private static final String ACTION_START = "com.viluong.ai.business.WEBVIEW_MEDIA_START";
-    private static final String ACTION_STOP = "com.viluong.ai.business.WEBVIEW_MEDIA_STOP";
     private static final String EXTRA_OWNER = "vl_media_owner";
     private static final String EXTRA_GENERATION = "vl_media_owner_generation";
     private static final String DEFAULT_OWNER = "legacy";
