@@ -1963,3 +1963,67 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* One Play inline layout: use real document-flow rows instead of overlaying
+   absolute video/control layers. This keeps the toolbar outside the picture
+   and gives the metadata, speed selector and seek bar their own full-width row. */
+.vl-video-inline-compact {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: auto auto auto !important;
+  gap: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+.vl-video-inline-compact > [data-vl-video-controls-top] {
+  position: relative !important;
+  inset: auto !important;
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  width: auto !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  margin: 0 8px 4px !important;
+  padding: 4px 6px !important;
+  box-sizing: border-box !important;
+}
+.vl-video-inline-compact > [data-video-display] {
+  position: relative !important;
+  inset: auto !important;
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  align-self: stretch !important;
+  margin: 0 !important;
+}
+.vl-video-inline-compact > [data-vl-video-controls-bottom] {
+  position: relative !important;
+  inset: auto !important;
+  grid-column: 1 !important;
+  grid-row: 3 !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 8px 10px 10px !important;
+  overflow: visible !important;
+  border-radius: 0 0 18px 18px !important;
+}
+.vl-video-inline-compact .vl-video-inline-progress-row {
+  width: 100%;
+  min-width: 0;
+  padding: 0 2px;
+}
+.vl-video-inline-compact .vl-video-inline-progress-row input[type="range"] {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  height: 6px;
+  margin: 0;
+}
