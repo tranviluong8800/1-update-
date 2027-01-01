@@ -16,10 +16,11 @@ assert.ok(pauseStart >= 0 && pauseEnd > pauseStart,
   'YouTube pause-state handler must remain present');
 const pauseHandler = source.slice(pauseStart, pauseEnd);
 
-assert.ok(pauseHandler.includes('&& document.hidden'),
-  'Only a pause while the app is backgrounded may be treated as a lifecycle pause');
-assert.ok(pauseHandler.includes('&& !userPaused'),
-  'An explicit user pause must never be auto-resumed');
+assert.ok(pauseHandler.includes('document.hidden || nativeAppInForeground === false')
+  && pauseHandler.includes('nativeIsAppInForeground()'),
+  'Lifecycle pause detection must use native Activity state as well as document visibility, because visibilitychange can arrive late');
+assert.ok(pauseHandler.includes('&& !userPaused && !interrupted'),
+  'An explicit user pause or audio interruption must never be auto-resumed');
 assert.ok(pauseHandler.includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'A transient background pause must retain the WebView media foreground service');
 assert.ok(pauseHandler.includes('event.target.playVideo()'),
