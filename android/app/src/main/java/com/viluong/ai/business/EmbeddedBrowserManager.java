@@ -1167,6 +1167,15 @@ public final class EmbeddedBrowserManager {
             return browserMediaDocumentToken;
         }
 
+        /** Browser getUserMedia lifecycle; never exposes audio samples to the app. */
+        @JavascriptInterface
+        public void onMicrophoneState(boolean active) {
+            AudioCoordinator coordinator = AudioCoordinator.getInstance(
+                applicationContext != null ? applicationContext : webView != null
+                    ? webView.getContext().getApplicationContext() : null);
+            if (coordinator != null) coordinator.setBrowserMicrophoneCaptureActive(active);
+        }
+
         @JavascriptInterface
         public boolean isAppInForeground() {
             return ViLuongBridgePlugin.isAppInForeground();
@@ -1282,6 +1291,10 @@ public final class EmbeddedBrowserManager {
     private static final String BROWSER_MEDIA_MONITOR_SCRIPT =
             "(function(){try{if(window.__vlBrowserMediaMonitorV1)return;window.__vlBrowserMediaMonitorV1=true;" +
             "var active=null,lastSent=0,lastState='',lastMediaInteractionAt=0,explicitPauseUntil=0;" +
+            "var vlMicStreams=[],vlMicActive=false;" +
+            "function publishMicState(){var live=false;vlMicStreams=vlMicStreams.filter(function(s){try{return s.getTracks().some(function(t){return t.readyState==='live';});}catch(e){return false;}});live=vlMicStreams.length>0;if(live!==vlMicActive){vlMicActive=live;try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMicrophoneState(live);}catch(e){}}}" +
+            "try{if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&!navigator.mediaDevices.__vlMicWrapped){var vlOriginalGetUserMedia=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=function(){return vlOriginalGetUserMedia.apply(navigator.mediaDevices,arguments).then(function(stream){vlMicStreams.push(stream);stream.getTracks().forEach(function(track){track.addEventListener('ended',publishMicState);var vlOriginalStop=track.stop.bind(track);track.stop=function(){try{vlOriginalStop();}finally{setTimeout(publishMicState,0);}};});publishMicState();return stream;});};navigator.mediaDevices.__vlMicWrapped=true;}}catch(e){}" +
+            "window.addEventListener('pagehide',function(){vlMicStreams=[];publishMicState();});" +
             "function text(v){return String(v||'').trim().slice(0,180);}" +
             "function documentToken(){try{return window.VLBrowserMedia&&window.VLBrowserMedia.getDocumentToken()||'';}catch(e){return '';}}" +
             "function backgroundEnabled(){try{return !!(window.VLBrowserMedia&&window.VLBrowserMedia.isBackgroundMediaEnabled());}catch(e){return false;}}" +
