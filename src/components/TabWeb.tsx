@@ -57,6 +57,11 @@ import {
   nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
+  nativeGetVideoTracks,
+  nativeSetVideoTrack,
+  nativeCaptureVideoFrame,
+  nativeSetVideoSubtitleStyle,
+  nativeSetVideoDecoderMode,
   nativeSetVideoSurfaceBounds,
   nativeSetYouTubeSurfaceBounds,
   nextNativeVideoSurfaceLayoutGeneration,
@@ -164,10 +169,41 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoRepeatEnabled, setVideoRepeatEnabled] = useState(() => readVideoPlayerFlag('vl_video_repeat_enabled', false));
   const [videoAutoNextEnabled, setVideoAutoNextEnabled] = useState(() => readVideoPlayerFlag('vl_video_auto_next_enabled', true));
   const [videoSeekStep, setVideoSeekStep] = useState<number>(() => { try { const value = Number(localStorage.getItem('vl_video_seek_step')); return [5, 10, 30].includes(value) ? value : 10; } catch { return 10; } });
+  const [videoRememberPositionEnabled, setVideoRememberPositionEnabled] = useState(() => readVideoPlayerFlag('vl_video_remember_position', true));
+  const [videoDoubleTapEnabled, setVideoDoubleTapEnabled] = useState(() => readVideoPlayerFlag('vl_video_double_tap', true));
+  const [videoTouchLocked, setVideoTouchLocked] = useState(false);
+  const [videoLockLandscape, setVideoLockLandscape] = useState(() => readVideoPlayerFlag('vl_video_lock_landscape', true));
+  const [videoKeepScreenOn, setVideoKeepScreenOn] = useState(() => readVideoPlayerFlag('vl_video_keep_screen_on', true));
+  const [videoBrightness, setVideoBrightness] = useState(70);
+  const [videoDecoderMode, setVideoDecoderMode] = useState<'auto' | 'hardware' | 'software'>(() => {
+    try {
+      const value = localStorage.getItem('vl_video_decoder_mode');
+      return value === 'hardware' || value === 'software' ? value : 'auto';
+    } catch { return 'auto'; }
+  });
+  const [videoSubtitleFontSize, setVideoSubtitleFontSize] = useState(() => {
+    try { const value = Number(localStorage.getItem('vl_video_subtitle_font_size')); return value >= 12 && value <= 42 ? value : 22; }
+    catch { return 22; }
+  });
+  const [videoSubtitleColor, setVideoSubtitleColor] = useState<'white' | 'yellow' | 'cyan'>(() => {
+    const value = (() => { try { return localStorage.getItem('vl_video_subtitle_color'); } catch { return null; } })();
+    return value === 'yellow' || value === 'cyan' ? value : 'white';
+  });
+  const [videoSubtitleBackground, setVideoSubtitleBackground] = useState<'transparent' | 'black' | 'blue'>(() => {
+    const value = (() => { try { return localStorage.getItem('vl_video_subtitle_background'); } catch { return null; } })();
+    return value === 'black' || value === 'blue' ? value : 'transparent';
+  });
+  const [nativeVideoTracks, setNativeVideoTracks] = useState<Awaited<ReturnType<typeof nativeGetVideoTracks>> | null>(null);
+  const [nativeVideoTracksLoading, setNativeVideoTracksLoading] = useState(false);
+  const [nativeVideoTracksError, setNativeVideoTracksError] = useState('');
   const [videoSleepTimerMinutes, setVideoSleepTimerMinutes] = useState<number | null>(null);
   const videoSleepTimerRef = useRef<number | null>(null);
   const videoGesturesEnabledRef = useRef(videoGesturesEnabled);
+  const videoTouchLockedRef = useRef(videoTouchLocked);
+  const videoTapRef = useRef<{ zone: 'left' | 'center' | 'right'; at: number; timer: number } | null>(null);
+  const restoredVideoTrackRef = useRef<string | null>(null);
   videoGesturesEnabledRef.current = videoGesturesEnabled;
+  videoTouchLockedRef.current = videoTouchLocked;
   useEffect(() => {
     if (!videoRatioMenuOpen && !videoRateMenuOpen && !videoQualityMenuOpen) return;
     const closeVideoMenus = (event: PointerEvent) => {
@@ -1745,6 +1781,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
+            lockLandscape={videoLockLandscape}
+            keepScreenOn={videoKeepScreenOn}
             data-no-tab-swipe="true"
             aria-label={videoPopupOpen ? "Popup One Play" : "Trình phát One Play trong tab Web"}
             data-vl-video-player="true"
