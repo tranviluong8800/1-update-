@@ -1278,9 +1278,26 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
         }
+        // Keep the normal autoplay gesture gate closed unless a user-started
+        // YouTube session is still active across the Activity transition.
+        applyMainWebViewMediaGesturePolicy(
+            ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive());
         try {
             EmbeddedBrowserManager.getInstance().onActivityResume();
         } catch (Exception ignored) {
+        }
+    }
+
+    private void applyMainWebViewMediaGesturePolicy(boolean allowBackgroundResume) {
+        try {
+            android.webkit.WebView appWebView =
+                getBridge() != null ? getBridge().getWebView() : null;
+            if (appWebView != null && appWebView.getSettings() != null) {
+                appWebView.getSettings().setMediaPlaybackRequiresUserGesture(!allowBackgroundResume);
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("VLWebViewMedia",
+                "Could not update main Capacitor WebView media gesture policy", error);
         }
     }
 
@@ -1304,6 +1321,9 @@ public class MainActivity extends BridgeActivity {
                 android.webkit.WebView appWebView =
                     getBridge() != null ? getBridge().getWebView() : null;
                 if (appWebView != null) {
+                    // The Play gesture occurred in the foreground. Permit only this
+                    // active session to continue when Android suspends the Activity.
+                    applyMainWebViewMediaGesturePolicy(true);
                     appWebView.onResume();
                     android.util.Log.i("VLWebViewMedia",
                         "Activity paused; active YouTube iframe keeps the main Capacitor WebView resumed");
