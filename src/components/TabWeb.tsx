@@ -283,6 +283,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [relatedVideosVirtualScrollTop, setRelatedVideosVirtualScrollTop] = useState(0);
   const relatedVideosVirtualScrollTopRef = useRef(0);
   const relatedVideosLastObservedScrollTopRef = useRef(0);
+  const relatedVideosUserLoadTriggeredRef = useRef(false);
   const relatedVideosAutoFillPagesRef = useRef(0);
   const relatedVideosRequestGenerationRef = useRef(0);
   const videoPopupDragRef = useRef({
@@ -1897,6 +1898,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     relatedVideosSeenTokensRef.current = new Set<string>();
     relatedVideosVirtualScrollTopRef.current = 0;
     relatedVideosLastObservedScrollTopRef.current = 0;
+    relatedVideosUserLoadTriggeredRef.current = false;
     relatedVideosAutoFillPagesRef.current = 0;
     setRelatedVideosVirtualScrollTop(0);
     if (relatedVideosScrollRef.current) relatedVideosScrollRef.current.scrollTop = 0;
@@ -1930,7 +1932,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
         20
       );
       if (requestGeneration !== relatedVideosRequestGenerationRef.current
-          || relatedVideosTrackIdRef.current !== requestedTrackId) return;
+          || relatedVideosTrackIdRef.current !== requestedTrackId
+          || getMediaPlayerState().video.currentTrack?.id !== requestedTrackId) return;
 
       appendVideoQueue(page.items);
       const nextToken = page.nextPageToken && !relatedVideosSeenTokensRef.current.has(page.nextPageToken)
@@ -1941,7 +1944,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (!nextToken) setRelatedVideosLoadError('');
     } catch (error) {
       if (requestGeneration !== relatedVideosRequestGenerationRef.current
-          || relatedVideosTrackIdRef.current !== requestedTrackId) return;
+          || relatedVideosTrackIdRef.current !== requestedTrackId
+          || getMediaPlayerState().video.currentTrack?.id !== requestedTrackId) return;
       // Keep the current continuation token so the user can retry this exact page.
       relatedVideosSeenTokensRef.current.delete(requestKey);
       relatedVideosFailedRef.current = true;
@@ -1953,7 +1957,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
       console.warn('[TabWeb] Không tải thêm được video liên quan.', error);
     } finally {
       // A late response from the previous video must never unlock a newer request.
-      if (requestGeneration === relatedVideosRequestGenerationRef.current) {
+      if (requestGeneration === relatedVideosRequestGenerationRef.current
+          && getMediaPlayerState().video.currentTrack?.id === requestedTrackId) {
         relatedVideosLoadingRef.current = false;
         setRelatedVideosLoading(false);
       }
@@ -3101,7 +3106,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 WebkitOverflowScrolling: 'touch',
               }}
               ref={relatedVideosScrollRef}
-              onTouchStart={(event) => event.stopPropagation()}
+              onTouchStart={(event) => {
+                relatedVideosUserLoadTriggeredRef.current = false;
+                relatedVideosLastObservedScrollTopRef.current = event.currentTarget.scrollTop;
+                event.stopPropagation();
+              }}
               onTouchMove={(event) => event.stopPropagation()}
               onScroll={(event) => {
                 const element = event.currentTarget;
@@ -3116,7 +3125,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 const remaining = element.scrollHeight - scrollTop - element.clientHeight;
                 // Fetch only when the user moves down toward the end. Scrolling
                 // back up near the bottom must never drain more continuation pages.
-                if (scrollTop > previousScrollTop + 1 && remaining < 180) {
+                if (scrollTop > previousScrollTop + 1
+                    && remaining < 180
+                    && !relatedVideosUserLoadTriggeredRef.current
+                    && !relatedVideosLoadingRef.current) {
+                  relatedVideosUserLoadTriggeredRef.current = true;
                   void loadMoreRelatedVideosRef.current?.();
                 }
               }}
