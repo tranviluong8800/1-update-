@@ -88,6 +88,8 @@ function normalizeAsciiLower(raw: string): string {
 }
 
 export function buildNotificationFingerprint(item: {
+  id?: string;
+  timestamp?: string;
   packageName?: string;
   appName?: string;
   sender?: string;
@@ -96,7 +98,10 @@ export function buildNotificationFingerprint(item: {
   const pkg = normalizeAsciiLower(item.packageName || item.appName || '');
   const sender = normalizeAsciiLower(item.sender || '');
   const msg = normalizeAsciiLower(item.message || '');
-  return `${pkg}|${sender}|${msg}`.slice(0, 260);
+  // Stable notification identity distinguishes separate messages with identical
+  // text while deduplicating repeated Android callbacks for the same event ID.
+  const eventIdentity = normalizeAsciiLower(item.id || item.timestamp || '');
+  return `${pkg}|${sender}|${msg}|${eventIdentity}`.slice(0, 320);
 }
 
 export function formatProactiveMoneySpeech(amount: number): string {
