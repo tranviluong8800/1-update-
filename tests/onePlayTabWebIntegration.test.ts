@@ -12,7 +12,8 @@ const service = readFileSync(
 assert.ok(tabWeb.includes('data-vl-oneplay-ui="true"'));
 assert.ok(tabWeb.includes('data-vl-oneplay-controls="true"'));
 assert.ok(tabWeb.includes('Popup One Play') && tabWeb.includes('Trình phát One Play trong tab Web'));
-assert.ok(tabWeb.includes('Lùi 10 giây') && tabWeb.includes('Tiến 10 giây'));
+assert.ok(tabWeb.includes('Lùi ${videoSeekStep} giây') && tabWeb.includes('Tiến ${videoSeekStep} giây'),
+  'All One Play seek controls must display and use the selected 5/10/30 second interval.');
 assert.ok(tabWeb.includes('aria-label="Chọn tốc độ phát"')
   && tabWeb.includes('title="Tốc độ phát"')
   && tabWeb.includes('applyVideoPlaybackRate'),
