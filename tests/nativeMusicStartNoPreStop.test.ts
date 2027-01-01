@@ -13,6 +13,7 @@ const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8
 const musicPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const bubbleService = readFileSync('android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java', 'utf8');
+const embeddedBrowser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
 
 const stopStart = mediaStore.indexOf('function stopCurrentMediaEngines(): void {');
 const stopEnd = mediaStore.indexOf('\n}', stopStart);
@@ -60,6 +61,12 @@ const aiService = readFileSync('android/app/src/main/java/com/viluong/ai/busines
 assert.ok(aiService.includes('MediaMetadata.METADATA_KEY_ALBUM_ART_URI')
   && aiService.includes('MediaMetadata.METADATA_KEY_ART_URI'),
   'Embedded media sessions publish standard Android artwork metadata for lock-screen surfaces.');
+assert.ok(embeddedBrowser.includes('meta&&meta.artwork&&meta.artwork.length')
+  && embeddedBrowser.includes('artworkUrl:art'),
+  'Embedded browser reads the page MediaSession artwork and forwards it with media state.');
+assert.ok(embeddedBrowser.includes('final String artworkUrl = payload.optString("artworkUrl", "").trim();')
+  && embeddedBrowser.includes('positionMs, durationMs, artworkUrl'),
+  'The browser Java bridge passes validated artwork metadata into the existing Android MediaSession.');
 assert.ok(bridge.includes('nativeOpenVideoPlayer('), 'TypeScript exposes native video playback.');
 assert.ok(bridge.includes("'nativeMediaState'"), 'TypeScript registers the shared media state event.');
 
