@@ -239,6 +239,7 @@ async function searchYouTubeDataApi(
 export interface YouTubeRelatedPage {
   items: MediaTrackItem[];
   nextPageToken: string | null;
+  error?: string;
 }
 
 /** Fetch the next real YouTube search page for the current movie/topic. */
@@ -281,7 +282,11 @@ export async function searchYouTubeRelatedPage(
         };
       });
     if (nativeItems.length > 0 || nativePage.nextPageToken) {
-      return { items: nativeItems, nextPageToken: nativePage.nextPageToken };
+      return {
+        items: nativeItems,
+        nextPageToken: nativePage.nextPageToken,
+        error: nativePage.error,
+      };
     }
 
     // Keep the official Data API as a fallback for deployments that configured

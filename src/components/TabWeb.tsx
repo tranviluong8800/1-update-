@@ -1940,8 +1940,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
         ? page.nextPageToken
         : null;
       relatedVideosPageTokenRef.current = nextToken;
-      setRelatedVideosHasMore(Boolean(nextToken));
-      if (!nextToken) setRelatedVideosLoadError('');
+      if (nextToken) {
+        setRelatedVideosHasMore(true);
+        setRelatedVideosLoadError('');
+      } else if (page.error) {
+        // Keep a manual retry path when YouTube supplies some videos but omits
+        // the next token. A retry without a token repeats the fresh bootstrap.
+        relatedVideosSeenTokensRef.current.delete(requestKey);
+        relatedVideosFailedRef.current = true;
+        setRelatedVideosHasMore(true);
+        setRelatedVideosLoadError(page.error);
+      } else {
+        setRelatedVideosHasMore(false);
+        setRelatedVideosLoadError('');
+      }
     } catch (error) {
       if (requestGeneration !== relatedVideosRequestGenerationRef.current
           || relatedVideosTrackIdRef.current !== requestedTrackId
