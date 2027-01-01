@@ -70,7 +70,7 @@ assert.ok(source.includes('lifecycleResumeGenerationRef.current += 1;'),
 assert.ok(pauseHandler.includes('getPlayerState() !== 1'),
   'Background recovery must avoid sending a duplicate play command when the YouTube iframe has already resumed');
 
-assert.ok(source.includes("if (command.type === 'play') {\n        lifecycleResumeGenerationRef.current += 1;\n        pauseRequestedByUserRef.current = false;\n        pauseRequestedByCommandRef.current = false;"),
+assert.ok(source.includes("if (command.type === 'play') {\n        const playGeneration = ++lifecycleResumeGenerationRef.current;\n        const player = playerRef.current;\n        pauseRequestedByUserRef.current = false;\n        pauseRequestedByInterruptRef.current = false;\n        pauseRequestedByCommandRef.current = false;"),
   'A new user Play command must invalidate stale lifecycle resumes and clear previous pause intent before calling the YouTube iframe');
 
 const pauseCommandStart = source.indexOf("pauseRequestedByUserRef.current = Boolean(command.byUser)");
@@ -106,7 +106,7 @@ const readyPlay = source.slice(readyPlayStart, readyPlayEnd);
 assert.ok(readyPlayStart >= 0 && readyPlay.includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'The initial user-started iframe playback must request the native keep-alive before calling playVideo');
 const userPlayStart = source.indexOf("if (command.type === 'play') {\n        const playGeneration = ++lifecycleResumeGenerationRef.current;");
-const userPlayEnd = source.indexOf("playerRef.current.playVideo();", userPlayStart);
+const userPlayEnd = source.indexOf("player.playVideo();", userPlayStart);
 assert.ok(userPlayStart >= 0 && source.slice(userPlayStart, userPlayEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'An explicit Play command must start the main-WebView keep-alive before calling the YouTube iframe');
 const interruptResumeStart = source.lastIndexOf("resumeFromInterrupt: () => {");
