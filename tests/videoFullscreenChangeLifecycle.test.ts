@@ -75,10 +75,14 @@ assert.match(tabWeb, /aria-label="Vuốt xuống để thu gọn video"/,
   'The expanded player must expose a dedicated downward-swipe handle without covering YouTube iframe controls.');
 assert.match(tabWeb, /videoPopupCollapsed\s*\?\s*'hidden'\s*:\s*''/,
   'The minimized floating surface must hide only its expanded header controls.');
-assert.match(tabWeb, /onClick=\{\(\) => prevVideoTrack\(\)\}/,
-  'The previous-video button must route to the previous track action.');
-assert.match(tabWeb, /onClick=\{\(\) => nextVideoTrack\(\)\}/,
-  'The next-video button must route to the next track action.');
+assert.match(tabWeb, /onClick=\{handlePreviousVideoTrack\}/,
+  'The previous-video button must use the fullscreen-preserving track-change handler.');
+assert.match(tabWeb, /const handlePreviousVideoTrack = \(\) => \{\s*preserveFullscreenOnTrackChangeRef\.current = videoFullscreen;\s*prevVideoTrack\(\);\s*\}/,
+  'Previous track changes must capture fullscreen ownership before changing the track.');
+assert.match(tabWeb, /onClick=\{handleNextVideoTrack\}/,
+  'The next-video button must use the fullscreen-preserving track-change handler.');
+assert.match(tabWeb, /const handleNextVideoTrack = \(\) => \{\s*preserveFullscreenOnTrackChangeRef\.current = videoFullscreen;\s*nextVideoTrack\(\);\s*\}/,
+  'Next track changes must capture fullscreen ownership before changing the track.');
 assert.match(tabWeb, /onClick=\{\(event\) => \{ event\.preventDefault\(\); event\.stopPropagation\(\); toggleVideoPlayPause\(true\); \}\}/,
   'The video play/pause button must route to the shared playback controller.');
 
