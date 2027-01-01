@@ -16,6 +16,7 @@ import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.net.Uri;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.view.Surface;
@@ -55,6 +56,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -72,10 +74,13 @@ import static org.junit.Assert.assertTrue;
 public final class NativeMedia3PlaybackInstrumentedTest {
     private Context context;
     private LocalMediaServer server;
+    private LocalMediaServer audioServer;
     private byte[] mp4Fixture;
     private Uri insertedVideoUri;
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
+    private ListenableFuture<MediaController> videoControllerFuture;
+    private MediaController videoController;
 
     @Before
     public void setUp() throws Exception {
@@ -84,6 +89,9 @@ public final class NativeMedia3PlaybackInstrumentedTest {
         assertTrue("Generated MP4 fixture must not be empty", mp4Fixture.length > 4096);
         server = new LocalMediaServer(mp4Fixture);
         server.start();
+        audioServer = new LocalMediaServer(createWavFixture(12),
+            "audio/wav", "media3-smoke.wav");
+        audioServer.start();
 
         SessionToken token = new SessionToken(
             context,
@@ -102,7 +110,17 @@ public final class NativeMedia3PlaybackInstrumentedTest {
                 stop.putExtra("control", "stop");
                 context.startService(stop);
                 context.stopService(new Intent(context, NativeMusicPlaybackService.class));
+                Intent stopVideo = new Intent(context, NativeVideoPlaybackService.class);
+                stopVideo.putExtra("control", "stop");
+                context.startService(stopVideo);
+                context.stopService(new Intent(context, NativeVideoPlaybackService.class));
             } catch (Throwable ignored) {}
+        }
+        if (videoController != null) {
+            try { videoController.release(); } catch (Throwable ignored) {}
+        }
+        if (videoControllerFuture != null) {
+            try { MediaController.releaseFuture(videoControllerFuture); } catch (Throwable ignored) {}
         }
         if (controller != null) {
             try { controller.release(); } catch (Throwable ignored) {}
@@ -111,6 +129,7 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             try { MediaController.releaseFuture(controllerFuture); } catch (Throwable ignored) {}
         }
         if (server != null) server.close();
+        if (audioServer != null) audioServer.close();
         if (insertedVideoUri != null) {
             try { context.getContentResolver().delete(insertedVideoUri, null, null); }
             catch (Throwable ignored) {}
@@ -131,10 +150,11 @@ public final class NativeMedia3PlaybackInstrumentedTest {
         openWith.setClipData(ClipData.newRawUri("vl-local-uri-test.mp4", insertedVideoUri));
         openWith.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
+        connectVideoController();
         try (ActivityScenario<NativeVideoPlayerActivity> scenario =
                  ActivityScenario.launch(openWith)) {
-            awaitPlaying(null, 30_000L);
-            MediaItem current = controller.getCurrentMediaItem();
+            awaitPlaying(videoController, null, 30_000L);
+            MediaItem current = videoController.getCurrentMediaItem();
             assertNotNull("Media3 must install a direct video item for the content URI", current);
             assertNotNull("Media3 video item must have a local configuration", current.localConfiguration);
             Uri playbackUri = current.localConfiguration.uri;
@@ -145,9 +165,9 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             assertTrue("Staged local video must exist and contain the complete MP4",
                 stagedFile.isFile() && stagedFile.length() >= mp4Fixture.length);
             assertTrue("Media3 must resolve a non-zero local video duration",
-                controller.getDuration() > 0L);
-            assertEquals(Player.STATE_READY, controller.getPlaybackState());
-            assertTrue("Media3 must actually play the staged local video", controller.isPlaying());
+                videoController.getDuration() > 0L);
+            assertEquals(Player.STATE_READY, videoController.getPlaybackState());
+            assertTrue("Media3 must actually play the staged local video", videoController.isPlaying());
         }
     }
 
@@ -174,13 +194,14 @@ public final class NativeMedia3PlaybackInstrumentedTest {
 
     @Test
     public void actualMedia3ServicePlaysMusicAndDirectVideo() throws Exception {
-        String mediaUrl = server.url();
+        String mediaUrl = audioServer.url();
         JSONObject track = new JSONObject();
         track.put("id", "emulator-media3-music");
         track.put("title", "Media3 Emulator Music Test");
         track.put("artist", "Vĩ Lương Test");
         track.put("fullTrackAudioUrl", mediaUrl);
-        track.put("durationSec", 120);
+        track.put("mediaMimeType", "audio/wav");
+        track.put("durationSec", 12);
         JSONArray queue = new JSONArray().put(track);
 
         Intent music = new Intent(context, NativeMusicPlaybackService.class);
@@ -200,30 +221,94 @@ public final class NativeMedia3PlaybackInstrumentedTest {
         controller.play();
         awaitPlaying("emulator-media3-music", 5_000L);
 
-        Intent video = new Intent(context, NativeMusicPlaybackService.class);
-        video.setAction("vl.media.START_VIDEO");
+        connectVideoController();
+        Intent video = new Intent(context, NativeVideoPlaybackService.class);
+        video.setAction(NativeVideoPlaybackService.ACTION_START_VIDEO);
         video.putExtra("url", mediaUrl);
         video.putExtra("title", "Media3 Emulator Video Test");
         video.putExtra("artist", "Vĩ Lương Test");
         video.putExtra("mimeType", "video/mp4");
         context.startForegroundService(video);
 
-        awaitPlaying(null, 20_000L);
-        MediaItem current = controller.getCurrentMediaItem();
+        awaitPlaying(videoController, null, 20_000L);
+        MediaItem current = videoController.getCurrentMediaItem();
         assertNotNull("Direct video must install a Media3 item", current);
         assertTrue("Direct video must replace the music queue",
             current.mediaId.startsWith("direct-video-"));
         assertEquals("Media3 Emulator Video Test",
-            String.valueOf(controller.getMediaMetadata().title));
-        assertTrue("Direct video must use the same live Media3 session",
-            controller.getPlaybackState() == Player.STATE_READY && controller.isPlaying());
+            String.valueOf(videoController.getMediaMetadata().title));
+        assertTrue("Direct video must use its independent Media3 session",
+            videoController.getPlaybackState() == Player.STATE_READY && videoController.isPlaying());
+    }
+
+    @Test
+    public void musicKeepsPlayingAfterHomeAndScreenOff() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            JSONObject track = new JSONObject();
+            track.put("id", "emulator-background-music");
+            track.put("title", "Background Music Test");
+            track.put("artist", "Vĩ Lương Test");
+            track.put("fullTrackAudioUrl", audioServer.url());
+            track.put("mediaMimeType", "audio/wav");
+            track.put("durationSec", 12);
+            Intent music = new Intent(context, NativeMusicPlaybackService.class)
+                .setAction("vl.music.START")
+                .putExtra("tracksJson", new JSONArray().put(track).toString())
+                .putExtra("startIndex", 0)
+                .putExtra("volume", 80f);
+            context.startForegroundService(music);
+            awaitPlaying("emulator-background-music", 20_000L);
+            assertPositionAdvancesAfterBackground(controller, "music");
+        }
+    }
+
+    @Test
+    public void directVideoKeepsPlayingAfterHomeAndScreenOff() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            connectVideoController();
+            Intent video = new Intent(context, NativeVideoPlaybackService.class)
+                .setAction(NativeVideoPlaybackService.ACTION_START_VIDEO)
+                .putExtra("url", server.url())
+                .putExtra("title", "Background Video Test")
+                .putExtra("artist", "Vĩ Lương Test")
+                .putExtra("mimeType", "video/mp4");
+            context.startForegroundService(video);
+            awaitPlaying(videoController, null, 20_000L);
+            assertPositionAdvancesAfterBackground(videoController, "direct video");
+        }
+    }
+
+    private void assertPositionAdvancesAfterBackground(MediaController target, String label)
+            throws Exception {
+        long beforeHome = target.getCurrentPosition();
+        runShellCommand("input keyevent 3");
+        Thread.sleep(1_200L);
+        assertTrue(label + " must keep playing after Home", target.isPlaying());
+        assertTrue(label + " position must advance after Home",
+            target.getCurrentPosition() > beforeHome);
+
+        long beforeScreenOff = target.getCurrentPosition();
+        runShellCommand("input keyevent 223");
+        Thread.sleep(1_200L);
+        assertTrue(label + " must keep playing with the screen off", target.isPlaying());
+        assertTrue(label + " position must advance while the screen is off",
+            target.getCurrentPosition() > beforeScreenOff);
+        runShellCommand("input keyevent 224");
+    }
+
+    private void runShellCommand(String command) throws Exception {
+        try (ParcelFileDescriptor ignored = InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation().executeShellCommand(command)) {
+            // Closing the descriptor waits for the shell command to finish.
+        }
     }
 
     @Test
     public void media3TextureViewRendersRealFramesAfterMiniFullscreenAndRotation() throws Exception {
         String mediaUrl = server.url();
-        Intent video = new Intent(context, NativeMusicPlaybackService.class);
-        video.setAction("vl.media.START_VIDEO");
+        connectVideoController();
+        Intent video = new Intent(context, NativeVideoPlaybackService.class);
+        video.setAction(NativeVideoPlaybackService.ACTION_START_VIDEO);
         video.putExtra("url", mediaUrl);
         video.putExtra("title", "Media3 Surface Pixel Test");
         video.putExtra("artist", "Vĩ Lương Test");
@@ -243,7 +328,7 @@ public final class NativeMedia3PlaybackInstrumentedTest {
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     dp(activity, 320), dp(activity, 180), Gravity.CENTER);
                 root.addView(playerView, params);
-                playerView.setPlayer(controller);
+                playerView.setPlayer(videoController);
                 playerView.bringToFront();
                 View surface = playerView.getVideoSurfaceView();
                 assertTrue("Production Media3 layout must use a TextureView surface",
@@ -362,21 +447,35 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             + "; surface=" + lastSize + "; brightSamples=" + lastBrightPixels);
     }
 
+    private void connectVideoController() throws Exception {
+        if (videoController != null) return;
+        SessionToken token = new SessionToken(
+            context, new ComponentName(context, NativeVideoPlaybackService.class));
+        videoControllerFuture = new MediaController.Builder(context, token).buildAsync();
+        videoController = videoControllerFuture.get(20, TimeUnit.SECONDS);
+        assertNotNull("Media3 video controller must connect to NativeVideoPlaybackService",
+            videoController);
+    }
+
     private void awaitPlaying(String expectedMediaId, long timeoutMs) throws Exception {
+        awaitPlaying(controller, expectedMediaId, timeoutMs);
+    }
+
+    private void awaitPlaying(MediaController target, String expectedMediaId, long timeoutMs) throws Exception {
         long deadline = SystemClock.elapsedRealtime() + timeoutMs;
         String lastState = "";
         while (SystemClock.elapsedRealtime() < deadline) {
-            MediaItem item = controller.getCurrentMediaItem();
+            MediaItem item = target.getCurrentMediaItem();
             boolean idMatches = expectedMediaId == null
                 ? item != null && item.mediaId.startsWith("direct-video-")
                 : item != null && expectedMediaId.equals(item.mediaId);
-            lastState = "state=" + controller.getPlaybackState()
-                + ", isPlaying=" + controller.isPlaying()
+            lastState = "state=" + target.getPlaybackState()
+                + ", isPlaying=" + target.isPlaying()
                 + ", item=" + (item == null ? "null" : item.mediaId)
-                + ", error=" + controller.getPlayerError();
-            if (idMatches && controller.getPlaybackState() == Player.STATE_READY
-                    && controller.isPlaying()) return;
-            if (controller.getPlayerError() != null) break;
+                + ", error=" + target.getPlayerError();
+            if (idMatches && target.getPlaybackState() == Player.STATE_READY
+                    && target.isPlaying()) return;
+            if (target.getPlayerError() != null) break;
             Thread.sleep(100L);
         }
         throw new AssertionError("Media3 did not enter READY+PLAYING: " + lastState);
@@ -389,6 +488,32 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             Thread.sleep(50L);
         }
         throw new AssertionError("Media3 did not pause through the MediaSession controller.");
+    }
+
+    private static byte[] createWavFixture(int durationSeconds) {
+        int sampleRate = 44_100;
+        int sampleCount = sampleRate * Math.max(3, durationSeconds);
+        int dataLength = sampleCount * 2;
+        ByteBuffer wav = ByteBuffer.allocate(44 + dataLength).order(ByteOrder.LITTLE_ENDIAN);
+        wav.put("RIFF".getBytes(StandardCharsets.US_ASCII));
+        wav.putInt(36 + dataLength);
+        wav.put("WAVE".getBytes(StandardCharsets.US_ASCII));
+        wav.put("fmt ".getBytes(StandardCharsets.US_ASCII));
+        wav.putInt(16);
+        wav.putShort((short) 1);
+        wav.putShort((short) 1);
+        wav.putInt(sampleRate);
+        wav.putInt(sampleRate * 2);
+        wav.putShort((short) 2);
+        wav.putShort((short) 16);
+        wav.put("data".getBytes(StandardCharsets.US_ASCII));
+        wav.putInt(dataLength);
+        for (int i = 0; i < sampleCount; i++) {
+            double phase = 2.0 * Math.PI * 440.0 * i / sampleRate;
+            short sample = (short) Math.round(Math.sin(phase) * 5000.0);
+            wav.putShort(sample);
+        }
+        return wav.array();
     }
 
     private static byte[] createMp4Fixture(Context context, int frameCount) throws Exception {
@@ -509,11 +634,21 @@ public final class NativeMedia3PlaybackInstrumentedTest {
 
     private static final class LocalMediaServer implements Closeable {
         private final byte[] body;
+        private final String contentType;
+        private final String fileName;
         private ServerSocket socket;
         private Thread acceptThread;
         private volatile boolean closed;
 
-        LocalMediaServer(byte[] body) { this.body = body; }
+        LocalMediaServer(byte[] body) {
+            this(body, "video/mp4", "media3-smoke.mp4");
+        }
+
+        LocalMediaServer(byte[] body, String contentType, String fileName) {
+            this.body = body;
+            this.contentType = contentType;
+            this.fileName = fileName;
+        }
 
         void start() throws Exception {
             socket = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
@@ -533,7 +668,7 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             acceptThread.start();
         }
 
-        String url() { return "http://127.0.0.1:" + socket.getLocalPort() + "/media3-smoke.mp4"; }
+        String url() { return "http://127.0.0.1:" + socket.getLocalPort() + "/" + fileName; }
 
         private void serve(Socket client) {
             try (Socket connection = client) {
@@ -571,7 +706,7 @@ public final class NativeMedia3PlaybackInstrumentedTest {
                 OutputStream out = connection.getOutputStream();
                 String headers = "HTTP/1.1 " + status
                     + (status == 206 ? " Partial Content\r\n" : " OK\r\n")
-                    + "Content-Type: video/mp4\r\n"
+                    + "Content-Type: " + contentType + "\r\n"
                     + "Accept-Ranges: bytes\r\n"
                     + "Content-Length: " + length + "\r\n"
                     + (status == 206 ? "Content-Range: bytes " + start + "-" + end
