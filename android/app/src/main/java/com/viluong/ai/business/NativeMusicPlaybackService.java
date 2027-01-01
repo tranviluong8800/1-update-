@@ -470,6 +470,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 ? C.AUDIO_CONTENT_TYPE_MOVIE : C.AUDIO_CONTENT_TYPE_MUSIC)
             .build();
         player.setAudioAttributes(sourceAttributes, true);
+        // Never leak a prior video-repeat preference into a newly opened music queue.
+        player.setRepeatMode(Player.REPEAT_MODE_OFF);
         player.setVolume(1f);
         player.setMediaItems(mediaItems, startIndex, 0L);
         player.prepare();
