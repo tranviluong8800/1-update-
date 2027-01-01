@@ -523,7 +523,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     const frame = window.requestAnimationFrame(() => {
       const pane = chatScrollContainerRef.current;
       if (!pane) return;
-      pane.scrollTop = pane.scrollHeight;
+      pane.scrollTop = 0;
     });
     return () => window.cancelAnimationFrame(frame);
   }, [messages, loading]);
@@ -4360,12 +4360,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           ref={chatScrollContainerRef}
           onScroll={(event) => {
             const pane = event.currentTarget;
-            shouldAutoScrollChatRef.current =
-              pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 72;
+            shouldAutoScrollChatRef.current = pane.scrollTop <= 72;
           }}
           className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 pb-2"
         >
-          {messages.map((msg) => (
+          {[...messages].reverse().map((msg) => (
             <div
               key={msg.id}
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
