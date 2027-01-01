@@ -431,11 +431,17 @@ internal fun NativeHistoryScreen(
                                 TextButton(onClick = { selectedSuggestionDetail = row }) { Text("Xem gốc") }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (row.subheading != "deferred") {
+                                if (row.subheading != "deferred" && row.subheading != "replied" && group == "unanswered_message") {
                                     TextButton(onClick = {
                                         sendHistoryAction("history:deferSuggestion", JSONObject().put("id", row.id))
-                                        updateSuggestionStatus(row.id, "deferred", "Người dùng chọn nhắc lại sau")
-                                    }) { Text("Để sau") }
+                                        updateSuggestionStatus(row.id, "deferred", "Người dùng chọn chờ xử lý; tiếp tục nhắc mỗi 15 phút")
+                                    }) { Text("Chờ xử lý") }
+                                }
+                                if (group == "unanswered_message" && row.subheading != "replied") {
+                                    TextButton(onClick = {
+                                        sendHistoryAction("history:markSuggestionReplied", JSONObject().put("id", row.id))
+                                        updateSuggestionStatus(row.id, "replied", "Người dùng xác nhận đã xử lý")
+                                    }) { Text("Đã xử lý", color = Color(0xFF16834A)) }
                                 }
                                 if (row.subheading != "dismissed") {
                                     TextButton(onClick = {
