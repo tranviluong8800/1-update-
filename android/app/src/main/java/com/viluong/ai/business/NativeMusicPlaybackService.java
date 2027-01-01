@@ -392,13 +392,25 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             .setMediaId(item.optString("id"))
             .setUri(sourceUri)
             .setMediaMetadata(metadata);
-        if (mimeType != null && !mimeType.trim().isEmpty() && !mimeType.trim().endsWith("/*")) {
+        if (isUsableVideoMimeType(mimeType)) {
             mediaItem.setMimeType(mimeType.trim());
+        } else if (mimeType != null && !mimeType.trim().isEmpty()) {
+            Log.i(TAG, "MEDIA3_SOURCE ignoring non-specific video MIME=" + mimeType
+                + "; Media3 will sniff the actual container.");
         }
 
         List<MediaItem> items = new ArrayList<>();
         items.add(mediaItem.build());
         replaceQueue(singleQueue, items, 0, "video", true);
+    }
+
+    private static boolean isUsableVideoMimeType(String mimeType) {
+        if (mimeType == null) return false;
+        String value = mimeType.trim().toLowerCase(java.util.Locale.ROOT);
+        return value.startsWith("video/")
+            || "application/vnd.apple.mpegurl".equals(value)
+            || "application/x-mpegurl".equals(value)
+            || "application/dash+xml".equals(value);
     }
 
     private File stageContentUriForPlayback(Uri sourceUri) throws Exception {
