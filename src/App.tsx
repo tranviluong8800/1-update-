@@ -1513,6 +1513,9 @@ export default function App() {
     showBottomNavTemporarily();
     const prevTab = activeTabRef.current;
     if (options?.assistantMovieSession && tabId === 'web') {
+      // Mount the Web tab in the same render as an Assistant movie hand-off so
+      // the inline player host exists before the queued Play command is sent.
+      setVisitedTabs((previous) => previous.includes('web') ? previous : [...previous, 'web']);
       // The assistant can be invoked from its floating bubble while any tab is active.
       const sourceTab = assistantMovieSessionRef.current?.sourceTab || prevTab;
       assistantMovieSessionRef.current = { sourceTab, startedAt: Date.now() };
