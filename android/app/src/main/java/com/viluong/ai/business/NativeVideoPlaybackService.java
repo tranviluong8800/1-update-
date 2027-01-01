@@ -216,7 +216,8 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
             .setSessionActivity(PendingIntent.getActivity(
                 this,
                 702,
-                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                new Intent(this, NativeVideoPlayerActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
             .build();
         mainHandler.postDelayed(progressTicker, 1000L);

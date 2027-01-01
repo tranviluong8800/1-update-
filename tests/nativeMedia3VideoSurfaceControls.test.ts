@@ -111,6 +111,20 @@ assert.ok(activity.includes('HorizontalScrollView controlsScroller')
 assert.ok(activity.includes('Math.round(availableWidth * 0.88f)')
   && activity.includes('Gravity.CENTER'),
   'The settings panel must remain usable and centered in portrait and landscape.');
+const floating = readFileSync(join(root, 'android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java'), 'utf8');
+const videoService = readFileSync(join(root, 'android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java'), 'utf8');
+assert.ok(floating.includes('new ComponentName(this, NativeVideoPlaybackService.class)'),
+  'The local video floating window must connect only to the dedicated local video Media3 session.');
+assert.ok(floating.includes('headphones.setOnClickListener')
+  && floating.includes('Ẩn khung nổi và tiếp tục phát âm thanh nền'),
+  'The headphone action must hide the local floating window without stopping the Media3 session.');
+assert.ok(floating.includes('stopAndCloseVideoOverlayOnMain()')
+  && floating.includes('droppedOnTrash')
+  && floating.includes('controller.stop()'),
+  'Close and drag-to-trash must stop local video playback, not merely hide its window.');
+assert.ok(videoService.includes('new Intent(this, NativeVideoPlayerActivity.class)')
+  && videoService.includes('FLAG_ACTIVITY_SINGLE_TOP'),
+  'The local video media notification must reopen the native local video player.');
 console.log('One Play-inspired Vietnamese track controls and Liquid Glass theme: 5 assertions passed.');
 assert.ok(activity.includes('gestureHint.setMinWidth(dp(176))'),
   'Fullscreen gestures must show a stable, readable on-screen feedback panel.');

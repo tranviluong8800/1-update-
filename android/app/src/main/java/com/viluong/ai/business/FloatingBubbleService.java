@@ -206,6 +206,8 @@ public class FloatingBubbleService extends Service {
     private SeekBar videoOverlaySeekBar;
     private View videoOverlayResizeHandle;
     private View videoOverlayVideoSurface;
+    private TextView videoOverlayTrashTarget;
+    private boolean videoOverlayTrashTargetAttached = false;
     private WindowManager.LayoutParams videoOverlayLayoutParams;
     private MediaController videoOverlayController;
     private ListenableFuture<MediaController> videoOverlayControllerFuture;
@@ -3008,12 +3010,14 @@ public class FloatingBubbleService extends Service {
                     rawX = event.getRawX();
                     rawY = event.getRawY();
                     moved = false;
+                    showVideoOverlayTrashTargetOnMain(true);
                     return true;
                 }
                 if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
                     float dx = event.getRawX() - rawX;
                     float dy = event.getRawY() - rawY;
                     if (Math.abs(dx) + Math.abs(dy) > dp(4)) moved = true;
+                    if (moved) showVideoOverlayTrashTargetOnMain(true);
                     DisplayMetrics metrics = getResources().getDisplayMetrics();
                     videoOverlayLayoutParams.x = Math.max(dp(4), Math.min(
                         metrics.widthPixels - videoOverlayLayoutParams.width - dp(4),
@@ -3026,8 +3030,15 @@ public class FloatingBubbleService extends Service {
                     return true;
                 }
                 if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                    showVideoOverlayTrashTargetOnMain(false);
                     if (moved && videoOverlayLayoutParams != null) {
                         DisplayMetrics metrics = getResources().getDisplayMetrics();
+                        boolean droppedOnTrash = event.getRawY() >= metrics.heightPixels - dp(118)
+                            && Math.abs(event.getRawX() - metrics.widthPixels / 2f) <= dp(110);
+                        if (droppedOnTrash) {
+                            stopAndCloseVideoOverlayOnMain();
+                            return true;
+                        }
                         int left = dp(4);
                         int right = Math.max(left,
                             metrics.widthPixels - videoOverlayLayoutParams.width - dp(4));
@@ -3040,10 +3051,14 @@ public class FloatingBubbleService extends Service {
                     }
                     return true;
                 }
-                return event.getActionMasked() == MotionEvent.ACTION_CANCEL;
+                if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    showVideoOverlayTrashTargetOnMain(false);
+                    return true;
+                }
+                return false;
             }
         });
-        close.setOnClickListener(v -> removeVideoOverlayOnMain());
+        close.setOnClickListener(v -> stopAndCloseVideoOverlayOnMain());
         expand.setOnClickListener(v -> {
             try {
                 Intent playerIntent = new Intent(this, NativeVideoPlayerActivity.class);
@@ -3073,6 +3088,16 @@ public class FloatingBubbleService extends Service {
         play.setGravity(Gravity.CENTER);
         play.setBackground(makeVideoOverlayButtonBackground());
         controls.addView(play, new LinearLayout.LayoutParams(dp(36), dp(32)));
+        TextView headphones = new TextView(this);
+        headphones.setText("🎧");
+        headphones.setContentDescription("Ẩn khung nổi và tiếp tục phát âm thanh nền");
+        headphones.setTextColor(Color.WHITE);
+        headphones.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        headphones.setGravity(Gravity.CENTER);
+        headphones.setBackground(makeVideoOverlayButtonBackground());
+        LinearLayout.LayoutParams headphonesParams = new LinearLayout.LayoutParams(dp(36), dp(32));
+        headphonesParams.leftMargin = dp(4);
+        controls.addView(headphones, headphonesParams);
         SeekBar seek = new SeekBar(this);
         seek.setMax(1000);
         LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
@@ -3141,6 +3166,11 @@ public class FloatingBubbleService extends Service {
             if (controller == null) return;
             if (controller.isPlaying()) controller.pause();
             else controller.play();
+        });
+        headphones.setOnClickListener(v -> {
+            // Detach only the floating surface/controller. The existing local
+            // Media3 session keeps playing and remains available to system controls.
+            removeVideoOverlayOnMain();
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {}
@@ -3219,8 +3249,10 @@ public class FloatingBubbleService extends Service {
 
     private void connectVideoOverlayControllerOnMain() {
         if (videoOverlayRoot == null || videoOverlayPlayerView == null) return;
+        // The local-file player owns NativeVideoPlaybackService. Never attach
+        // this overlay to the separate music or online-Web playback sessions.
         SessionToken token = new SessionToken(this,
-            new ComponentName(this, NativeMusicPlaybackService.class));
+            new ComponentName(this, NativeVideoPlaybackService.class));
         ListenableFuture<MediaController> future =
             new MediaController.Builder(this, token).buildAsync();
         videoOverlayControllerFuture = future;
@@ -3258,7 +3290,68 @@ public class FloatingBubbleService extends Service {
         }
     }
 
+    private void stopAndCloseVideoOverlayOnMain() {
+        MediaController controller = videoOverlayController;
+        if (controller != null) {
+            try {
+                if (controller.isCommandAvailable(Player.COMMAND_STOP)) controller.stop();
+                else if (controller.isCommandAvailable(Player.COMMAND_CLEAR_MEDIA_ITEMS)) {
+                    controller.clearMediaItems();
+                } else if (controller.isCommandAvailable(Player.COMMAND_PAUSE)) {
+                    controller.pause();
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not stop local video from floating close button", error);
+            }
+        }
+        removeVideoOverlayOnMain();
+    }
+
+    private void showVideoOverlayTrashTargetOnMain(boolean show) {
+        if (windowManager == null) return;
+        if (!show) {
+            if (videoOverlayTrashTargetAttached && videoOverlayTrashTarget != null) {
+                try { windowManager.removeView(videoOverlayTrashTarget); } catch (Throwable ignored) {}
+            }
+            videoOverlayTrashTarget = null;
+            videoOverlayTrashTargetAttached = false;
+            return;
+        }
+        if (videoOverlayTrashTargetAttached) return;
+        TextView target = new TextView(this);
+        target.setText("🗑  Thả để dừng video");
+        target.setTextColor(Color.WHITE);
+        target.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        target.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        target.setGravity(Gravity.CENTER);
+        target.setPadding(dp(20), dp(12), dp(20), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(28));
+        bg.setColor(Color.argb(238, 210, 12, 68));
+        bg.setStroke(dp(1), Color.argb(245, 255, 235, 240));
+        target.setBackground(bg);
+        target.setElevation(dp(22));
+        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, dp(54), type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        lp.y = dp(30);
+        try {
+            windowManager.addView(target, lp);
+            videoOverlayTrashTarget = target;
+            videoOverlayTrashTargetAttached = true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not show local video trash target", error);
+        }
+    }
+
     private void removeVideoOverlayOnMain() {
+        showVideoOverlayTrashTargetOnMain(false);
         boolean wasRequested = videoOverlayRequested;
         videoOverlayRequested = false;
         mainHandler.removeCallbacks(videoOverlayProgressTicker);
