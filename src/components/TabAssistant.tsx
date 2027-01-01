@@ -1123,14 +1123,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         setLoading(true);
         onSetAssistantMediaSafeMode(false);
         setActiveEmbed(null);
-        onOpenDedicatedMediaPlayer('music');
-        onSetShowMiniBrowser(false);
-        onSetWebMediaPlayerVisible(false);
         const outcome = await playOrSearchMedia(query, 'music', {
           openSearchAutomatically: false,
           openFull: true,
         });
         const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
+        if (started) {
+          onOpenDedicatedMediaPlayer('music');
+          onSetShowMiniBrowser(false);
+          onSetWebMediaPlayerVisible(false);
+        }
         const reply = started
           ? outcome.spokenReply
           : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.');
@@ -1205,6 +1207,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         onOpenDedicatedMediaPlayer('oneplay');
         onSetShowMiniBrowser(false);
         onSetWebMediaPlayerVisible(false);
+        // Let App mount the dedicated OnePlay surface and register the existing
+        // video engine before sending its queued Play command.
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
         // Explicitly issue Play after the new video track is installed. The
         // player engine queues this command if its YouTube iframe is not ready.
         const playRequested = resumeVideo(false);
