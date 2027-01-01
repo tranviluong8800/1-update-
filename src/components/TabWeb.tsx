@@ -2843,9 +2843,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
               )}
               
-              <div className="flex min-w-0 items-center justify-end gap-1.5 text-[10px]">
+              <div className="vl-video-inline-toolbar flex min-w-0 items-center justify-between gap-1 text-[10px]">
                 {!videoFullscreen && (
                   <>
+                    <button type="button" disabled={!hasMultipleVideo} onClick={handlePreviousVideoTrack} aria-label="Video trước" title="Video trước" className="vl-video-ruby-button h-8 w-8 shrink-0"><SkipBack className="h-4 w-4" /></button>
+                    <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} title={video.isPlaying ? 'Tạm dừng' : 'Phát'} className="vl-video-ruby-button vl-video-ruby-primary h-9 w-9 shrink-0">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
+                    <button type="button" disabled={!hasMultipleVideo} onClick={handleNextVideoTrack} aria-label="Video tiếp theo" title="Video tiếp theo" className="vl-video-ruby-button h-8 w-8 shrink-0"><SkipForward className="h-4 w-4" /></button>
                     <div className="relative vl-video-menu-anchor">
                       <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen((open) => !open); }} aria-label="Chọn tốc độ phát" aria-expanded={videoRateMenuOpen} title="Tốc độ phát" className={`inline-flex h-7 min-w-[58px] shrink-0 items-center justify-center gap-1 rounded-full border border-white/30 bg-white/75 px-2 text-[11px] font-black shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
                         {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <span aria-hidden="true" className="text-[10px] leading-none">⌄</span>
@@ -2873,6 +2876,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                                             {videoPopupOpen && <button type="button" onClick={async () => { const currentTrack = playerState.video.currentTrack; const useNativeMedia3 = Boolean(currentTrack?.directPlaybackUrl); const result = await nativeEnterVideoPictureInPicture(useNativeMedia3); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
                                           </div>
                                         </details>
+                    {!videoFullscreen && <button type="button" onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Phóng to toàn màn hình" className="vl-video-ruby-button h-8 w-8 shrink-0"><Maximize2 className="h-4 w-4" /></button>}
                   </>
                 )}
 
@@ -2910,12 +2914,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="h-2 min-w-0 flex-1 cursor-pointer rounded-full accent-violet-600" />
               <span className="w-9 shrink-0 text-right">{formatMediaClock(video.durationSec)}</span>
             </div>
-            <div className="vl-video-inline-actions mt-1 flex items-center justify-center gap-1.5 border-t border-white/20 pt-1">
-               <button type="button" disabled={!hasMultipleVideo} onClick={handlePreviousVideoTrack} aria-label="Video trước" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-950 shadow-md disabled:opacity-40"><SkipBack className="h-5 w-5" /></button>
-               <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} title={video.isPlaying ? 'Tạm dừng' : 'Phát'} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-500 via-indigo-600 to-violet-700 text-white shadow-[0_7px_26px_rgba(65,83,210,.48)] ring-2 ring-blue-300/35 disabled:opacity-70">{video.isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : video.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button>
-               <button type="button" disabled={!hasMultipleVideo} onClick={handleNextVideoTrack} aria-label="Video tiếp theo" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-950 shadow-md disabled:opacity-40"><SkipForward className="h-5 w-5" /></button>
-               {!videoFullscreen && <button type="button" onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Phóng to toàn màn hình" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/60 text-blue-950 shadow-md backdrop-blur-xl"><Maximize2 className="h-4 w-4" /></button>}
-             </div>
             {!videoFullscreen && (
               <div className="vl-video-inline-external flex flex-wrap items-center justify-center gap-2 pt-2">
                 <button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button>
