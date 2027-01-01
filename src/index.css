@@ -1785,6 +1785,13 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
 
 
 
+/* Keep long related-video feeds cheap to scroll on Android WebView.
+   Offscreen rows retain an estimated size and are skipped by layout/paint. */
+.vl-related-video-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
 /* Compact landscape One Play card in the Web tab.
    The video remains the same live WebView/Media3 surface; only its controls
    are rearranged into a compact side panel. Popup and fullscreen are untouched. */
