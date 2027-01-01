@@ -30,8 +30,8 @@ const bridge = readFileSync(
 );
 assert.ok(service.includes('extends MediaSessionService'),
   'The Native Media3 playback owner must remain a MediaSessionService.');
-assert.ok(service.includes('new ExoPlayer.Builder(this)'),
-  'Media3 video UI must continue using the single shared native ExoPlayer service.');
+assert.ok(service.includes('new ExoPlayer.Builder(this, renderersFactory)'),
+  'Media3 video UI must continue using the single shared native ExoPlayer service with the configured decoder selector.');
 console.log('Media3 hardware volume and immersive focus regression: 7 assertions passed.');
 
 const trackMenuStart = activity.indexOf('private void showAudioSubtitleMenu()');
