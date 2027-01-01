@@ -909,21 +909,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         && playerState.musicViewMode === 'full'
         && music.currentTrack)
   );
-  const musicEngineLabel = !music.currentTrack
-    ? 'Chưa có nguồn phát'
-    : isNativeAndroid() && music.currentTrack.fullTrackAudioUrl
-      ? 'Native Media3 · phát nền'
-      : isNativeAndroid() && music.currentTrack.youtubeVideoId
-        ? 'YouTube IFrame · phát khi mở ứng dụng'
-        : isNativeAndroid() && music.currentTrack.audioPreviewUrl
-          ? 'AAC Preview · Android đã chặn'
-          : music.currentTrack.youtubeVideoId
-            ? 'YouTube IFrame'
-            : music.currentTrack.audioPreviewUrl
-              ? 'Web Audio · AAC Preview'
-              : music.currentTrack.fullTrackAudioUrl
-                ? 'Web Audio · direct stream'
-                : 'Nguồn trong ứng dụng · chưa xác định';
   return (
     <>
       {/* Browser audio preview source must remain attached to a real media element. */}
