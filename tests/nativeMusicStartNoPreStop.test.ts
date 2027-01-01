@@ -112,7 +112,7 @@ assert.ok(musicPlayer.includes('aria-label="Nguồn phát nhạc YouTube tích h
   && musicPlayer.includes('fixed inset-0 z-[2147483200]'),
   'Android YouTube playback must mount in the dedicated app-level Music screen.');
 const assistantMusicStart = assistant.indexOf('if (kind === \'music\') {');
-const assistantMusicEnd = assistant.indexOf('// Movie requests use the same verified search/playback router', assistantMusicStart);
+const assistantMusicEnd = assistant.indexOf('// Movie requests open the app-owned OnePlay route', assistantMusicStart);
 const assistantMusicBlock = assistant.slice(assistantMusicStart, assistantMusicEnd);
 assert.ok(assistantMusicBlock.includes('openFull: true') && !assistantMusicBlock.includes("onNavigateTab('web')"),
   'Voice music commands open the internal player without changing the current tab.');
