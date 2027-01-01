@@ -67,6 +67,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONTokener;
 import org.json.JSONObject;
 import org.json.JSONArray;
@@ -165,6 +166,13 @@ public final class EmbeddedBrowserManager {
     private volatile boolean browserMediaBackgroundEnabled = true;
     private volatile boolean browserMediaActive = false;
     private volatile boolean browserMediaPlaying = false;
+    // Written directly from the JavascriptInterface callback before posting to main.
+    // This closes the race where Activity.onPause could pause Chromium before the
+    // queued media-state update had started the foreground service.
+    private volatile boolean browserMediaPlaybackPending = false;
+    private final AtomicLong browserMediaSignalGeneration = new AtomicLong(0L);
+    private static final long BROWSER_MEDIA_PAUSE_CONFIRMATION_MS = 1800L;
+    private volatile android.content.Context applicationContext;
     private volatile boolean browserMediaVideo = false;
     private volatile String browserMediaTitle = "";
     private volatile String browserMediaArtist = "";
@@ -1083,7 +1091,9 @@ public final class EmbeddedBrowserManager {
         // keep the same WebView alive through transient Chromium PAUSED callbacks
         // emitted while Android moves the Activity to the background.
         return browserMediaBackgroundEnabled
-            && ((browserMediaActive && browserMediaPlaying) || WebViewMediaKeepAliveService.isActive());
+            && (browserMediaPlaybackPending
+                || (browserMediaActive && browserMediaPlaying)
+                || WebViewMediaKeepAliveService.isActive());
     }
 
     public boolean isBackgroundMediaEnabled() {
@@ -1130,7 +1140,10 @@ public final class EmbeddedBrowserManager {
 
     private void clearBrowserMediaSession() {
         boolean ownsMediaSession = browserMediaActive
+            || browserMediaPlaybackPending
             || "browser".equals(AiForegroundService.getMediaSessionChannel());
+        browserMediaSignalGeneration.incrementAndGet();
+        browserMediaPlaybackPending = false;
         browserMediaActive = false;
         browserMediaPlaying = false;
         browserMediaVideo = false;
@@ -1155,6 +1168,16 @@ public final class EmbeddedBrowserManager {
         }
 
         @JavascriptInterface
+        public boolean isAppInForeground() {
+            return ViLuongBridgePlugin.isAppInForeground();
+        }
+
+        @JavascriptInterface
+        public boolean isBackgroundMediaEnabled() {
+            return browserMediaBackgroundEnabled;
+        }
+
+        @JavascriptInterface
         public void onMediaState(String rawPayload) {
             if (rawPayload == null || rawPayload.length() > 8192) return;
             final JSONObject payload;
@@ -1171,16 +1194,48 @@ public final class EmbeddedBrowserManager {
             final long positionMs = Math.max(0L, payload.optLong("positionMs", 0L));
             final long durationMs = Math.max(0L, payload.optLong("durationMs", 0L));
             final String reportedToken = payload.optString("token", "");
+            if (reportedToken.isEmpty() || !reportedToken.equals(browserMediaDocumentToken)) return;
+
+            // Publish the keep-alive intent synchronously on the Chromium bridge thread.
+            // Do not wait for mainHandler: Activity.onPause runs on that same main thread
+            // and previously could pause the WebView before this queued task ran.
+            final long signalGeneration = browserMediaSignalGeneration.incrementAndGet();
+            if (active && playing && !title.isEmpty() && browserMediaBackgroundEnabled) {
+                browserMediaPlaybackPending = true;
+                android.content.Context app = applicationContext;
+                if (app != null) {
+                    try {
+                        androidx.core.content.ContextCompat.startForegroundService(
+                            app, WebViewMediaKeepAliveService.startIntent(app));
+                        android.util.Log.i("ViLuongWebView",
+                            "Media play signal received; foreground guard requested before main-thread state update");
+                    } catch (Throwable error) {
+                        android.util.Log.w("ViLuongWebView",
+                            "Unable to start background media guard from synchronous media signal", error);
+                    }
+                }
+            } else if (!active || title.isEmpty()) {
+                browserMediaPlaybackPending = false;
+            } else {
+                // A short grace distinguishes the Activity's transient PAUSED signal
+                // from a stable pause. Activity.onPause can observe this flag meanwhile.
+                mainHandler.postDelayed(() -> {
+                    if (browserMediaSignalGeneration.get() == signalGeneration && !browserMediaPlaying) {
+                        browserMediaPlaybackPending = false;
+                    }
+                }, BROWSER_MEDIA_PAUSE_CONFIRMATION_MS);
+            }
+
             mainHandler.post(() -> {
                 WebView owner = webView;
-                if (owner == null || reportedToken.isEmpty()
-                    || !reportedToken.equals(browserMediaDocumentToken)) return;
+                if (owner == null || !reportedToken.equals(browserMediaDocumentToken)) return;
                 if (!active || title.isEmpty()) {
                     clearBrowserMediaSession();
                     return;
                 }
                 browserMediaActive = true;
                 browserMediaPlaying = playing;
+                if (playing && browserMediaBackgroundEnabled) browserMediaPlaybackPending = true;
                 browserMediaVideo = video;
                 browserMediaTitle = title;
                 browserMediaArtist = artist;
@@ -1206,15 +1261,7 @@ public final class EmbeddedBrowserManager {
                         true, playing, false, video, title, artist, positionMs, durationMs
                     );
                 }
-                if (playing && browserMediaBackgroundEnabled) {
-                    try {
-                        android.content.Context app = owner.getContext().getApplicationContext();
-                        androidx.core.content.ContextCompat.startForegroundService(
-                            app, WebViewMediaKeepAliveService.startIntent(app));
-                    } catch (Throwable error) {
-                        android.util.Log.w("ViLuongWebView", "Unable to start background media guard", error);
-                    }
-                } else {
+                if (!playing) {
                     WebViewMediaKeepAliveService.requestStopAfterGrace();
                 }
             });
@@ -1315,6 +1362,7 @@ public final class EmbeddedBrowserManager {
             boundHeight = 0;
         }
         activityRef = new WeakReference<>(activity);
+        applicationContext = activity.getApplicationContext();
 
         try {
             android.content.SharedPreferences webPreferences =
@@ -1792,12 +1840,12 @@ public final class EmbeddedBrowserManager {
                     } catch (Throwable ignored) {
                     }
                     nativeShellPageGeneration++;
-                    browserMediaDocumentToken = java.util.UUID.randomUUID().toString();
-                    if (browserMediaActive && !url.equals(currentUrl)) {
-                        // A top-level navigation replaces the old document, so its
-                        // browser media session must not remain on Android's lock screen.
+                    if (browserMediaActive || browserMediaPlaybackPending) {
+                        // Every top-level navigation replaces the old media document,
+                        // including reloads/redirects that keep the same URL.
                         clearBrowserMediaSession();
                     }
+                    browserMediaDocumentToken = java.util.UUID.randomUUID().toString();
                     currentUrl = url;
                     currentTitle = "";
                     applySiteWebSettings(view, url);
