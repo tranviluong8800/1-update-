@@ -1,7 +1,6 @@
 package com.viluong.ai.business;
 
 import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
@@ -62,13 +61,16 @@ public final class LocalVideoSourceResolver {
                 throw new IOException("Tệp video không tồn tại hoặc ứng dụng không đọc được tệp này.");
             }
             String title = hasText(suggestedTitle) ? suggestedTitle : file.getName();
-            String mime = normalizeVideoMime(suppliedMime, title);
+            String mime = normalizeMediaMime(suppliedMime, title, false);
             return new ResolvedSource(Uri.fromFile(file), title, mime, file.length(), false);
         }
 
         if ("http".equals(scheme) || "https".equals(scheme)) {
             String title = hasText(suggestedTitle) ? suggestedTitle : "Video trực tuyến";
-            return new ResolvedSource(source, title, normalizeVideoMime(suppliedMime, title), -1L, false);
+            // Remote HLS/DASH playlists use application/* MIME types rather than
+            // video/*. Keep those explicit streaming types; discard generic values.
+            String remoteMime = normalizeMediaMime(suppliedMime, title, true);
+            return new ResolvedSource(source, title, remoteMime, -1L, false);
         }
 
         if (!"content".equals(scheme)) {
@@ -89,7 +91,7 @@ public final class LocalVideoSourceResolver {
                 Log.w(TAG, "Provider did not disclose MIME type for " + source, error);
             }
         }
-        mimeType = normalizeVideoMime(mimeType, displayName);
+        mimeType = normalizeMediaMime(mimeType, displayName, false);
 
         File cacheDirectory = new File(context.getCacheDir(), CACHE_FOLDER);
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
@@ -196,19 +198,28 @@ public final class LocalVideoSourceResolver {
         return extension.matches("\\.[a-z0-9]{1,8}") ? extension : "";
     }
 
-    private static String normalizeVideoMime(String mime, String name) {
+    private static String normalizeMediaMime(String mime, String name, boolean allowStreamingMime) {
         String value = hasText(mime) ? mime.trim().toLowerCase(Locale.ROOT) : "";
         if (isGenericMime(value) || "video/*".equals(value)) value = "";
         if (value.startsWith("video/")) return value;
+        if (allowStreamingMime && ("application/vnd.apple.mpegurl".equals(value)
+                || "application/x-mpegurl".equals(value)
+                || "application/dash+xml".equals(value))) {
+            return value;
+        }
         String extension = safeExtension(name);
         if (!extension.isEmpty()) {
             String inferred = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.substring(1));
-            if (hasText(inferred) && inferred.toLowerCase(Locale.ROOT).startsWith("video/")) {
-                return inferred.toLowerCase(Locale.ROOT);
+            if (hasText(inferred)) {
+                String normalized = inferred.trim().toLowerCase(Locale.ROOT);
+                if (normalized.startsWith("video/")) return normalized;
+                if (allowStreamingMime && ("application/vnd.apple.mpegurl".equals(normalized)
+                        || "application/x-mpegurl".equals(normalized)
+                        || "application/dash+xml".equals(normalized))) return normalized;
             }
         }
-        // Empty is intentional: Media3 then sniffs the container instead of being
-        // forced to parse a video file as application/octet-stream.
+        // Empty is intentional for opaque containers: Media3 must sniff the file
+        // instead of parsing application/octet-stream as a forced media type.
         return "";
     }
 
