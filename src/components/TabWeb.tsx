@@ -2584,7 +2584,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               : videoFullscreen
                 ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 text-white shadow-none'
                 : videoPopupCollapsed
-                ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(52vw,208px)] max-w-[208px] -translate-x-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
+                ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(68vw,260px)] max-w-[260px] -translate-x-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
                 : (standalonePlayerMode || assistantMovieSessionActive)
                   ? "vl-video-inline-compact relative mx-auto block aspect-video w-full max-w-none overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"
                   : "vl-video-inline-compact relative mx-auto block aspect-[4/3] w-full max-w-[760px] overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"}
