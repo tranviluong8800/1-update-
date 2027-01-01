@@ -77,6 +77,7 @@ public class MainActivity extends BridgeActivity {
 
     private Float originalVideoWindowBrightness = null;
     private Boolean originalVideoKeepScreenOn = null;
+    private Integer originalVideoRequestedOrientation = null;
     private boolean videoPictureInPictureRequested = false;
     private boolean videoFullscreenWindowActive = false;
 
@@ -272,19 +273,29 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    /** Lock landscape for fullscreen video controls, or restore sensor orientation. */
+    /** Lock landscape for fullscreen video and restore the exact Activity request afterwards. */
     public void setVideoOrientationMode(String mode, Consumer<Boolean> onSettled) {
         runOnUiThread(() -> {
+            boolean landscape = "landscape".equalsIgnoreCase(mode);
             try {
-                setRequestedOrientation("landscape".equalsIgnoreCase(mode)
-                    ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                if (landscape) {
+                    if (originalVideoRequestedOrientation == null) {
+                        originalVideoRequestedOrientation = getRequestedOrientation();
+                    }
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                } else {
+                    int restoreOrientation = originalVideoRequestedOrientation != null
+                        ? originalVideoRequestedOrientation
+                        : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+                    setRequestedOrientation(restoreOrientation);
+                    originalVideoRequestedOrientation = null;
+                }
             } catch (Throwable error) {
                 android.util.Log.e("ViLuongMainActivity", "Could not request video orientation " + mode, error);
                 if (onSettled != null) onSettled.accept(false);
                 return;
             }
-            runAfterVideoWindowLayoutSettles("landscape".equalsIgnoreCase(mode), onSettled);
+            runAfterVideoWindowLayoutSettles(landscape, onSettled);
         });
     }
 
