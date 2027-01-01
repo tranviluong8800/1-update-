@@ -240,7 +240,7 @@ public final class NativeYouTubePlayerManager {
         if (active) {
             ensureKeepAliveService();
         } else {
-            WebViewMediaKeepAliveService.requestStopAfterGrace();
+            WebViewMediaKeepAliveService.requestStopAfterGrace("native-youtube");
         }
     }
 
@@ -249,7 +249,7 @@ public final class NativeYouTubePlayerManager {
         if (owner == null) return;
         try {
             Context app = owner.getContext().getApplicationContext();
-            ContextCompat.startForegroundService(app, WebViewMediaKeepAliveService.startIntent(app));
+            ContextCompat.startForegroundService(app, WebViewMediaKeepAliveService.startIntent(app, "native-youtube"));
             android.util.Log.i("VLWebViewMedia", "Native YouTube WebView playback keep-alive requested");
         } catch (Throwable error) {
             android.util.Log.w("VLWebViewMedia", "Could not start native YouTube WebView keep-alive", error);
