@@ -269,11 +269,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoHeadphoneMode, setVideoHeadphoneMode] = useState(false);
   const [relatedVideosLoading, setRelatedVideosLoading] = useState(false);
   const [relatedVideosHasMore, setRelatedVideosHasMore] = useState(true);
+  const [relatedVideosLoadError, setRelatedVideosLoadError] = useState('');
+  const [relatedVideosPanelHeight, setRelatedVideosPanelHeight] = useState(320);
   const relatedVideosPageTokenRef = useRef<string | null>(null);
   const relatedVideosLoadingRef = useRef(false);
-  const relatedVideosEmptyPagesRef = useRef(0);
+  const relatedVideosFailedRef = useRef(false);
+  const relatedVideosSeenTokensRef = useRef<Set<string>>(new Set());
   const relatedVideosTrackIdRef = useRef<string | null>(null);
   const relatedVideosScrollRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreRelatedVideosRef = useRef<((manual?: boolean) => Promise<void>) | null>(null);
   const videoPopupDragRef = useRef({
     active: false,
     startX: 0,
@@ -1869,47 +1873,125 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   useEffect(() => {
     relatedVideosTrackIdRef.current = videoTrack?.id || null;
-    // The first queue is page 1. Native Android continues with HTML search page 2,
-    // while browsers use the official YouTube Data API's first opaque page token.
-    relatedVideosPageTokenRef.current = isNativeAndroid() ? 'native:2' : null;
+    // The native bridge obtains the first real continuation token from ytInitialData.
+    // Do not seed a fake numeric page number: YouTube does not paginate by ?page=2.
+    relatedVideosPageTokenRef.current = null;
     relatedVideosLoadingRef.current = false;
-    relatedVideosEmptyPagesRef.current = 0;
+    relatedVideosFailedRef.current = false;
+    relatedVideosSeenTokensRef.current = new Set<string>();
     setRelatedVideosLoading(false);
     setRelatedVideosHasMore(Boolean(videoTrack?.youtubeVideoId));
+    setRelatedVideosLoadError('');
   }, [videoTrack?.id]);
 
-  const loadMoreRelatedVideos = async () => {
+  const loadMoreRelatedVideos = async (manual = false) => {
     if (!videoTrack?.youtubeVideoId || relatedVideosLoadingRef.current || !relatedVideosHasMore) return;
+    if (relatedVideosFailedRef.current && !manual) return;
+
     const requestedTrackId = videoTrack.id;
+    const requestToken = relatedVideosPageTokenRef.current;
+    const requestKey = requestToken || '__initial_continuation__';
+    if (relatedVideosSeenTokensRef.current.has(requestKey)) {
+      setRelatedVideosHasMore(false);
+      return;
+    }
+    relatedVideosSeenTokensRef.current.add(requestKey);
     relatedVideosLoadingRef.current = true;
+    relatedVideosFailedRef.current = false;
+    setRelatedVideosLoadError('');
     setRelatedVideosLoading(true);
+
     try {
       const page = await searchYouTubeRelatedPage(
         [videoTrack.title, videoTrack.artist].filter(Boolean).join(' '),
-        relatedVideosPageTokenRef.current,
-        25
+        requestToken,
+        20
       );
       if (relatedVideosTrackIdRef.current !== requestedTrackId) return;
-      const added = appendVideoQueue(page.items);
-      relatedVideosPageTokenRef.current = page.nextPageToken;
-      if (added > 0) {
-        relatedVideosEmptyPagesRef.current = 0;
-      } else {
-        relatedVideosEmptyPagesRef.current += 1;
+
+      appendVideoQueue(page.items);
+      const nextToken = page.nextPageToken && !relatedVideosSeenTokensRef.current.has(page.nextPageToken)
+        ? page.nextPageToken
+        : null;
+      relatedVideosPageTokenRef.current = nextToken;
+      setRelatedVideosHasMore(Boolean(nextToken));
+      if (!nextToken && page.items.length === 0) {
+        setRelatedVideosLoadError('YouTube hiện không trả thêm video phù hợp.');
       }
-      // Stop after repeated pages that contain only duplicates (some YouTube
-      // search responses may repeat results between page numbers).
-      setRelatedVideosHasMore(
-        Boolean(page.nextPageToken) && relatedVideosEmptyPagesRef.current < 2
-      );
     } catch (error) {
+      // Keep the current continuation token so the user can retry this exact page.
+      relatedVideosSeenTokensRef.current.delete(requestKey);
+      relatedVideosFailedRef.current = true;
+      setRelatedVideosLoadError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Không tải được video tiếp theo. Chạm thử tải lại.'
+      );
       console.warn('[TabWeb] Không tải thêm được video liên quan.', error);
-      setRelatedVideosHasMore(false);
     } finally {
       relatedVideosLoadingRef.current = false;
       setRelatedVideosLoading(false);
     }
   };
+  loadMoreRelatedVideosRef.current = loadMoreRelatedVideos;
+
+  // The recommendation list takes the exact remaining height below the player.
+  // Measuring against the actual main scroll viewport means it expands when the
+  // 7-tab dock is hidden and shrinks again when the dock is shown; no fixed 42dvh
+  // box and no unused strip below the list.
+  useEffect(() => {
+    if (videoFullscreen || videoHeadphoneMode || videoPopupCollapsed || !showMediaPlayer) return;
+    const main = document.querySelector<HTMLElement>('main.app-main-scroll-region');
+    const player = videoPopupRef.current;
+    if (!main || !player) return;
+
+    let frame = 0;
+    const measureRemainingHeight = () => {
+      const mainRect = main.getBoundingClientRect();
+      const playerRect = player.getBoundingClientRect();
+      const remaining = Math.floor(mainRect.bottom - playerRect.bottom - 8);
+      const minimum = Math.min(220, Math.max(160, Math.floor(main.clientHeight * 0.2)));
+      const nextHeight = Math.max(minimum, Math.min(main.clientHeight, remaining));
+      setRelatedVideosPanelHeight((previous) =>
+        Math.abs(previous - nextHeight) > 3 ? nextHeight : previous
+      );
+    };
+    const scheduleMeasure = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(measureRemainingHeight);
+    };
+
+    scheduleMeasure();
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(scheduleMeasure)
+      : null;
+    observer?.observe(main);
+    observer?.observe(player);
+    window.addEventListener('resize', scheduleMeasure);
+    window.addEventListener('orientationchange', scheduleMeasure);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('resize', scheduleMeasure);
+      window.removeEventListener('orientationchange', scheduleMeasure);
+    };
+  }, [bottomNavHidden, videoTrack?.id, videoFullscreen, videoHeadphoneMode, videoPopupCollapsed, showMediaPlayer]);
+
+  // If a short page does not yet fill the visible list viewport, fetch the next
+  // continuation immediately. This avoids stopping after the first 10 items
+  // simply because appending a page did not generate a second scroll event.
+  useEffect(() => {
+    const panel = relatedVideosScrollRef.current;
+    if (!panel || !videoTrack?.youtubeVideoId || !relatedVideosHasMore
+        || relatedVideosLoading || relatedVideosLoadError) return;
+    const frame = window.requestAnimationFrame(() => {
+      const current = relatedVideosScrollRef.current;
+      if (!current) return;
+      const remaining = current.scrollHeight - current.scrollTop - current.clientHeight;
+      if (remaining < 180) void loadMoreRelatedVideosRef.current?.();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [video.queue.length, videoTrack?.id, relatedVideosHasMore, relatedVideosLoading, relatedVideosLoadError]);
 
   useEffect(() => {
     if (!isNativeAndroid() || !videoTrack?.directPlaybackUrl) return;
@@ -2970,12 +3052,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
           </VideoPlayerSurface>
 
-          {!videoFullscreen && !videoHeadphoneMode && video.queue.length > 1 && (
+          {!videoFullscreen && !videoHeadphoneMode
+            && (video.queue.length > 1 || Boolean(videoTrack.youtubeVideoId && relatedVideosHasMore)) && (
             <section
               data-no-tab-swipe="true"
               aria-label="Video liên quan"
-              className="app-card-muted mt-1 h-[min(42dvh,340px)] overflow-y-auto overscroll-y-contain rounded-2xl border border-white/60 p-3"
+              className="app-card-muted mt-1 min-h-0 overflow-y-auto overscroll-y-contain rounded-2xl border border-white/60 p-3"
               style={{
+                height: relatedVideosPanelHeight,
+                maxHeight: 'none',
+                flex: '0 0 auto',
                 touchAction: 'pan-y',
                 overscrollBehaviorY: 'contain',
                 WebkitOverflowScrolling: 'touch',
@@ -2986,7 +3072,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onScroll={(event) => {
                 const element = event.currentTarget;
                 const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
-                if (remaining < 150) void loadMoreRelatedVideos();
+                if (remaining < 180) void loadMoreRelatedVideosRef.current?.();
               }}
             >
               <div className="mb-2 flex items-center justify-between gap-2">
@@ -3046,15 +3132,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <Loader2 className="h-4 w-4 animate-spin" /> Đang tải video tiếp theo...
                 </div>
               )}
-              {!relatedVideosLoading && relatedVideosHasMore && videoTrack.youtubeVideoId && (
+              {Boolean(relatedVideosLoadError) && !relatedVideosLoading && (
                 <button
                   type="button"
                   data-no-tab-swipe="true"
-                  onClick={() => void loadMoreRelatedVideos()}
+                  onClick={() => void loadMoreRelatedVideos(true)}
                   className="mt-2 w-full rounded-xl border border-white/70 bg-white/45 px-3 py-2 text-xs font-bold text-blue-700 shadow-sm active:scale-[.99]"
                 >
-                  Xem thêm video
+                  Thử tải video tiếp theo
                 </button>
+              )}
+              {!relatedVideosHasMore && !relatedVideosLoading && videoTrack.youtubeVideoId && (
+                <div className="py-3 text-center text-[10px] font-semibold app-text-muted">
+                  Đã hiển thị hết video YouTube phù hợp.
+                </div>
               )}
             </section>
           )}
