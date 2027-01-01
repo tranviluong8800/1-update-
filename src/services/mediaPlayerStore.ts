@@ -344,6 +344,7 @@ export function _applyNativeMusicState(payload: {
             playableInApp: isDirectNativeTrack,
             isSearchOnly: !isDirectNativeTrack,
             ...(isDirectNativeTrack ? { fullTrackAudioUrl: directAudioUrl } : {}),
+            thumbnailUrl: String(item.thumbnailUrl || '') || undefined,
             mediaMimeType: String(item.mediaMimeType || ''),
             durationSec: typeof item.durationSec === 'number' ? item.durationSec : undefined,
             externalUrl: String(item.externalUrl || `https://music.youtube.com/search?q=${encodeURIComponent(`${title} ${artist}`)}`),
