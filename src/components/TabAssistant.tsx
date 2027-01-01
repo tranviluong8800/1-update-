@@ -1240,7 +1240,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
       onSetAssistantMediaSafeMode(false);
-      pauseMedia(false);
+      // A movie request is a new playback session, not a pause of the old song.
+      // Clear both stale player projections before searching so a failed movie
+      // lookup can never reveal the previous music track again.
+      closeAndStopMedia();
       setActiveEmbed(null);
       setShowMiniBrowser(false);
       onSetWebMediaPlayerVisible(true);
@@ -1251,6 +1254,12 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         openFull: true,
       });
       const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
+      if (started) {
+        // Explicitly issue Play after the new video track is installed. The
+        // player engine queues this command if its YouTube iframe is not ready.
+        const playRequested = resumeVideo(false);
+        console.info('[VL-MOVIE-AUTOPLAY]', { query, trackId: outcome.track?.id, playRequested });
+      }
       const fallbackOptions = started
         ? []
         : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
