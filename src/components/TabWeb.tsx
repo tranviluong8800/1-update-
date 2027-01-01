@@ -1374,6 +1374,34 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
   };
 
+  const enterVideoHeadphoneMode = async () => {
+    const current = getMediaPlayerState().video;
+    const track = current.currentTrack;
+    if (isNativeAndroid() && track && !track.directPlaybackUrl) {
+      const positionMs = Math.max(0, Math.round((current.currentTimeSec || 0) * 1000));
+      const durationMs = Math.max(0, Math.round((current.durationSec || 0) * 1000));
+      const sessionReady = await nativeUpdateMediaSession({
+        title: track.title || 'Video',
+        artist: track.artist || track.sourceLabel || 'VĨ LƯƠNG BUSINESS',
+        channel: 'video',
+        playing: current.isPlaying,
+        loading: current.isLoading,
+        positionMs,
+        durationMs,
+        hasNext: current.currentIndex < current.queue.length - 1,
+        hasPrevious: current.currentIndex > 0,
+      });
+      if (!sessionReady) {
+        showFloatingToast({ severity: 'warning', title: 'HONOR Live', message: 'Android chưa xác nhận phiên điều khiển media. Trình phát vẫn được giữ mở để không mất điều khiển.' });
+        return;
+      }
+      if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
+    }
+    setVideoSettingsOpen(false);
+    closeVideoPopup(false);
+    setVideoHeadphoneMode(true);
+  };
+
   const renderRubyToggle = (label: string, detail: string, enabled: boolean, onToggle: () => void) => (
     <button type="button" role="switch" aria-checked={enabled} onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => { event.stopPropagation(); onToggle(); }}
@@ -2289,37 +2317,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       )}
                     </div>
                   )}
-                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={async () => {
-                    const current = getMediaPlayerState().video;
-                    const track = current.currentTrack;
-                    if (isNativeAndroid() && track && !track.directPlaybackUrl) {
-                      const positionMs = Math.max(0, Math.round((current.currentTimeSec || 0) * 1000));
-                      const durationMs = Math.max(0, Math.round((current.durationSec || 0) * 1000));
-                      const sessionReady = await nativeUpdateMediaSession({
-                        title: track.title || 'Video',
-                        artist: track.artist || track.sourceLabel || 'VĨ LƯƠNG BUSINESS',
-                        channel: 'video',
-                        playing: current.isPlaying,
-                        loading: current.isLoading,
-                        positionMs,
-                        durationMs,
-                        hasNext: current.currentIndex < current.queue.length - 1,
-                        hasPrevious: current.currentIndex > 0,
-                      });
-                      if (!sessionReady) {
-                        showFloatingToast({ severity: 'warning', title: 'HONOR Live', message: 'Android chưa xác nhận phiên điều khiển media. Trình phát vẫn được giữ mở để không mất điều khiển.' });
-                        return;
-                      }
-                      // WebView-backed playback needs the existing keep-alive owner.
-                      // Direct Media3 playback keeps its own MediaSession and is not duplicated here.
-                      if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
-                    }
-                    // Keep the actual WebView/Media3 player mounted and playing. Hiding
-                    // the React surface with display:none/unmount would destroy YouTube's
-                    // iframe and prevent HONOR Live from retaining a valid media session.
-                    closeVideoPopup(false);
-                    setVideoHeadphoneMode(true);
-                  }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="vl-video-3d-control vl-video-3d-headphones bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-fuchsia-200/80 text-white shadow-[0_7px_18px_rgba(150,30,230,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => void enterVideoHeadphoneMode()} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="vl-video-3d-control vl-video-3d-headphones bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-fuchsia-200/80 text-white shadow-[0_7px_18px_rgba(150,30,230,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                     <Headphones className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                   </button>
                   <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="vl-video-3d-control vl-video-3d-minimize bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
@@ -2430,7 +2428,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       </div>
                     ) : <p className="rounded-xl border border-amber-200/20 bg-amber-950/25 p-3 text-[10px] text-amber-100/85">{nativeVideoTracksError || 'Chọn track tiếng chỉ hỗ trợ nguồn Media3 native; YouTube iframe tự quản lý đường tiếng.'}</p>}
                     <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Âm lượng chính vẫn theo phím âm lượng và STREAM_MUSIC của điện thoại. Tăng âm lượng vượt 100%, chỉnh trễ tiếng và đồng bộ âm thanh/hình ảnh chưa hỗ trợ đồng nhất cho mọi nguồn.</p>
-                    <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Phát nền đã tích hợp bằng nút tai nghe trên thanh ONE PLAY; khi bấm, video được ẩn nhưng phiên phát và MediaSession tiếp tục chạy.</p>
+                    <button type="button" onClick={() => void enterVideoHeadphoneMode()}
+                      className="w-full rounded-xl border border-fuchsia-100/50 bg-gradient-to-br from-indigo-500/80 via-violet-700/80 to-fuchsia-950/90 px-3 py-2.5 text-[10px] font-black text-white shadow-[0_4px_14px_rgba(150,30,230,.3)]">
+                      CHUYỂN SANG PHÁT ÂM THANH NỀN
+                    </button>
+                    <p className="text-[9px] text-blue-100/60">Video được ẩn, phiên phát và MediaSession vẫn tiếp tục chạy. Mở lại trình phát từ nút nổi khi cần.</p>
                     <p className="rounded-xl border border-amber-200/20 bg-amber-950/20 p-2 text-[9px] text-amber-100/80">Tăng âm lượng vượt mức hệ thống và đồng bộ lệch tiếng/hình chưa được triển khai cho mọi loại nguồn. Không hiển thị công tắc giả.</p>
                   </section>
                   <section className="space-y-2">
