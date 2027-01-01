@@ -101,6 +101,9 @@ assert.ok(webKeepAlive.includes('isOwnerActive(String owner)')
   && webKeepAlive.includes('currentOwnerGeneration(String owner)')
   && webKeepAlive.includes('generation != currentOwnerGeneration(owner)'),
   'Owner-scoped lease state must reject stale stop/start requests and expose per-owner activity.');
+assert.ok(webKeepAlive.includes('handler.postDelayed(stopWhenEmpty, 250L)')
+  && webKeepAlive.includes('handler.removeCallbacks(stopWhenEmpty)'),
+  'The shared keep-alive service must cancel a pending empty-service shutdown when another owner starts during a rapid hand-off.');
 assert.ok(bridge.includes('startIntent(context, "main-webview")')
   && bridge.includes('requestStopAfterGrace("main-webview")'),
   'The main Capacitor WebView must acquire and release only its own keep-alive lease.');
