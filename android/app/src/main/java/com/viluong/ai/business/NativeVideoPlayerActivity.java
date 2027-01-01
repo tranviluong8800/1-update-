@@ -324,13 +324,25 @@ public final class NativeVideoPlayerActivity extends Activity {
         }
 
         Uri videoUri = incoming.getData();
-        if (videoUri == null && Intent.ACTION_SEND.equals(action)) {
+        if (videoUri == null && (Intent.ACTION_SEND.equals(action)
+                || Intent.ACTION_SEND_MULTIPLE.equals(action))) {
             try {
                 if (Build.VERSION.SDK_INT >= 33) {
-                    videoUri = incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+                    if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+                        java.util.ArrayList<Uri> streams = incoming.getParcelableArrayListExtra(
+                            Intent.EXTRA_STREAM, Uri.class);
+                        if (streams != null && !streams.isEmpty()) videoUri = streams.get(0);
+                    } else {
+                        videoUri = incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+                    }
                 } else {
                     //noinspection deprecation
-                    videoUri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                    if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+                        java.util.ArrayList<Uri> streams = incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                        if (streams != null && !streams.isEmpty()) videoUri = streams.get(0);
+                    } else {
+                        videoUri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                    }
                 }
             } catch (Throwable ignored) {
             }
