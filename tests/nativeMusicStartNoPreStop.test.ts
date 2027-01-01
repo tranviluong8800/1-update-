@@ -23,7 +23,7 @@ assert.ok(stopOwner.includes("emitCommand({ target: 'video', type: 'stop' })"), 
 
 assert.ok(service.includes('extends MediaSessionService'), 'One MediaSessionService owns Android playback.');
 assert.ok(service.includes('private ExoPlayer player;'), 'Service owns the only native ExoPlayer.');
-assert.ok(service.includes('new ExoPlayer.Builder(this)'), 'Media3 ExoPlayer is constructed once in the service.');
+assert.ok(service.includes('new ExoPlayer.Builder(this, renderersFactory)'), 'Media3 ExoPlayer is constructed once with the selected video decoder preference.');
 assert.ok(service.includes('new MediaSession.Builder(this, player)'), 'MediaSession is bound to that same player.');
 assert.ok(service.includes('setAudioAttributes(attributes, true)'), 'Media3 acquires/releases Android Audio Focus.');
 assert.ok(service.includes('clearPlayerSafely(false)'), 'Source replacement clears the previous player before attaching the next source.');
