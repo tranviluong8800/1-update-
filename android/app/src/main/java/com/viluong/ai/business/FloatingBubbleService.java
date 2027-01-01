@@ -161,6 +161,7 @@ public class FloatingBubbleService extends Service {
     private static volatile boolean hiddenForMediaFullscreen = false;
     private static volatile boolean sessionAcknowledgedByJs = false;
     private static volatile boolean nativeOwnedSpeechForSession = false;
+    private static volatile boolean videoOverlayRequested = false;
 
     private Handler mainHandler;
     private WindowManager windowManager;
@@ -253,12 +254,13 @@ public class FloatingBubbleService extends Service {
 
     public static boolean isVideoOverlayVisible() {
         FloatingBubbleService service = activeService;
-        return service != null && service.videoOverlayRoot != null;
+        return videoOverlayRequested || (service != null && service.videoOverlayRoot != null);
     }
 
     /** Show the compact video window using the one existing Media3 session. */
     public static boolean showVideoOverlay(Context context) {
         if (context == null || !canDrawOverlaySafely(context)) return false;
+        videoOverlayRequested = true;
         Context app = context.getApplicationContext();
         FloatingBubbleService service = activeService;
         if (service != null && service.mainHandler != null) {
@@ -271,6 +273,7 @@ public class FloatingBubbleService extends Service {
             app.startService(intent);
             return true;
         } catch (Throwable error) {
+            videoOverlayRequested = false;
             Log.e(TAG, "Could not start existing overlay service for floating video", error);
             return false;
         }
@@ -3088,6 +3091,8 @@ public class FloatingBubbleService extends Service {
     }
 
     private void removeVideoOverlayOnMain() {
+        boolean wasRequested = videoOverlayRequested;
+        videoOverlayRequested = false;
         mainHandler.removeCallbacks(videoOverlayProgressTicker);
         PlayerView view = videoOverlayPlayerView;
         MediaController controller = videoOverlayController;
@@ -3114,7 +3119,7 @@ public class FloatingBubbleService extends Service {
         if (future != null) {
             try { MediaController.releaseFuture(future); } catch (Throwable ignored) {}
         }
-        if (root != null) ViLuongBridgePlugin.emitNativeVideoActivityActive(false);
+        if (wasRequested || root != null) ViLuongBridgePlugin.emitNativeVideoActivityActive(false);
     }
 
     private void removeOverlayImmediatelyOnMain() {
