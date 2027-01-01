@@ -56,9 +56,14 @@ assert.ok(source.includes('engineGeneration: number;')
 assert.ok(source.includes('observedEngineGenerationRef.current !== playerState.video.engineGeneration')
   && source.includes('pendingPlaybackCommandRef.current = null;'),
   'A fresh engine generation must clear stale pending Pause commands from an earlier session');
-assert.match(source,
-  /nativeSetWebViewMediaPlaybackActive\(true\)\.then\(\(ready\) => \{[\s\S]*?if \(ready\) startPlayback\(\)/,
-  'The first Play request must wait for the confirmed native WebView media-policy handshake before calling playVideo');
+const autoplayLeaseStart = source.indexOf('const leaseReady = await nativeSetWebViewMediaPlaybackActive(true)');
+const iframeApiLoad = source.indexOf('const YT = await loadYouTubeIframeApi()', autoplayLeaseStart);
+const iframeNavigation = source.indexOf('mountEl.src = playerUrl.toString()', autoplayLeaseStart);
+assert.ok(autoplayLeaseStart >= 0 && iframeApiLoad > autoplayLeaseStart && iframeNavigation > autoplayLeaseStart,
+  'The native WebView media-policy lease must be applied before loading the YouTube API and navigating the iframe.');
+assert.ok(source.includes('nativePlaybackLeaseActive')
+  && source.includes('if (nativePlaybackLeaseActive) {\n                      startPlayback();\n                      schedulePlaybackRetries();'),
+  'After IFrame readiness, the first Play and bounded retries must use the pre-acquired native playback lease.');
 assert.match(source,
   /const currentTimeSec = Math\.floor\(rawPosition\);[\s\S]*?\}, 1000\)/,
   'The progress UI must publish stable whole-second positions at a one-second cadence instead of frequent fractional updates');
