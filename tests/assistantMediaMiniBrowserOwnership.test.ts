@@ -17,13 +17,15 @@ assert.ok(flow.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests mus
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Music requests must use the shared in-app search/playback pipeline.');
 assert.ok(flow.includes("onSetAssistantMediaSafeMode(false)"), 'A YouTube request must restore the browser surface.');
 assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media requests must not leave the mini browser covering the in-app player.');
-assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant movie requests must reveal the Web-tab inline player.');
+assert.ok(flow.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && !flow.includes('onSetWebMediaPlayerVisible(true)')
+  && !flow.includes("onNavigateTab('web'"),
+  'Assistant movie requests must open the independent OnePlay route without using Web-tab visibility state.');
 assert.ok(flow.includes("onOpenDedicatedMediaPlayer('music')")
-  && flow.includes("onNavigateTab('web', { assistantMovieSession: true })")
-  && !flow.includes("onOpenDedicatedMediaPlayer('oneplay')"),
-  'The assistant must route music to its dedicated screen and movies to the inline Web tab.');
+  && flow.includes("onOpenDedicatedMediaPlayer('oneplay')"),
+  'The assistant must route music and movies to their separate app-level player screens.');
 const musicStart = flow.indexOf("if (kind === 'music') {");
-const movieStart = flow.indexOf('// Movie requests use the same verified search/playback router', musicStart);
+const movieStart = flow.indexOf('// Movie requests open the app-owned OnePlay route', musicStart);
 const musicFlow = flow.slice(musicStart, movieStart);
 assert.ok(musicFlow.includes('openFull: true') && !musicFlow.includes("onNavigateTab('web')"),
   'Voice music must open the internal player without changing the current tab.');
