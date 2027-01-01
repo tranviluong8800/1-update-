@@ -147,6 +147,7 @@ public final class WebViewMediaKeepAliveService extends Service {
         if (generation != currentOwnerGeneration(owner)) {
             Log.i(TAG, "Ignoring stale keep-alive start owner=" + owner
                 + " generation=" + generation);
+            stopIfNoOwnersRemain();
             return START_NOT_STICKY;
         }
 
