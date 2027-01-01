@@ -36,6 +36,18 @@ assert.match(manifest, /android:mimeType="application\/octet-stream"/);
 assert.match(activity, /LocalVideoSourceResolver\.resolve\(/);
 assert.match(activity, /incomingVideoExecutor\.execute\(/);
 assert.match(activity, /launchResolvedVideoInMedia3\(source\)/);
+const resolveStart = activity.indexOf('private void resolveIncomingVideoUri');
+const resolveEnd = activity.indexOf('private boolean isAccessDeniedError', resolveStart);
+const resolveBody = activity.slice(resolveStart, resolveEnd);
+const launchStart = activity.indexOf('private void launchResolvedVideoInMedia3');
+const launchEnd = activity.indexOf('@Override protected void onNewIntent', launchStart);
+const launchBody = activity.slice(launchStart, launchEnd);
+assert.ok(!resolveBody.includes('Đang đọc video từ bộ nhớ điện thoại') &&
+  !resolveBody.includes('Đang đọc video...'),
+  'Loading a local video must not show progress text over the playing video.');
+assert.ok(!launchBody.includes('Đang nạp video...') &&
+  !launchBody.includes('Đã gửi video cho Media3'),
+  'A successful Media3 handoff must remain silent and keep the video unobstructed.');
 assert.match(activity, /serviceIntent\.putExtra\("uri", source\.uri\.toString\(\)\)/);
 const resolvedLaunch = activity.slice(
   activity.indexOf('private void launchResolvedVideoInMedia3'),
