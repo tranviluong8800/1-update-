@@ -96,8 +96,8 @@ assert.match(bridge,
 assert.match(activityPause,
   /applyMainWebViewMediaGesturePolicy\(true\);[\s\S]*?appWebView\.onResume\(\)/,
   'MainActivity must reassert the gesture policy before resuming Chromium during an active user-started media session');
-assert.match(activity,
-  /applyMainWebViewMediaGesturePolicy\([\s\S]*?isMainWebViewMediaPlaybackActive\(\)\)/,
+assert.match(mainActivity,
+  /applyMainWebViewMediaGesturePolicy\([\s\S]*?isMainWebViewMediaPlaybackActive\(\)/,
   'On Activity resume, the main WebView gesture policy must be restored from the active-session flag');
 assert.ok(bridge.includes('applyMainWebViewMediaGesturePolicy(playing);'),
   'An explicit pause/end must restore the autoplay gesture gate instead of leaving background autoplay enabled');
