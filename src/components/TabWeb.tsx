@@ -2162,7 +2162,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
           : levels
       );
       if (mode === 'auto-max') {
-        setVideoQualityNote('Auto (Max): để YouTube tự điều chỉnh theo băng thông.');
+        // Prefer the highest level currently advertised by YouTube. YouTube may
+        // still step down dynamically when bandwidth/device limits require it.
+        const highest = bestAvailableYouTubeQuality(levels);
+        if (highest) {
+          player.setPlaybackQuality?.(highest);
+          setVideoQualityNote(`Tự động ưu tiên mức cao nhất hiện có: ${qualityLabel(highest)}. YouTube vẫn có thể tự hạ khi mạng không đủ.`);
+        } else {
+          setVideoQualityNote('Tự động – ưu tiên cao nhất; đang chờ YouTube công bố các mức chất lượng.');
+        }
         return;
       }
       const requested = youtubeQualityForMode(mode);
