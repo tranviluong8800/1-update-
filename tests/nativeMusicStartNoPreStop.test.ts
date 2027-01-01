@@ -111,7 +111,7 @@ assert.ok(!service.includes('durationSec < 60L'), 'Missing duration metadata mus
 assert.ok(musicPlayer.includes('item.fullTrackAudioUrl && /^https?:\\/\\//i.test(item.fullTrackAudioUrl)'), 'Native queue eligibility depends on an explicit HTTP full-track URL, not optional duration metadata.');
 assert.ok(androidMusicBranch.includes('searchBackendMediaEndpoint(query, kind, limit)') && androidMusicBranch.includes('item.fullTrackAudioUrl'), 'Android full-song playback must require a backend-supplied explicit audio stream.');
 assert.ok(!androidMusicBranch.includes('Number(item.durationSec) >= 60'), 'Optional duration metadata must not discard a valid full-track stream before playback.');
-assert.ok(mediaSearch.includes("if (items.length === 0 && kind === 'music') {") && mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'The Apple preview fallback remains available only in the non-Android search branch.');
+assert.ok(!mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'Apple 30-second previews are not automatically enqueued as a full-track fallback.');
 assert.ok(mediaStore.includes("const keepAndroidMusicInsideApp = isNativeAndroid() && kind === 'music';"), 'Android voice music requests never hand off automatically to an external music app.');
 assert.ok(mediaStore.includes('if (!keepAndroidMusicInsideApp && options?.openSearchAutomatically !== false && targetOpt)'), 'External search fallback remains available for non-Android music and video without hijacking Android music playback.');
 
