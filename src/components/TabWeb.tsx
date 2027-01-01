@@ -16,6 +16,7 @@ import {
   SkipBack,
   SkipForward,
   Sun,
+  Settings,
   Volume2,
   VolumeX,
   X,
@@ -109,6 +110,13 @@ const AUTO_HIDE_AFTER_END_MS = 10_000;
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
 type VideoDisplayMode = 'fit' | 'fill' | 'stretch' | 'original' | 'ratio16' | 'ratio4';
 
+const readVideoPlayerFlag = (key: string, fallback: boolean): boolean => {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved === null ? fallback : saved === 'true';
+  } catch { return fallback; }
+};
+
 export const TabWeb: React.FC<TabWebProps> = ({
   isTabActive,
   showMiniBrowser,
@@ -150,6 +158,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoRatioMenuOpen, setVideoRatioMenuOpen] = useState(false);
   const [videoRateMenuOpen, setVideoRateMenuOpen] = useState(false);
   const [videoQualityMenuOpen, setVideoQualityMenuOpen] = useState(false);
+  const [videoSettingsOpen, setVideoSettingsOpen] = useState(false);
+  const [videoAutoHideEnabled, setVideoAutoHideEnabled] = useState(() => readVideoPlayerFlag('vl_video_auto_hide_controls', true));
+  const [videoGesturesEnabled, setVideoGesturesEnabled] = useState(() => readVideoPlayerFlag('vl_video_gestures_enabled', true));
+  const [videoRepeatEnabled, setVideoRepeatEnabled] = useState(() => readVideoPlayerFlag('vl_video_repeat_enabled', false));
+  const [videoSleepTimerMinutes, setVideoSleepTimerMinutes] = useState<number | null>(null);
+  const videoSleepTimerRef = useRef<number | null>(null);
+  const videoGesturesEnabledRef = useRef(videoGesturesEnabled);
+  videoGesturesEnabledRef.current = videoGesturesEnabled;
   useEffect(() => {
     if (!videoRatioMenuOpen && !videoRateMenuOpen && !videoQualityMenuOpen) return;
     const closeVideoMenus = (event: PointerEvent) => {
@@ -187,7 +203,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
     left: number; top: number; width: number; height: number; startTime: number; duration: number;
-    startVolume: number; startBrightness: number; brightnessReady: boolean; controlsWereVisible?: boolean; mode: 'seek' | 'brightness' | 'volume' | 'hold' | null;
+    startVolume: number; startBrightness: number; brightnessReady: boolean; controlsWereVisible?: boolean; mode: 'seek' | 'brightness' | 'volume' | 'hold' | 'disabled' | null;
   } | null>(null);
   const videoGestureHandlersRef = useRef<{
     begin: () => void;
@@ -954,6 +970,102 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoPinchGestureRef.current = null;
   }, [playerState.video.currentTrack?.id]);
 
+  useEffect(() => {
+    const endedAt = playerState.video.endedAtMs;
+    if (!videoRepeatEnabled || !endedAt || !playerState.video.currentTrack) return;
+    const timer = window.setTimeout(() => {
+      const livePlayer = videoYtPlayerRef.current;
+      if (livePlayer && videoYtReadyRef.current) {
+        try {
+          livePlayer.seekTo(0, true);
+          livePlayer.playVideo();
+          return;
+        } catch { /* Fall back to the shared playback command below. */ }
+      }
+      seekVideoTo(0);
+      toggleVideoPlayPause(false);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [videoRepeatEnabled, playerState.video.endedAtMs, playerState.video.currentTrack?.id]);
+
+  useEffect(() => () => {
+    if (videoSleepTimerRef.current !== null) {
+      window.clearTimeout(videoSleepTimerRef.current);
+      videoSleepTimerRef.current = null;
+    }
+  }, []);
+
+  const setVideoSleepTimer = (minutes: number | null) => {
+    if (videoSleepTimerRef.current !== null) {
+      window.clearTimeout(videoSleepTimerRef.current);
+      videoSleepTimerRef.current = null;
+    }
+    setVideoSleepTimerMinutes(minutes);
+    if (minutes === null) return;
+    videoSleepTimerRef.current = window.setTimeout(() => {
+      pauseVideo(false);
+      setVideoSleepTimerMinutes(null);
+      videoSleepTimerRef.current = null;
+      showFloatingToast({ severity: 'success', title: 'Hẹn giờ trình phát', message: 'Đã tạm dừng video theo thời gian đã đặt.' });
+    }, minutes * 60_000);
+  };
+
+  const persistVideoFlag = (key: string, value: boolean) => {
+    try { localStorage.setItem(key, String(value)); } catch { /* Preference storage is optional. */ }
+  };
+
+  const toggleVideoAutoHide = () => {
+    setVideoAutoHideEnabled((enabled) => {
+      const next = !enabled;
+      persistVideoFlag('vl_video_auto_hide_controls', next);
+      if (videoFullscreenHideTimerRef.current !== null) {
+        window.clearTimeout(videoFullscreenHideTimerRef.current);
+        videoFullscreenHideTimerRef.current = null;
+      }
+      if (next) revealVideoFullscreenControls();
+      else setVideoFullscreenControlsVisible(true);
+      return next;
+    });
+  };
+
+  const toggleVideoGestures = () => {
+    setVideoGesturesEnabled((enabled) => {
+      const next = !enabled;
+      persistVideoFlag('vl_video_gestures_enabled', next);
+      videoGesturesEnabledRef.current = next;
+      if (!next) {
+        videoGestureRef.current = null;
+        videoPinchGestureRef.current = null;
+        audioTaskManager.endUserMediaVolumeDrag();
+        setVideoSeekDraft(null);
+        setVideoBrightnessDraft(null);
+      }
+      return next;
+    });
+  };
+
+  const toggleVideoRepeat = () => {
+    setVideoRepeatEnabled((enabled) => {
+      const next = !enabled;
+      persistVideoFlag('vl_video_repeat_enabled', next);
+      return next;
+    });
+  };
+
+  const renderRubyToggle = (label: string, detail: string, enabled: boolean, onToggle: () => void) => (
+    <button type="button" role="switch" aria-checked={enabled} onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => { event.stopPropagation(); onToggle(); }}
+      className="flex w-full items-center gap-3 rounded-2xl border border-sky-100/20 bg-gradient-to-r from-slate-900/55 via-blue-950/45 to-violet-950/45 px-3 py-2.5 text-left shadow-[inset_0_1px_1px_rgba(255,255,255,.12),0_5px_14px_rgba(0,0,0,.18)]">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-bold text-white">{label}</span>
+        <span className="mt-0.5 block text-[10px] leading-snug text-blue-100/65">{detail}</span>
+      </span>
+      <span className={`relative h-7 w-[50px] shrink-0 rounded-full border p-[2px] transition-all duration-200 ${enabled ? 'border-rose-100/90 bg-gradient-to-r from-rose-300 via-red-600 to-rose-900 shadow-[0_0_13px_rgba(225,29,72,.62),inset_0_1px_2px_rgba(255,255,255,.55)]' : 'border-slate-300/40 bg-gradient-to-r from-slate-600 to-slate-800'}`}>
+        <span className={`block h-5 w-5 rounded-full bg-gradient-to-br from-white via-slate-100 to-slate-400 shadow-[0_2px_5px_rgba(0,0,0,.5)] transition-transform duration-200 ${enabled ? 'translate-x-[22px]' : 'translate-x-0'}`} />
+      </span>
+    </button>
+  );
+
   // Single owner for fullscreen auto-hide: pauses while the user is touching
   // controls and restarts the full delay after the interaction ends.
   useEffect(() => {
@@ -961,7 +1073,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       window.clearTimeout(videoFullscreenHideTimerRef.current);
       videoFullscreenHideTimerRef.current = null;
     }
-    if (!videoFullscreen || !videoFullscreenControlsVisible || videoControlsInteracting) return;
+    if (!videoFullscreen || !videoFullscreenControlsVisible || videoControlsInteracting || videoSettingsOpen || !videoAutoHideEnabled) return;
     videoFullscreenHideTimerRef.current = window.setTimeout(() => {
       videoFullscreenHideTimerRef.current = null;
       if (!videoControlsInteractingRef.current) setVideoFullscreenControlsVisible(false);
@@ -972,7 +1084,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         videoFullscreenHideTimerRef.current = null;
       }
     };
-  }, [videoFullscreen, videoFullscreenControlsVisible, videoControlsInteracting, videoControlsActivityVersion]);
+  }, [videoFullscreen, videoFullscreenControlsVisible, videoControlsInteracting, videoControlsActivityVersion, videoSettingsOpen, videoAutoHideEnabled]);
 
 
 
@@ -1025,10 +1137,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
       startTime: Math.max(0, startTime), duration: Math.max(0, duration),
       startVolume: savedVolume, startBrightness: 50, brightnessReady: true,
       controlsWereVisible: videoFullscreenControlsVisible,
-      mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
+      mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | 'disabled' | null,
     };
     videoGestureRef.current = gesture;
-    if (videoFullscreen && event.pointerType !== 'mouse') {
+    if (videoFullscreen && event.pointerType !== 'mouse' && videoGesturesEnabledRef.current) {
       const hold = { timer: 0, activated: false, previousRate: videoPlaybackRate };
       hold.timer = window.setTimeout(() => {
         if (videoGestureRef.current !== gesture || gesture.mode) return;
@@ -1070,6 +1182,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
     event.preventDefault();
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
+    if (!videoGesturesEnabledRef.current) {
+      if (!gesture.mode && Math.max(Math.abs(dx), Math.abs(dy)) > 12) gesture.mode = 'disabled';
+      return;
+    }
     if (!gesture.mode && Math.max(Math.abs(dx), Math.abs(dy)) > 12) {
       clearVideoLongPress(false);
       const localStartX = gesture.startX - gesture.left;
@@ -1202,6 +1318,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (!videoFullscreenRef.current) return;
       if (event.touches.length >= 2) {
         if (event.cancelable) event.preventDefault();
+        if (!videoGesturesEnabledRef.current) return;
         if (!videoPinchGestureRef.current) {
           const first = event.touches[0];
           const second = event.touches[1];
@@ -1231,6 +1348,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (videoGestureRef.current) videoGestureRef.current.controlsWereVisible = controlsWereVisible;
     };
     const onMove = (event: TouchEvent) => {
+      if (!videoGesturesEnabledRef.current) return;
       const pinch = videoPinchGestureRef.current;
       if (pinch) {
         if (event.touches.length >= 2) {
@@ -1798,12 +1916,105 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="vl-video-3d-control vl-video-3d-minimize bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                     <Minimize2 className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                   </button>
-                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => closeVideoPopup(true)} aria-label="Đóng cửa sổ trình phát" title="Đóng cửa sổ trình phát" className="vl-video-3d-control vl-video-3d-close bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-rose-200/80 text-white shadow-[0_7px_18px_rgba(220,40,80,.38),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => {
+                    event.stopPropagation();
+                    setVideoRatioMenuOpen(false);
+                    setVideoRateMenuOpen(false);
+                    setVideoQualityMenuOpen(false);
+                    setVideoSettingsOpen((open) => !open);
+                    revealVideoFullscreenControls();
+                  }} aria-label="Cài đặt trình phát video" aria-expanded={videoSettingsOpen} title="Cài đặt"
+                    className="vl-video-3d-control vl-video-3d-settings flex h-12 w-12 items-center justify-center rounded-[15px] border border-rose-100/90 bg-gradient-to-br from-rose-300 via-red-600 to-rose-950 text-white shadow-[0_7px_20px_rgba(225,29,72,.62),inset_0_1px_3px_rgba(255,255,255,.85)]">
+                    <Settings className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.5)]" />
+                  </button>
+                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoSettingsOpen(false); closeVideoPopup(true); }} aria-label="Đóng cửa sổ trình phát" title="Đóng cửa sổ trình phát" className="vl-video-3d-control vl-video-3d-close bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-rose-200/80 text-white shadow-[0_7px_18px_rgba(220,40,80,.38),inset_0_1px_2px_rgba(255,255,255,.75)]">
                     <X className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                   </button>
                 </>
               )}
             </div>
+
+            {videoFullscreen && videoSettingsOpen && (
+              <aside data-vl-video-settings="true" role="dialog" aria-modal="false" aria-label="Cài đặt trình phát"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => event.stopPropagation()}
+                className="absolute right-3 top-[4.35rem] z-[110] flex max-h-[min(78dvh,560px)] w-[min(350px,calc(100vw-24px))] flex-col overflow-hidden rounded-[26px] border border-sky-100/40 bg-gradient-to-br from-slate-800/85 via-blue-950/80 to-indigo-950/85 text-white shadow-[0_18px_55px_rgba(0,0,0,.55),inset_0_1px_2px_rgba(255,255,255,.25)] backdrop-blur-2xl">
+                <div className="flex items-center gap-3 border-b border-white/15 bg-gradient-to-r from-white/10 to-transparent px-4 py-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-100/80 bg-gradient-to-br from-rose-300 via-red-600 to-rose-950 text-white shadow-[0_0_18px_rgba(225,29,72,.5),inset_0_1px_3px_rgba(255,255,255,.8)]">
+                    <Settings className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-black tracking-[.12em]">CÀI ĐẶT TRÌNH PHÁT</span>
+                    <span className="block text-[9px] font-semibold tracking-[.16em] text-sky-100/60">LIQUID GLASS · RUBY</span>
+                  </span>
+                  <button type="button" onClick={() => { setVideoSettingsOpen(false); revealVideoFullscreenControls(); }} aria-label="Đóng cài đặt"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white backdrop-blur-xl">×</button>
+                </div>
+                <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3">
+                  <section className="space-y-2">
+                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">PHÁT VIDEO</h3>
+                    {renderRubyToggle('Tự ẩn thanh điều khiển', 'Ẩn sau 5 giây không thao tác', videoAutoHideEnabled, toggleVideoAutoHide)}
+                    {renderRubyToggle('Phát lặp video hiện tại', 'Tự chạy lại từ đầu khi video kết thúc', videoRepeatEnabled, toggleVideoRepeat)}
+                  </section>
+                  <section className="space-y-2">
+                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">ĐIỀU KHIỂN</h3>
+                    {renderRubyToggle('Điều khiển bằng cử chỉ', 'Vuốt để tua, chỉnh sáng/âm lượng; chụm để phóng to', videoGesturesEnabled, toggleVideoGestures)}
+                  </section>
+                  <section className="space-y-2">
+                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">MÀN HÌNH</h3>
+                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                      <div className="mb-2 text-[11px] font-bold text-white">Kiểu hiển thị</div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {([
+                          ['fit', 'Vừa màn hình'],
+                          ['fill', 'Lấp đầy'],
+                          ['stretch', 'Kéo giãn'],
+                          ['original', 'Nguyên tỷ lệ'],
+                        ] as const).map(([mode, label]) => (
+                          <button key={mode} type="button" aria-pressed={videoDisplayMode === mode}
+                            onClick={() => { setVideoDisplayMode(mode); try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Optional preference. */ } }}
+                            className={`rounded-xl border px-2 py-2 text-[10px] font-bold transition-all ${videoDisplayMode === mode ? 'border-rose-100 bg-gradient-to-br from-rose-300 via-red-600 to-rose-900 text-white shadow-[0_0_12px_rgba(225,29,72,.4)]' : 'border-white/20 bg-white/5 text-white/80'}`}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                      <div className="mb-2 text-[11px] font-bold text-white">Tốc độ phát</div>
+                      <div className="flex flex-wrap gap-2">
+                        {availableVideoPlaybackRates.map((rate) => (
+                          <button key={rate} type="button" aria-pressed={Math.abs(videoPlaybackRate - rate) < 0.01}
+                            onClick={() => applyVideoPlaybackRate(rate, true)}
+                            className={`rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${Math.abs(videoPlaybackRate - rate) < 0.01 ? 'border-rose-100 bg-gradient-to-r from-rose-300 via-red-600 to-rose-900 text-white shadow-[0_0_12px_rgba(225,29,72,.45)]' : 'border-white/20 bg-white/5 text-white/80'}`}>
+                            {rate}×
+                          </button>
+                        ))}
+                      </div>
+                      {!videoYtReadyRef.current && <p className="mt-2 text-[9px] text-amber-100/80">Nguồn hiện tại chưa xác nhận hỗ trợ đổi tốc độ.</p>}
+                    </div>
+                  </section>
+                  <section className="space-y-2">
+                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">HẸN GIỜ TẮT</h3>
+                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                      <div className="mb-2 text-[10px] text-white/75">{videoSleepTimerMinutes ? `Sẽ tạm dừng sau ${videoSleepTimerMinutes} phút` : 'Chưa đặt hẹn giờ'}</div>
+                      <div className="flex flex-wrap gap-2">
+                        {[15, 30, 45, 60, 90].map((minutes) => (
+                          <button key={minutes} type="button" onClick={() => setVideoSleepTimer(minutes)}
+                            className="rounded-full border border-rose-100/50 bg-gradient-to-br from-rose-400/90 via-red-700/90 to-rose-950 px-3 py-1.5 text-[10px] font-bold text-white shadow-[0_3px_10px_rgba(225,29,72,.25)]">{minutes}p</button>
+                        ))}
+                        {videoSleepTimerMinutes !== null && <button type="button" onClick={() => setVideoSleepTimer(null)} className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white">Hủy</button>}
+                      </div>
+                    </div>
+                  </section>
+                  <section className="space-y-1 rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                    <h3 className="text-[10px] font-black tracking-[.18em] text-sky-200">THÔNG TIN VIDEO</h3>
+                    <p className="break-words text-[11px] font-semibold text-white">{videoTrack.title || 'Video đang phát'}</p>
+                    <p className="text-[10px] text-white/65">{videoTrack.sourceLabel || videoTrack.artist || 'Nguồn video'}</p>
+                    <p className="text-[10px] tabular-nums text-white/65">{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</p>
+                  </section>
+                </div>
+              </aside>
+            )}
 
             <div
               data-video-display={videoDisplayMode}
