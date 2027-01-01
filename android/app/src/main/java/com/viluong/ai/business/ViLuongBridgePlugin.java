@@ -1685,6 +1685,55 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.reject("Màn hình ứng dụng không còn hoạt động.");
                 return;
             }
+
+            // Resolve the real display name and MIME from the document provider.
+            // A content URI's last path segment is often only an opaque numeric ID.
+            String resolvedTitle = title == null || title.trim().isEmpty() ? "Video" : title.trim();
+            String resolvedMime = mimeType == null ? "" : mimeType.trim();
+            if ("content".equalsIgnoreCase(scheme)) {
+                try {
+                    if (resolvedMime.isEmpty() || "video/*".equals(resolvedMime)) {
+                        String providerMime = getContext().getContentResolver().getType(uri);
+                        if (providerMime != null && !providerMime.trim().isEmpty()) resolvedMime = providerMime.trim();
+                    }
+                    if ("Video".equals(resolvedTitle) || resolvedTitle.matches("\\d+")) {
+                        try (android.database.Cursor cursor = getContext().getContentResolver().query(
+                                uri, new String[] { android.provider.OpenableColumns.DISPLAY_NAME },
+                                null, null, null)) {
+                            if (cursor != null && cursor.moveToFirst()) {
+                                int nameColumn = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                                if (nameColumn >= 0) {
+                                    String displayName = cursor.getString(nameColumn);
+                                    if (displayName != null && !displayName.trim().isEmpty()) resolvedTitle = displayName.trim();
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable metadataError) {
+                    Log.w(TAG, "Could not resolve local video metadata for " + uri, metadataError);
+                }
+                // The URI may have been granted to the Activity by Files/Gallery.
+                // Forward the read grant to the MediaSessionService that owns ExoPlayer.
+                try (android.os.ParcelFileDescriptor ignored =
+                         getContext().getContentResolver().openFileDescriptor(uri, "r")) {
+                    if (ignored == null) {
+                        call.reject("Không có quyền đọc video trong bộ nhớ máy hoặc tệp đã bị di chuyển.");
+                        return;
+                    }
+                } catch (SecurityException permissionError) {
+                    call.reject("Ứng dụng chưa có quyền đọc video này. Hãy chọn lại video từ bộ nhớ máy.");
+                    return;
+                } catch (java.io.FileNotFoundException missingError) {
+                    call.reject("Không tìm thấy video hoặc quyền truy cập tệp đã hết hạn.");
+                    return;
+                } catch (Throwable sourceError) {
+                    call.reject("Không mở được nguồn video: " + String.valueOf(sourceError.getMessage()));
+                    return;
+                }
+            }
+
+            final String playbackTitle = resolvedTitle;
+            final String playbackMime = resolvedMime;
             activity.runOnUiThread(() -> {
                 try {
                     if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
@@ -1699,9 +1748,12 @@ public class ViLuongBridgePlugin extends Plugin {
                     Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
                     serviceIntent.setAction("vl.media.START_VIDEO");
                     serviceIntent.putExtra("url", url);
-                    serviceIntent.putExtra("title", title);
+                    serviceIntent.putExtra("title", playbackTitle);
                     serviceIntent.putExtra("artist", artist);
-                    serviceIntent.putExtra("mimeType", mimeType);
+                    serviceIntent.putExtra("mimeType", playbackMime);
+                    if ("content".equalsIgnoreCase(scheme)) {
+                        serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
                     else context.startService(serviceIntent);
                     if (nativeMedia3BoundsVisible) {
