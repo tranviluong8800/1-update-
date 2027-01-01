@@ -75,7 +75,7 @@ assert.match(mainActivity, /EmbeddedBrowserManager\.getInstance\(\)\.onActivityP
 const browserManager = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java'), 'utf8');
 assert.match(browserManager, /public void onActivityPause\(boolean preserveMediaForPictureInPicture\)[\s\S]*?if \(Looper\.myLooper\(\) == Looper\.getMainLooper\(\)\)\s*\{\s*pauseTask\.run\(\);/,
   'EmbeddedBrowserManager must apply the WebView pause decision synchronously on the Activity main thread to avoid lifecycle races.');
-assert.match(browserManager, /browserMediaBackgroundEnabled[\s\S]*?WebViewMediaKeepAliveService\.isActive\(\)/,
+assert.match(browserManager, /browserMediaBackgroundEnabled[\s\S]*?WebViewMediaKeepAliveService\.isOwnerActive\("embedded-browser"\)/,
   'The browser keep-alive guard must remain the condition for preserving Chromium media.');
 assert.match(mainActivity, /onResume\(\)[\s\S]*?activityResumed = true;[\s\S]*?setAppInForeground\(true\)/,
   'MainActivity must publish foregrounding immediately on resume to avoid stale background state.');
