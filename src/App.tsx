@@ -191,16 +191,21 @@ import {
 import { registerBackModalHandler, tryHandleTopModalBack } from './utils/backNavigation';
 import { osmReverseGeocode } from './utils/osmRouting';
 import { Icon3D, Icon3DName } from './components/Icon3D';
-import { TabOverview } from './components/TabOverview';
-import { OrderPrefill, TabOrders } from './components/TabOrders';
-import { TabInventory } from './components/TabInventory';
-import { TabCustomers } from './components/TabCustomers';
-import { TabAssistant } from './components/TabAssistant';
 import { AssistantMiniBrowserHandle } from './components/AssistantMiniBrowser';
-import { ActiveEmbedState, TabWeb } from './components/TabWeb';
-import { TabNotifications } from './components/TabNotifications';
-import { TabHistory } from './components/TabHistory';
-import { TabSettings } from './components/TabSettings';
+import type { OrderPrefill } from './components/TabOrders';
+import type { ActiveEmbedState } from './components/TabWeb';
+
+// Split heavyweight tab screens into on-demand chunks. Each tab remains mounted
+// after its first visit, preserving its local state and existing service lifecycle.
+const TabOverview = React.lazy(() => import('./components/TabOverview').then((m) => ({ default: m.TabOverview })));
+const TabOrders = React.lazy(() => import('./components/TabOrders').then((m) => ({ default: m.TabOrders })));
+const TabInventory = React.lazy(() => import('./components/TabInventory').then((m) => ({ default: m.TabInventory })));
+const TabCustomers = React.lazy(() => import('./components/TabCustomers').then((m) => ({ default: m.TabCustomers })));
+const TabAssistant = React.lazy(() => import('./components/TabAssistant').then((m) => ({ default: m.TabAssistant })));
+const TabWeb = React.lazy(() => import('./components/TabWeb').then((m) => ({ default: m.TabWeb })));
+const TabNotifications = React.lazy(() => import('./components/TabNotifications').then((m) => ({ default: m.TabNotifications })));
+const TabHistory = React.lazy(() => import('./components/TabHistory').then((m) => ({ default: m.TabHistory })));
+const TabSettings = React.lazy(() => import('./components/TabSettings').then((m) => ({ default: m.TabSettings })));
 import { InvoiceModal } from './components/InvoiceModal';
 import { VLAssistantLogo } from './components/VLAssistantLogo';
 import { DynamicWeatherIsland } from './components/DynamicWeatherIsland';
@@ -7422,6 +7427,7 @@ export default function App() {
                 : 'pt-2.5 sm:pt-3.5'
         } ${(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') ? 'lg:py-0' : 'lg:py-7'} ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
       >
+        <React.Suspense fallback={<div className="min-h-[45vh] flex items-center justify-center text-xs font-semibold text-slate-500" role="status">Đang mở màn hình…</div>}>
         {/* Part 2: Non-intrusive Top Customer Habit Suggestion */}
         {activeTab === 'overview' &&
           !dismissedTopCustomerTip &&
@@ -8062,6 +8068,7 @@ export default function App() {
             />
           </div>
         )}
+        </React.Suspense>
         {/* Bottom navigation now participates in the app flex layout; no overlay spacer is needed. */}
         <div className="lg:hidden h-0 shrink-0 pointer-events-none" aria-hidden="true" />
       </main>
