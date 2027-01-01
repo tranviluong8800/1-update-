@@ -287,6 +287,9 @@ export interface ChatMessage {
   mediaPlayback?: {
     kind: 'movie' | 'music';
     track: import('../services/mediaSearchService').MediaTrackItem;
+    /** Saved music queue lets the chat card restore the original playlist after app restart. */
+    queue?: import('../services/mediaSearchService').MediaTrackItem[];
+    currentIndex?: number;
   };
   lotteryStations?: Array<{
     id: string;
