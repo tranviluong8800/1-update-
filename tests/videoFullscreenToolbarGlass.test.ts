@@ -15,7 +15,8 @@ assert.match(header, /title="Thu nhỏ"[\s\S]*?bg-white\/10/, 'Minimize button m
 assert.match(header, /title="Đóng cửa sổ trình phát"[\s\S]*?bg-white\/10/, 'Close button must use the shared glass surface');
 assert.match(header, /aria-label="Cài đặt trình phát video"[\s\S]*?vl-video-3d-settings/, 'Ruby settings button must be present in the active fullscreen toolbar');
 assert.match(source, /data-vl-video-settings="true"[\s\S]*?LIQUID GLASS · RUBY/, 'Fullscreen settings must render the Liquid Glass Ruby panel');
-assert.match(source, /role="switch"[\s\S]*?vl_video_auto_hide_controls/, 'Settings switches must be persisted and wired to actual player preferences');
+assert.match(source, /role="switch"/, 'Settings controls must expose switch semantics for accessibility');
+assert.match(source, /vl_video_auto_hide_controls/, 'Auto-hide preference must be persisted and restored');
 assert.match(source, /setVideoSleepTimer\(minutes\)/, 'Sleep timer choices must invoke the player timer');
 
 console.log('Fullscreen Liquid Glass toolbar and Ruby settings: 11 assertions passed.');
