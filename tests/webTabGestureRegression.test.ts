@@ -103,10 +103,11 @@ assert.match(activity, /new AlertDialog\.Builder\(MainActivity\.this\)/, 'System
 assert.match(activity, /setPositiveButton\("Đóng trình duyệt"/, 'Confirmation must expose close-browser action.');
 assert.match(activity, /setNegativeButton\("Ở lại"/, 'Confirmation must allow staying on the page.');
 assert.match(browser, /isBrowserSurfaceVisible\(\)/, 'Confirmation must only appear while browser is visible.');
-assert.match(browser, /hideForSystemBack\(\)/, 'Confirmed Back must hide browser without destroying it.');
+assert.match(browser, /hideForSystemBack\(Activity activity\)/, 'Confirmed Back must synchronously hide browser without destroying its saved page.');
 assert.match(activity, /vl-native-web-close-request/, 'MainActivity must notify the React Web tab after confirmation.');
 assert.match(miniBrowser, /vl-native-web-close-request/, 'React Web tab must handle native close event.');
-assert.match(miniBrowser, /pageUrl: null, videoId: null/, 'Close must return to Web content without clearing tab history.');
+assert.match(miniBrowser, /onClose\(\);/, 'Confirmed close must dismiss the React browser surface and return to Web content.');
+assert.doesNotMatch(miniBrowser, /pageUrl: null, videoId: null/, 'Closing the browser must preserve the current tab URL and history for reopening.');
 assert.doesNotMatch(activity, /goBackSyncState\(\)\) \{\s*return;/, 'System Back must not navigate browser history instead of asking to close.');
 
 
