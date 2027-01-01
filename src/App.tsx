@@ -1163,9 +1163,9 @@ export default function App() {
 
 
   // Require a deliberate, clearly horizontal gesture before switching tabs.
-  const TAB_SWIPE_THRESHOLD_PX = 96;
-  const TAB_SWIPE_DIRECTION_RATIO = 1.6;
-  const TAB_SWIPE_LOCK_DISTANCE_PX = 18;
+  const TAB_SWIPE_THRESHOLD_PX = 64;
+  const TAB_SWIPE_DIRECTION_RATIO = 1.25;
+  const TAB_SWIPE_LOCK_DISTANCE_PX = 12;
   const SYSTEM_EDGE_GUARD_PX = 28;
 
   const [assistantVolumeHydrated, setAssistantVolumeHydrated] = useState(false);
@@ -1304,8 +1304,11 @@ export default function App() {
     s.lastX = touch.clientX;
   };
 
-  const handleMainTouchEnd = () => {
+  const handleMainTouchEnd = (e?: React.TouchEvent<HTMLElement>) => {
     const s = swipeTouchRef.current;
+    // Keep the final finger coordinate even when WebView coalesces the last move event.
+    const finalTouch = e?.changedTouches?.[0];
+    if (finalTouch && s.locked === 'x') s.lastX = finalTouch.clientX;
     const wasActive = s.active;
     const wasLockedX = s.locked === 'x';
     const alreadyHandled = s.handled;
