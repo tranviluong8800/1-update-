@@ -19,6 +19,7 @@ import {
   _updateChannelTelemetry,
   _applyNativeMusicState,
   _clearNativeMusicState,
+  clearMusicStateFromNative,
   getMediaPlayerState,
   markChannelPlaybackEnded,
   MediaPlayerState,
@@ -277,8 +278,17 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         error: payload?.error, byUser: payload?.byUser,
       });
       if (payload?.stopped || payload?.active === false) {
-        _clearNativeMusicState();
+        // Native Media3 Stop is authoritative only for the track that owned this
+        // session. Ignore a delayed stop event if the user has already selected a
+        // different in-app track (for example, switching from native audio to YouTube).
+        const currentTrackId = getMediaPlayerState().music.currentTrack?.id || null;
+        const stoppedTrackId = String(payload?.stoppedTrackId || nativeMusicTrackIdRef.current || '').trim();
+        if (stoppedTrackId && currentTrackId && currentTrackId !== stoppedTrackId) return;
+
+        if (stoppedTrackId) clearMusicStateFromNative(stoppedTrackId);
+        else _clearNativeMusicState();
         nativeMusicTrackIdRef.current = null;
+        nativeMusicControllerTrackId = null;
         isMusicPlayingRef.current = false;
         audioTaskManager.notifyMediaPlaybackState(false, Boolean(payload?.byUser));
         return;
