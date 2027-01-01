@@ -1129,6 +1129,17 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           onOpenDedicatedMediaPlayer('music');
           setShowMiniBrowser(false);
           onSetWebMediaPlayerVisible(false);
+          // Mirror the OnePlay hand-off: wait for the Music route to become visible,
+          // then issue an explicit Play command. The Music player queues it if the
+          // YouTube IFrame has not reported onReady yet.
+          await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+          const playRequested = resumeMusic(false);
+          console.info('[VL-MUSIC-AUTOPLAY]', {
+            query, trackId: outcome.track?.id,
+            sourceId: outcome.track?.sourceId,
+            youtubeVideoId: outcome.track?.youtubeVideoId || null,
+            playRequested,
+          });
         }
         const reply = started
           ? outcome.spokenReply
