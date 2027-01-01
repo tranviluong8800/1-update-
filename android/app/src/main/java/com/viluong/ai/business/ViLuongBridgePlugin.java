@@ -1672,16 +1672,17 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void openNativeVideoPlayer(PluginCall call) {
-        String url = call.getString("url", "").trim();
-        String title = call.getString("title", "Video");
+        String rawUri = call.getString("url", "").trim();
+        String requestedTitle = call.getString("title", "Video");
         String artist = call.getString("artist", "Vĩ Lương Business");
-        String mimeType = call.getString("mimeType", "");
+        String requestedMime = call.getString("mimeType", "");
         Activity activity = getActivity();
         final long generation = call.getData().optLong("generation", -1L);
+        final Uri sourceUri;
         try {
-            Uri uri = Uri.parse(url);
-            String scheme = uri.getScheme();
-            if (url.isEmpty() || !("https".equalsIgnoreCase(scheme)
+            sourceUri = Uri.parse(rawUri);
+            String scheme = sourceUri.getScheme();
+            if (rawUri.isEmpty() || !("https".equalsIgnoreCase(scheme)
                     || "http".equalsIgnoreCase(scheme)
                     || "content".equalsIgnoreCase(scheme)
                     || "file".equalsIgnoreCase(scheme))) {
@@ -1692,113 +1693,86 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.reject("Màn hình ứng dụng không còn hoạt động.");
                 return;
             }
+        } catch (Throwable error) {
+            call.reject("Đường dẫn video không hợp lệ.");
+            return;
+        }
 
-            // Resolve the real display name and MIME from the document provider.
-            // A content URI's last path segment is often only an opaque numeric ID.
-            String resolvedTitle = title == null || title.trim().isEmpty() ? "Video" : title.trim();
-            String resolvedMime = mimeType == null ? "" : mimeType.trim();
-            if ("content".equalsIgnoreCase(scheme)) {
-                try {
-                    if (resolvedMime.isEmpty() || "video/*".equals(resolvedMime)) {
-                        String providerMime = getContext().getContentResolver().getType(uri);
-                        if (providerMime != null && !providerMime.trim().isEmpty()) resolvedMime = providerMime.trim();
-                    }
-                    if ("Video".equals(resolvedTitle) || resolvedTitle.matches("\\d+")) {
-                        try (android.database.Cursor cursor = getContext().getContentResolver().query(
-                                uri, new String[] { android.provider.OpenableColumns.DISPLAY_NAME },
-                                null, null, null)) {
-                            if (cursor != null && cursor.moveToFirst()) {
-                                int nameColumn = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
-                                if (nameColumn >= 0) {
-                                    String displayName = cursor.getString(nameColumn);
-                                    if (displayName != null && !displayName.trim().isEmpty()) resolvedTitle = displayName.trim();
-                                }
-                            }
+        // A content:// grant belongs to the receiving app. Resolve/copy it off the
+        // UI thread before starting MediaSessionService, then pass only an app-private
+        // file:// URI to the ExoPlayer owner. This is the same bridge used by SAF.
+        new Thread(() -> {
+            try {
+                LocalVideoSourceResolver.ResolvedSource resolved = LocalVideoSourceResolver.resolve(
+                    getContext().getApplicationContext(), sourceUri, requestedTitle, requestedMime);
+                activity.runOnUiThread(() -> {
+                    try {
+                        if (activity.isFinishing() || activity.isDestroyed()) {
+                            call.reject("Màn hình ứng dụng đã đóng trước khi mở video.");
+                            return;
                         }
-                    }
-                } catch (Throwable metadataError) {
-                    Log.w(TAG, "Could not resolve local video metadata for " + uri, metadataError);
-                }
-                // The URI may have been granted to the Activity by Files/Gallery.
-                // Forward the read grant to the MediaSessionService that owns ExoPlayer.
-                try (android.os.ParcelFileDescriptor ignored =
-                         getContext().getContentResolver().openFileDescriptor(uri, "r")) {
-                    if (ignored == null) {
-                        call.reject("Không có quyền đọc video trong bộ nhớ máy hoặc tệp đã bị di chuyển.");
-                        return;
-                    }
-                } catch (SecurityException permissionError) {
-                    call.reject("Ứng dụng chưa có quyền đọc video này. Hãy chọn lại video từ bộ nhớ máy.");
-                    return;
-                } catch (java.io.FileNotFoundException missingError) {
-                    call.reject("Không tìm thấy video hoặc quyền truy cập tệp đã hết hạn.");
-                    return;
-                } catch (Throwable sourceError) {
-                    call.reject("Không mở được nguồn video: " + String.valueOf(sourceError.getMessage()));
-                    return;
-                }
-            }
+                        if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
+                            JSObject stale = new JSObject();
+                            stale.put("ok", false);
+                            stale.put("stale", true);
+                            stale.put("error", "Phiên Media3 đã được thay thế.");
+                            call.resolve(stale);
+                            return;
+                        }
+                        if (generation > nativeVideoSurfaceOwnerGeneration) {
+                            nativeVideoSurfaceOwnerGeneration = generation;
+                        }
 
-            final String playbackTitle = resolvedTitle;
-            final String playbackMime = resolvedMime;
-            activity.runOnUiThread(() -> {
-                try {
-                    if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
-                        JSObject stale = new JSObject(); stale.put("ok", false); stale.put("stale", true);
-                        stale.put("error", "Phiên Media3 đã được thay thế."); call.resolve(stale); return;
-                    }
-                    if (generation > nativeVideoSurfaceOwnerGeneration) nativeVideoSurfaceOwnerGeneration = generation;
-                    nativeVideoSurfaceOwner = VIDEO_SURFACE_MEDIA3;
-                    stopNativeYouTubeSurfaceForMedia3();
-                    if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
-                    Context context = getContext();
-                    Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
-                    serviceIntent.setAction("vl.media.START_VIDEO");
-                    serviceIntent.putExtra("url", url);
-                    serviceIntent.putExtra("title", playbackTitle);
-                    serviceIntent.putExtra("artist", artist);
-                    serviceIntent.putExtra("mimeType", playbackMime);
-                    if ("content".equalsIgnoreCase(scheme)) {
-                        // URI permission grants are propagated from an Intent's data/ClipData,
-                        // not from a plain string extra. The MediaSessionService owns ExoPlayer,
-                        // so explicitly forward the Gallery read grant to that service.
-                        serviceIntent.setData(uri);
-                        serviceIntent.setClipData(ClipData.newRawUri(playbackTitle, uri));
-                        serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
-                    else context.startService(serviceIntent);
-                    if (nativeMedia3BoundsVisible) {
-                        applyNativeVideoSurfaceBounds(activity);
-                    }
+                        nativeVideoSurfaceOwner = VIDEO_SURFACE_MEDIA3;
+                        stopNativeYouTubeSurfaceForMedia3();
+                        if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
 
-                    // Keep the existing React/Liquid Glass screen visible. The native
-                    // owner is now Media3; YouTube's separate WebView is stopped/removed.
-                    JSObject result = new JSObject();
-                    result.put("ok", true);
-                    result.put("player", "Media3");
-                    result.put("surface", "React");
-                    call.resolve(result);
-                } catch (Throwable error) {
+                        Context context = getContext();
+                        Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
+                        serviceIntent.setAction(NativeMusicPlaybackService.ACTION_START_VIDEO);
+                        serviceIntent.putExtra("uri", resolved.uri.toString());
+                        serviceIntent.putExtra("url", resolved.uri.toString());
+                        serviceIntent.putExtra("title", resolved.title);
+                        serviceIntent.putExtra("artist", artist);
+                        serviceIntent.putExtra("mimeType", resolved.mimeType);
+                        serviceIntent.putExtra("sourceStaged", resolved.copiedToCache);
+                        serviceIntent.setData(resolved.uri);
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            context.startForegroundService(serviceIntent);
+                        } else {
+                            context.startService(serviceIntent);
+                        }
+                        if (nativeMedia3BoundsVisible) applyNativeVideoSurfaceBounds(activity);
+
+                        JSObject result = new JSObject();
+                        result.put("ok", true);
+                        result.put("player", "Media3");
+                        result.put("surface", "React");
+                        result.put("sourceStaged", resolved.copiedToCache);
+                        result.put("sourceBytes", resolved.sizeBytes);
+                        call.resolve(result);
+                    } catch (Throwable error) {
+                        JSObject result = new JSObject();
+                        result.put("ok", false);
+                        result.put("error", error.getMessage() == null
+                            ? "Không mở được trình phát video native." : error.getMessage());
+                        call.resolve(result);
+                    }
+                });
+            } catch (Throwable error) {
+                String message = error.getMessage();
+                activity.runOnUiThread(() -> {
                     JSObject result = new JSObject();
                     result.put("ok", false);
-                    result.put("error", error.getMessage() == null ? "Không mở được trình phát video native." : error.getMessage());
+                    result.put("error", message == null || message.trim().isEmpty()
+                        ? "Không đọc được video từ bộ nhớ điện thoại." : message);
                     call.resolve(result);
-                }
-            });
-        } catch (Throwable error) {
-            JSObject result = new JSObject();
-            result.put("ok", false);
-            result.put("error", error.getMessage() == null ? "Không mở được trình phát video native." : error.getMessage());
-            call.resolve(result);
-        }
+                });
+            }
+        }, "VLMedia3UriResolver").start();
     }
 
-    /**
-     * Opens the Android Storage Access Framework picker for a local video.
-     * The picker grants this app access to only the selected document; no
-     * broad READ_MEDIA_VIDEO permission is required.
-     */
     @PluginMethod
     public void pickLocalVideoFromStorage(PluginCall call) {
         try {
