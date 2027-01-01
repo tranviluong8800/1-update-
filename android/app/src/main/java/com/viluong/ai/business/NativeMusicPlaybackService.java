@@ -174,12 +174,35 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
         androidx.media3.session.SessionCommand stopCommand =
             new androidx.media3.session.SessionCommand("vl.media.STOP", new android.os.Bundle());
+        // Explicitly advertise transport controls to System UI / lock screen and
+        // OEM media surfaces (including HONOR Magic Capsule). The platform derives
+        // the visible play/pause state from COMMAND_PLAY_PAUSE and the live Player.
+        androidx.media3.session.CommandButton previousButton =
+            new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_PREVIOUS)
+                .setDisplayName("Bài trước")
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_BACK })
+                .build();
+        androidx.media3.session.CommandButton playPauseButton =
+            new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_PLAY)
+                .setDisplayName("Phát / Tạm dừng")
+                .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
+                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_CENTRAL })
+                .build();
+        androidx.media3.session.CommandButton nextButton =
+            new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_NEXT)
+                .setDisplayName("Bài tiếp")
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_FORWARD })
+                .build();
         androidx.media3.session.CommandButton stopButton =
             new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_STOP)
                 .setDisplayName("Dừng")
                 .setSessionCommand(stopCommand)
                 .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_OVERFLOW })
                 .build();
+        java.util.List<androidx.media3.session.CommandButton> mediaButtons =
+            java.util.Arrays.asList(previousButton, playPauseButton, nextButton, stopButton);
         mediaSession = new MediaSession.Builder(this, player)
             .setCallback(new MediaSession.Callback() {
                 @Override public com.google.common.util.concurrent.ListenableFuture<MediaSession.ConnectionResult>
@@ -213,7 +236,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                         new androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_ERROR_NOT_SUPPORTED));
                 }
             })
-            .setMediaButtonPreferences(java.util.Collections.singletonList(stopButton))
+            .setMediaButtonPreferences(mediaButtons)
             .setSessionActivity(PendingIntent.getActivity(
                 this,
                 701,
