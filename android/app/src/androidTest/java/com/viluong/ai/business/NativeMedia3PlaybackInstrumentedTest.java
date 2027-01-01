@@ -242,6 +242,46 @@ public final class NativeMedia3PlaybackInstrumentedTest {
     }
 
     @Test
+    public void sharedWebViewKeepAliveOwnersReleaseIndependently() throws Exception {
+        String mainOwner = "test-main-webview";
+        String browserOwner = "test-embedded-browser";
+        try {
+            context.startForegroundService(
+                WebViewMediaKeepAliveService.startIntent(context, mainOwner));
+            context.startForegroundService(
+                WebViewMediaKeepAliveService.startIntent(context, browserOwner));
+
+            long startDeadline = SystemClock.elapsedRealtime() + 8_000L;
+            while (SystemClock.elapsedRealtime() < startDeadline
+                    && (!WebViewMediaKeepAliveService.isOwnerActive(mainOwner)
+                        || !WebViewMediaKeepAliveService.isOwnerActive(browserOwner))) {
+                Thread.sleep(50L);
+            }
+            assertTrue("Main WebView owner must acquire its keep-alive lease",
+                WebViewMediaKeepAliveService.isOwnerActive(mainOwner));
+            assertTrue("Embedded browser owner must acquire its keep-alive lease",
+                WebViewMediaKeepAliveService.isOwnerActive(browserOwner));
+
+            WebViewMediaKeepAliveService.requestStopAfterGrace(mainOwner);
+            long releaseDeadline = SystemClock.elapsedRealtime() + 15_000L;
+            while (SystemClock.elapsedRealtime() < releaseDeadline
+                    && WebViewMediaKeepAliveService.isOwnerActive(mainOwner)) {
+                Thread.sleep(100L);
+            }
+            assertTrue("The paused main WebView owner must release its own lease",
+                !WebViewMediaKeepAliveService.isOwnerActive(mainOwner));
+            assertTrue("Releasing the main WebView lease must not stop the embedded browser",
+                WebViewMediaKeepAliveService.isOwnerActive(browserOwner));
+            assertTrue("The shared foreground service and WakeLock must remain active for the browser",
+                WebViewMediaKeepAliveService.isActive());
+        } finally {
+            // This test owns the whole isolated service instance in the emulator.
+            // Stop it explicitly so no test-only lease leaks into later test cases.
+            context.stopService(new Intent(context, WebViewMediaKeepAliveService.class));
+        }
+    }
+
+    @Test
     public void musicKeepsPlayingAfterHomeAndScreenOff() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             JSONObject track = new JSONObject();
