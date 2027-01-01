@@ -49,6 +49,17 @@ assert.ok(gradle.includes('media3-exoplayer:') && gradle.includes('media3-sessio
 
 assert.ok(plugin.includes('openNativeVideoPlayer(PluginCall call)'), 'Bridge opens the native video Activity.');
 assert.ok(plugin.includes('emitNativeMediaState(JSONObject payload)'), 'Service state is bridged to JS.');
+assert.ok(musicPlayer.includes('artworkUrl: track.thumbnailUrl || \'\''),
+  'The visible player forwards the current track cover to Android MediaSession.');
+assert.ok(bridge.includes('artworkUrl?: string;'),
+  'The Capacitor media-session contract accepts a source artwork URL.');
+assert.ok(plugin.includes('String artworkUrl = call.getString("artworkUrl", "");')
+  && plugin.includes('hasNext, hasPrevious, artworkUrl);'),
+  'The native bridge forwards artwork without creating another media session.');
+const aiService = readFileSync('android/app/src/main/java/com/viluong/ai/business/AiForegroundService.java', 'utf8');
+assert.ok(aiService.includes('MediaMetadata.METADATA_KEY_ALBUM_ART_URI')
+  && aiService.includes('MediaMetadata.METADATA_KEY_ART_URI'),
+  'Embedded media sessions publish standard Android artwork metadata for lock-screen surfaces.');
 assert.ok(bridge.includes('nativeOpenVideoPlayer('), 'TypeScript exposes native video playback.');
 assert.ok(bridge.includes("'nativeMediaState'"), 'TypeScript registers the shared media state event.');
 
