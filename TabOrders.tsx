@@ -907,6 +907,20 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     return false;
   };
 
+  const hasUsableParsedOrder = (parsed: Record<string, unknown> | null | undefined): boolean => {
+    if (!parsed) return false;
+    return Boolean(
+      (typeof parsed.customerName === 'string' && parsed.customerName.trim()) ||
+      (typeof parsed.phone === 'string' && parsed.phone.trim()) ||
+      (typeof parsed.address === 'string' && parsed.address.trim()) ||
+      (typeof parsed.productName === 'string' && parsed.productName.trim()) ||
+      (typeof parsed.totalPrice === 'number' && parsed.totalPrice > 0) ||
+      (typeof parsed.shippingFee === 'number' && parsed.shippingFee > 0) ||
+      (typeof parsed.depositAmount === 'number' && parsed.depositAmount > 0) ||
+      (typeof parsed.notes === 'string' && parsed.notes.trim())
+    );
+  };
+
   const handleAiParseText = async (overrideText?: string) => {
     const content = (overrideText ?? aiPasteText).trim();
     if (!content || aiParseLockRef.current) return;
@@ -933,7 +947,12 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       if (hasConfiguredClientSlots()) {
         try {
           const unified = await executeUnifiedOrderParse({ text: content });
-          applyAiParsedOrder(unified.order || {});
+          const parsedOrder = unified.order || {};
+          if (hasUsableParsedOrder(parsedOrder)) {
+            applyAiParsedOrder(parsedOrder);
+          } else if (!tryParseOrderLocally(content)) {
+            setAiError('Đã nhận giọng nói nhưng chưa trích xuất được thông tin đơn hàng. Anh kiểm tra nội dung rồi bấm Phân tích & Điền lại nhé.');
+          }
           return;
         } catch (err: unknown) {
           if (err instanceof AllApiKeysExhaustedError) {
@@ -967,7 +986,12 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
           tryParseOrderLocally(content);
           return;
         }
-        applyAiParsedOrder(data.order || {});
+        const parsedOrder = data.order || {};
+        if (hasUsableParsedOrder(parsedOrder)) {
+          applyAiParsedOrder(parsedOrder);
+        } else if (!tryParseOrderLocally(content)) {
+          setAiError('Đã nhận giọng nói nhưng chưa trích xuất được thông tin đơn hàng. Anh kiểm tra nội dung rồi bấm Phân tích & Điền lại nhé.');
+        }
       } finally {
         window.clearTimeout(timer);
       }
