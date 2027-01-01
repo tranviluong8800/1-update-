@@ -14,7 +14,7 @@ const requestEnd = assistant.indexOf('const speakAndGlow =', requestStart);
 assert.ok(requestStart >= 0 && requestEnd > requestStart, 'Assistant media request router must exist.');
 const request = assistant.slice(requestStart, requestEnd);
 const musicStart = request.indexOf("if (kind === 'music') {");
-const movieStart = request.indexOf('// Movie requests open the app-owned OnePlay route', musicStart);
+const movieStart = request.indexOf('// Movie requests use the same verified search/playback router', musicStart);
 assert.ok(musicStart >= 0 && movieStart > musicStart, 'Music and movie branches must remain independently identifiable.');
 const musicRequest = request.slice(musicStart, movieStart);
 const movieRequest = request.slice(movieStart);
@@ -28,13 +28,14 @@ assert.ok(music.includes('queue_play_until_ready'), 'Music Play commands must be
 assert.ok(music.includes('playerState.music.engineGeneration'), 'Selecting the same song again must restart the music engine generation.');
 assert.ok(music.includes("allowTokens.add('autoplay')"), 'The generated YouTube iframe must explicitly allow autoplay in its Permissions Policy.');
 assert.ok(movieRequest.includes("playOrSearchMedia(query, 'movie'"), 'Movie must use the shared video resolver.');
-assert.ok(movieRequest.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Resolved movies must open the independent OnePlay app route.');
-assert.ok(!movieRequest.includes("onNavigateTab('web'") && !movieRequest.includes('onSetWebMediaPlayerVisible(true)'), 'The OnePlay route must not navigate to or depend on the Web tab.');
-assert.ok(movieRequest.includes('setShowMiniBrowser(false)'), 'The Mini Browser must be hidden while OnePlay owns the screen.');
+assert.ok(movieRequest.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Resolved movies must select the Web tab with a return path.');
+assert.ok(movieRequest.includes('onSetWebMediaPlayerVisible(true)'), 'Resolved movies must show the normal Web-tab inline player.');
+assert.ok(!movieRequest.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Assistant movies must not use the separate OnePlay route.');
+assert.ok(movieRequest.includes('setShowMiniBrowser(false)'), 'The Mini Browser must be hidden while the inline player is visible.');
 assert.ok(movieRequest.includes('resumeVideo(false)'), 'The resolved movie must receive an explicit autoplay request.');
-assert.ok(movieRequest.includes('target: \'standalone-oneplay-inline\', fullscreen: false'), 'Assistant movie autoplay targets the independent inline OnePlay route, not fullscreen.');
+assert.ok(movieRequest.includes('target: \'web-inline-player\', fullscreen: false'), 'Assistant movie autoplay targets the inline Web player and does not enter fullscreen.');
 
-// App owns independent Music and OnePlay routes; neither route changes activeTab.
+// App retains dedicated Music and optional OnePlay routes; Assistant movies select Web.
 assert.ok(app.includes("useState<'music' | 'oneplay' | null>(null)"), 'App must own independent music/OnePlay route state.');
 const routeStart = app.indexOf("const openDedicatedMediaPlayer =");
 const routeEnd = app.indexOf("const handleSelectTab =", routeStart);
@@ -74,11 +75,21 @@ assert.ok(music.includes("onClick={() => { setMediaViewMode('hidden'); onCloseMu
 assert.ok(music.includes("setMediaViewMode('hidden')") && music.includes('onCloseMusicScreen?.()'), 'Closing the Music screen hides only the UI; playback is not stopped.');
 assert.ok(music.includes('stopMusic(true, true)'), 'An explicit Stop control remains available separately from hiding the screen.');
 
-// Assistant OnePlay is an independent portrait route with an inline 16:9 player.
+// The optional standalone OnePlay route remains available separately; Assistant movies use Web inline.
 assert.ok(onePlay.includes('standalonePlayerMode?: boolean')
   && onePlay.includes("if (!standalonePlayerMode || !playerState.video.currentTrack"),
   'OnePlay has an explicit standalone mode independent of a Web-page route.');
 assert.ok(onePlay.includes('setUnifiedVideoFullscreen(false)'), 'Standalone OnePlay must open inline and never auto-enter fullscreen.');
+assert.ok(onePlay.includes('(standalonePlayerMode || assistantMovieSessionActive)')
+  && onePlay.includes('aspect-video w-full max-w-none'),
+  'Assistant movies on the Web tab must use a full-width 16:9 inline frame.');
+const inlineResetStart = onePlay.indexOf('// Assistant movie commands intentionally land on the normal inline Web-tab');
+const inlineResetEnd = onePlay.indexOf('// When an Assistant-launched movie session ends', inlineResetStart);
+const inlineReset = onePlay.slice(inlineResetStart, inlineResetEnd);
+assert.ok(inlineReset.includes('assistantMovieSessionRevision')
+  && inlineReset.includes('setUnifiedVideoFullscreen(false)')
+  && !inlineReset.includes('playerState.video.currentTrack?.id'),
+  'Only a new Assistant request resets fullscreen; queue next/previous keeps a manually entered fullscreen session.');
 assert.ok(onePlay.includes('aspect-video w-full max-w-none'), 'Standalone OnePlay must use a full-width 16:9 video frame.');
 assert.ok(onePlay.includes('!standalonePlayerMode && (') , 'Normal Web-page content must be hidden while the standalone OnePlay screen is open.');
 assert.ok(onePlay.includes("registerBackModalHandler('standalone-oneplay-screen'"), 'Android Back must close the standalone route and return to the prior tab.');
@@ -96,4 +107,4 @@ assert.ok(onePlay.includes('VideoPlayerSurface') && onePlay.includes('data-vl-on
 assert.ok(onePlay.includes('Video liên quan') && onePlay.includes('relatedVideosScrollRef'), 'The standalone screen must retain the related-video list below the player.');
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer') && store.includes("emitCommand({ target: 'video'"), 'The existing video engine and shared video controls remain the playback owners.');
 
-console.log('Dedicated Music and OnePlay routes, no-Web handoff, and preserved Media3/MediaSession contracts passed.');
+console.log('Dedicated Music, selected Web inline movie route, manual fullscreen, and preserved Media3/MediaSession contracts passed.');
