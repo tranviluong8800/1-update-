@@ -54,6 +54,8 @@ assert.match(bridge, /nativeIsAppInForeground\(\)[\s\S]*?getAppLifecycleState/,
   'The TypeScript bridge must read the native Activity lifecycle state.');
 assert.match(mainActivity, /setAppInForeground\(false\);\s*try\s*\{\s*EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause/,
   'MainActivity must publish backgrounding before the WebView lifecycle can emit a transient PAUSED event.');
+assert.match(mainActivity, /onResume\(\)[\s\S]*?activityResumed = true;[\s\S]*?setAppInForeground\(true\)/,
+  'MainActivity must publish foregrounding immediately on resume to avoid stale background state.');
 assert.match(engine, /nativeIsAppInForeground\(\)\.then\(\(nativeAppInForeground\) =>[\s\S]*?document\.hidden \|\| nativeAppInForeground === false/,
   'A YouTube PAUSED event must consult native Activity state instead of trusting document.hidden timing.');
 assert.match(engine, /stillForeground === false[\s\S]*?event\.target\.playVideo\(\)/,
