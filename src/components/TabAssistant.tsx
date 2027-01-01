@@ -1145,12 +1145,29 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         // a YouTube watch URL to Media3 and never label it as background audio.
         const youtubeOption = !started && outcome.searchResult.externalOptions
           .find((option) => option.id === 'youtube');
-        const openedOfficialYouTube = Boolean(
-          youtubeOption && await openMediaExternalOption(youtubeOption)
-        );
-        if (openedOfficialYouTube) {
+        // A voice request must stay inside Vĩ Lương BUSINESS. Never call the
+        // native YouTube intent here: that intent launches the external YouTube app.
+        // Route the verified YouTube result through the existing in-app Web browser.
+        let openedOfficialYouTube = false;
+        if (youtubeOption) {
+          setShowMiniBrowser(true);
           onSetWebMediaPlayerVisible(true);
           onNavigateTab('web');
+          const action: BrowserAction = {
+            type: 'search',
+            query,
+            source: 'youtube',
+            speechReply: '',
+            actionLabel: 'Phát nhạc trong Vĩ Lương: ' + query,
+          };
+          for (let attempt = 0; attempt < 24; attempt += 1) {
+            const browser = miniBrowserRef.current;
+            if (browser?.dispatchAction(action).ok) {
+              openedOfficialYouTube = true;
+              break;
+            }
+            await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+          }
         }
         const fallbackOptions = started || openedOfficialYouTube
           ? []
@@ -1162,7 +1179,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const reply = started
           ? outcome.spokenReply
           : openedOfficialYouTube
-            ? 'Em đã mở kết quả bài hát trên YouTube trong trình phát Web tích hợp. Anh phát trực tiếp khi đang mở ứng dụng nhé; nguồn này không được giả lập thành nhạc nền Media3.'
+            ? 'Em đã chuyển bài hát vào trình phát YouTube tích hợp trong Vĩ Lương BUSINESS, không mở ứng dụng YouTube bên ngoài.'
             : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.')
               + (fallbackOptions.length ? ' Anh có thể chọn nguồn nghe bên dưới.' : '');
 
