@@ -147,7 +147,6 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     private volatile MicMode micMode = MicMode.IDLE;
     private volatile boolean commandMicBusy = false;
-                    setNativeMicrophoneCaptureActive(false);
     private volatile boolean commandOwnedByBackgroundBubble = false;
     private volatile boolean wakeListenerPaused = false;
     private volatile boolean appInForeground = false;
