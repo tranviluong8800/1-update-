@@ -31,13 +31,20 @@ assert.ok(tabWeb.includes('height: relatedVideosPanelHeight')
   && tabWeb.includes('playerRect.bottom - mainRect.top + main.scrollTop')
   && tabWeb.includes('main.app-main-scroll-region'),
   'The related-video list must fill the remaining viewport using scroll-stable content coordinates, not resize while the parent scrolls.');
-assert.ok(tabWeb.includes('vl-related-video-item'),
-  'Related-video rows must use the optimized offscreen rendering class for smooth long-list scrolling.');
-const videoCss = readFileSync('src/index.css', 'utf8');
-assert.ok(videoCss.includes('.vl-related-video-item')
-  && videoCss.includes('content-visibility: auto')
-  && videoCss.includes('contain-intrinsic-size: auto 76px'),
-  'Offscreen related-video rows must skip unnecessary WebView layout and paint work.');
+assert.ok(tabWeb.includes('getRelatedVideoWindow')
+  && tabWeb.includes('Array.from(')
+  && tabWeb.includes('relatedVideoWindow.end - relatedVideoWindow.start')
+  && tabWeb.includes('relatedVideosVirtualScrollTop')
+  && !tabWeb.includes('video.queue.map((item, index) => {'),
+  'The unlimited related-video queue must mount only the viewport window instead of every row.');
+assert.ok(tabWeb.includes('relatedVideosRequestGenerationRef')
+  && tabWeb.includes('requestGeneration === relatedVideosRequestGenerationRef.current'),
+  'A response from an old video must not unlock or overwrite the current video pagination request.');
+const relatedWindow = readFileSync('src/utils/relatedVideoWindow.ts', 'utf8');
+assert.ok(relatedWindow.includes('RELATED_VIDEO_OVERSCAN_ROWS')
+  && relatedWindow.includes('topSpacerHeight')
+  && relatedWindow.includes('bottomSpacerHeight'),
+  'Virtualization must preserve the full scroll height while keeping mounted rows bounded.');
 assert.ok(!tabWeb.includes('h-[min(42dvh,340px)]') && !tabWeb.includes('max-h-[min(52dvh,440px)]'),
   'The related-video panel must not be constrained to a fixed 42dvh/52dvh box.');
 assert.ok(tabWeb.includes('overflow-y-auto overscroll-y-contain')
@@ -96,8 +103,10 @@ assert.ok(!nativePlugin.includes('&page=" + safePage')
   'Pagination must not rely on the unsupported numeric page parameter.');
 assert.ok(mediaStore.includes('queue: [...state.video.queue, ...additions]')
   && mediaStore.includes('existingYoutubeIds')
+  && mediaStore.includes('existingIds.add(item.id)')
+  && mediaStore.includes('existingYoutubeIds.add(item.youtubeVideoId)')
   && !mediaStore.includes('queue: [...state.video.queue, ...additions].slice'),
-  'New pages must append without truncating the accumulated queue and must deduplicate by videoId.');
+  'New pages must append without truncating the accumulated queue and deduplicate against both existing and same-page items.');
 
 const relatedVideoListStart = tabWeb.indexOf('{video.queue.map((item, index) => {');
 const relatedVideoListEnd = tabWeb.indexOf('</section>', relatedVideoListStart);
