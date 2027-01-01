@@ -87,11 +87,20 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
 
       backgroundYouTubeHandoffRef.current = track.id;
       let positionSec = Math.max(0, latest.video.currentTimeSec || 0);
+      // Mark this as an intentional handoff pause. Otherwise the normal
+      // background-lifecycle recovery can immediately resume the iframe and
+      // race the official YouTube app launch.
+      pauseRequestedByCommandRef.current = true;
       try {
         const measured = playerRef.current?.getCurrentTime?.();
         if (Number.isFinite(measured) && Number(measured) >= 0) positionSec = Number(measured);
         playerRef.current?.pauseVideo();
       } catch { /* The native handoff remains the fallback if the iframe is already suspended. */ }
+      window.setTimeout(() => {
+        if (backgroundYouTubeHandoffRef.current === track.id) {
+          pauseRequestedByCommandRef.current = false;
+        }
+      }, 1500);
 
       _updateChannelTelemetry('video', {
         isPlaying: false,
