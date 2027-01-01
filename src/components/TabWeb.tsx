@@ -3065,10 +3065,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   />
                   <span className="shrink-0">{formatMediaClock(video.durationSec)}</span>
                 </div>
-                <div className="flex items-center justify-between gap-1">
-                  <button type="button" disabled={!hasMultipleVideo} onClick={handlePreviousVideoTrack} aria-label="Video trước" title="Video trước" className="flex h-6 w-6 items-center justify-center rounded-full border border-white/85 bg-white/70 text-blue-900 shadow-sm disabled:opacity-35"><SkipBack className="h-3 w-3" /></button>
-                  <button type="button" disabled={video.isLoading} onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-7 w-7 items-center justify-center rounded-full border border-white bg-gradient-to-br from-blue-500 to-violet-600 text-white shadow-[0_3px_10px_rgba(65,85,200,.35)] disabled:opacity-60">{video.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}</button>
-                  <button type="button" disabled={!hasMultipleVideo} onClick={handleNextVideoTrack} aria-label="Video tiếp theo" title="Video tiếp theo" className="flex h-6 w-6 items-center justify-center rounded-full border border-white/85 bg-white/70 text-blue-900 shadow-sm disabled:opacity-35"><SkipForward className="h-3 w-3" /></button>
+                <div className="flex items-center justify-center gap-2.5">
+                  <button type="button" disabled={!hasMultipleVideo} onClick={handlePreviousVideoTrack} aria-label="Video trước" title="Video trước" className="vl-video-ruby-button !rounded-full h-7 w-7 shrink-0"><SkipBack className="h-3.5 w-3.5" /></button>
+                  <button type="button" disabled={video.isLoading} onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white bg-gradient-to-br from-blue-500 to-violet-600 text-white shadow-[0_3px_10px_rgba(65,85,200,.35)] disabled:opacity-60">{video.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}</button>
+                  <button type="button" disabled={!hasMultipleVideo} onClick={handleNextVideoTrack} aria-label="Video tiếp theo" title="Video tiếp theo" className="vl-video-ruby-button !rounded-full h-7 w-7 shrink-0"><SkipForward className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
             )}
