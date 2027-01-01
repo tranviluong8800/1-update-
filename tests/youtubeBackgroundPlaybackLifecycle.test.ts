@@ -213,6 +213,10 @@ assert.ok(musicSource.includes('nativeMusicYoutubeLeaseRef.current = false')
   && musicSource.includes('nativeSetWebViewMediaPlaybackActive(false)')
   && musicSource.includes('nativeClearMediaSession()'),
   'The YouTube music lease and system media card must be released on stop, error or track end.');
+assert.ok(musicSource.includes('videoOwnsMainWebViewLease')
+  && musicSource.includes("activeMedia.activeChannel === 'video'")
+  && musicSource.includes('!videoOwnsMainWebViewLease'),
+  'Cleaning up a previous music iframe must not release the shared WebView lease after YouTube video takes ownership.');
 assert.ok(musicSource.includes("musicPauseRequestedByCommandRef.current = true;")
   && musicSource.includes('musicPauseRequestedByUserRef.current = Boolean(cmd.byUser)'),
   'Explicit music Pause commands must be recorded before calling the YouTube IFrame.');
