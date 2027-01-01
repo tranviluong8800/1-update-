@@ -61,4 +61,4 @@ assert.match(activityPause,
   /super\.onPause\(\);[\s\S]*?ViLuongBridgePlugin\.isMainWebViewMediaPlaybackActive\(\)[\s\S]*?getBridge\(\)[\s\S]*?getWebView\(\)[\s\S]*?appWebView\.onResume\(\)/,
   'MainActivity must resume the actual Capacitor WebView after super.onPause when TabWeb YouTube is active');
 
-console.log('YouTube background playback lifecycle: 12 assertions passed.');
+console.log('YouTube background playback lifecycle: 13 assertions passed.');
