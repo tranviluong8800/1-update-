@@ -526,8 +526,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         }
 
         final long requestGeneration = incomingVideoRequestGeneration.incrementAndGet();
-        if (clockView != null) clockView.setText("Đang đọc video...");
-        showGestureHint("Đang đọc video từ bộ nhớ điện thoại");
+        // Successful local-video loading stays silent; do not cover the video with status text.
         android.util.Log.i("VLNativeVideo", "EXT_VIDEO resolving uri=" + uri
             + " readGrant=" + ((readFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
             + " persistedFlag=" + ((intentFlags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0)
@@ -759,7 +758,6 @@ public final class NativeVideoPlayerActivity extends Activity {
             return;
         }
         if (titleView != null) titleView.setText(source.title);
-        if (clockView != null) clockView.setText("Đang nạp video...");
         Intent serviceIntent = new Intent(this, NativeMusicPlaybackService.class);
         serviceIntent.setAction(NativeMusicPlaybackService.ACTION_START_VIDEO);
         serviceIntent.putExtra("uri", source.uri.toString());
