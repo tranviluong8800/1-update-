@@ -178,6 +178,38 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   error?: string;
 }
 
+export interface NativeVideoTrackInfo {
+  groupIndex: number;
+  trackIndex: number;
+  type: number;
+  typeLabel: 'audio' | 'text' | 'video' | 'other';
+  supported: boolean;
+  selected: boolean;
+  label: string;
+  language: string;
+  mimeType: string;
+  codecs: string;
+  width: number;
+  height: number;
+  frameRate: number;
+  bitrate: number;
+  channelCount: number;
+}
+
+export interface NativeVideoTracksResult {
+  available: boolean;
+  reason?: string;
+  error?: string;
+  tracks: NativeVideoTrackInfo[];
+  videoWidth?: number;
+  videoHeight?: number;
+  pixelRatio?: number;
+  positionMs?: number;
+  durationMs?: number;
+  playing?: boolean;
+  playbackSpeed?: number;
+}
+
 export interface NativeGoogleDrivePlugin {
   saveAccessToken(options: { token: string; expiresInSeconds: number; accountUid: string }): Promise<{ saved: boolean; expiresAt?: number; accountUid?: string }>;
   getAccessToken(): Promise<{ token: string; valid: boolean; expiresAt: number; accountUid: string }>;
@@ -431,6 +463,11 @@ export interface ViLuongBridgePlugin {
   setMediaFullscreenActive: (options: { active: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
   getVideoScreenBrightness: () => Promise<{ ok: boolean; value?: number }>;
   setVideoScreenBrightness: (options: { value: number }) => Promise<{ ok: boolean; error?: string }>;
+  setVideoKeepScreenOn?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
+  getNativeVideoTracks?: () => Promise<NativeVideoTracksResult>;
+  setNativeVideoTrack?: (options: { trackType: number; groupIndex: number; trackIndex: number }) => Promise<{ ok: boolean; error?: string }>;
+  captureNativeVideoFrame?: () => Promise<{ saved: boolean; fileName?: string; uri?: string; path?: string; error?: string }>;
+  setNativeVideoDecoderMode?: (options: { mode: 'auto' | 'hardware' | 'software' }) => Promise<{ ok: boolean; mode?: string; appliesOnNextMedia3Session?: boolean; error?: string }>;
   setDeviceAlarm: (options: { hour: number; minute: number; message?: string; dayOffset?: number; weekday?: number }) => Promise<{ ok: boolean; requested?: boolean; dayOffset?: number; dateSpecificSupported?: boolean; fallbackOpened?: boolean; error?: string }>;
   setDeviceTimer: (options: { seconds: number; message?: string }) => Promise<{ ok: boolean; requested?: boolean; fallbackOpened?: boolean; error?: string }>;
   openCalendarEvent: (options: { title: string; startAt: number; endAt: number; description?: string; allDay?: boolean }) => Promise<{ opened: boolean; error?: string }>;
@@ -3247,6 +3284,48 @@ export async function nativeGetVideoScreenBrightness(): Promise<number | null> {
 export async function nativeSetVideoScreenBrightness(value: number): Promise<void> {
   if (!isNativeAndroid() || !ViLuongBridge?.setVideoScreenBrightness) return;
   try { await ViLuongBridge.setVideoScreenBrightness({ value: Math.round(value) }); } catch { /* CSS brightness remains as a web fallback */ }
+}
+
+export async function nativeSetVideoKeepScreenOn(enabled: boolean): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setVideoKeepScreenOn) return false;
+  try {
+    const result = await ViLuongBridge.setVideoKeepScreenOn({ enabled });
+    return result?.ok === true;
+  } catch { return false; }
+}
+
+export async function nativeGetVideoTracks(): Promise<NativeVideoTracksResult> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getNativeVideoTracks) {
+    return { available: false, tracks: [], reason: 'Thiết bị hiện tại không có cầu nối Media3 native.' };
+  }
+  try {
+    const result = await ViLuongBridge.getNativeVideoTracks();
+    return { ...result, tracks: Array.isArray(result.tracks) ? result.tracks : [] };
+  } catch (error) {
+    return { available: false, tracks: [], error: error instanceof Error ? error.message : 'Không đọc được track video.' };
+  }
+}
+
+export async function nativeSetVideoTrack(options: { trackType: number; groupIndex: number; trackIndex: number }): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setNativeVideoTrack) return { ok: false, error: 'Đổi track chỉ hỗ trợ nguồn Media3 native.' };
+  try { return await ViLuongBridge.setNativeVideoTrack(options); }
+  catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Không đổi được track.' }; }
+}
+
+export async function nativeCaptureVideoFrame(): Promise<{ saved: boolean; fileName?: string; uri?: string; path?: string; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.captureNativeVideoFrame) return { saved: false, error: 'Chụp khung hình hiện chỉ hỗ trợ Media3 native trên Android.' };
+  try { return await ViLuongBridge.captureNativeVideoFrame(); }
+  catch (error) { return { saved: false, error: error instanceof Error ? error.message : 'Không chụp được khung hình.' }; }
+}
+
+export async function nativeSetVideoDecoderMode(mode: 'auto' | 'hardware' | 'software'): Promise<{ ok: boolean; appliesOnNextMedia3Session?: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setNativeVideoDecoderMode) return { ok: false, error: 'Chọn bộ giải mã chỉ có trên Media3 native Android.' };
+  try {
+    const result = await ViLuongBridge.setNativeVideoDecoderMode({ mode });
+    return { ok: result.ok, appliesOnNextMedia3Session: result.appliesOnNextMedia3Session, error: result.error };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Không lưu được chế độ giải mã.' };
+  }
 }
 
 export async function nativeSetImmersiveVideoMode(enabled: boolean): Promise<boolean> {
