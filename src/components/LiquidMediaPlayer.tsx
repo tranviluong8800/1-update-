@@ -612,10 +612,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         }
       });
     } else if (track.youtubeVideoId) {
-      // Official YouTube IFrame is the foreground fallback on Android and web.
-      // YouTube IDs are never treated as audio URLs or sent to Media3; background
-      // playback remains subject to YouTube platform restrictions.
-      // Background playback remains subject to YouTube's platform restrictions; do not promise unrestricted IFrame background playback.
+      // Official YouTube IFrame remains the in-app source on Android and web.
+      // Android acquires the native media lease and recovers transient Activity
+      // background PAUSED events; YouTube's own embedding and account restrictions still apply.
       const videoId = track.youtubeVideoId;
       let startedPlayback = false;
       let ytAutoplayBlocked = false;
@@ -651,6 +650,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         if (isNativeAndroid()) {
           const leaseReady = await nativeSetWebViewMediaPlaybackActive(true);
           if (!leaseReady || cancelled) {
+            if (leaseReady && cancelled) {
+              void nativeSetWebViewMediaPlaybackActive(false);
+            }
             if (!cancelled) {
               _updateChannelTelemetry('music', {
                 isPlaying: false,
@@ -938,6 +940,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 isLoading: false,
                 errorMessage: reason,
               });
+              if (nativeMusicYoutubeLeaseRef.current) {
+                nativeMusicYoutubeLeaseRef.current = false;
+                if (isNativeAndroid()) void nativeSetWebViewMediaPlaybackActive(false);
+              }
               audioTaskManager.notifyMediaPlaybackState(false, false);
             },
           },
