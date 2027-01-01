@@ -590,19 +590,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           });
         }
       });
-    } else if (track.youtubeVideoId && isNativeAndroid()) {
-      // Safety guard for legacy/restored Android state: a YouTube video ID is not
-      // an authorized direct audio URL. Never mount an IFrame mini-player for
-      // music on Android; only Media3 fullTrackAudioUrl may own background audio.
-      _updateChannelTelemetry('music', {
-        isPlaying: false,
-        isLoading: false,
-        errorMessage: 'Nguồn YouTube không phải luồng âm thanh trực tiếp. Hãy chọn nguồn có URL âm thanh hợp lệ để phát nền bằng Media3.',
-      });
-      audioTaskManager.notifyMediaPlaybackState(false, false);
-      return () => { cancelled = true; };
     } else if (track.youtubeVideoId) {
-      // YouTube IFrame music remains available on non-Android web builds only.
+      // Official YouTube IFrame is the foreground fallback on Android and web.
+      // YouTube IDs are never treated as audio URLs or sent to Media3; background
+      // playback remains subject to YouTube platform restrictions.
       // Background playback remains subject to YouTube's platform restrictions; do not promise unrestricted IFrame background playback.
       const videoId = track.youtubeVideoId;
       let startedPlayback = false;
@@ -867,7 +858,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     : isNativeAndroid() && music.currentTrack.fullTrackAudioUrl
       ? 'Native Media3 · phát nền'
       : isNativeAndroid() && music.currentTrack.youtubeVideoId
-        ? 'YouTube ID · không chạy trong player Android'
+        ? 'YouTube IFrame · phát khi mở ứng dụng'
         : isNativeAndroid() && music.currentTrack.audioPreviewUrl
           ? 'AAC Preview · Android đã chặn'
           : music.currentTrack.youtubeVideoId
@@ -1001,10 +992,18 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         </section>
       )}
 
-      {/* YouTube music is not mounted as an in-app floating IFrame on Android.
-          Android music must use an authorized direct stream through Media3.
-          Keep the hidden host for the existing non-Android web player only. */}
-      <div ref={ytHostRef} className="hidden" aria-hidden="true" />
+      {/* Verified YouTube results render in the visible internal music player.
+          The official IFrame stays separate from the native Media3 audio service. */}
+      {showMusicOverlay && music.currentTrack?.youtubeVideoId ? (
+        <div
+          ref={ytHostRef}
+          className="fixed z-[125] left-3 bottom-[150px] aspect-video w-[min(296px,calc(100vw-24px))] overflow-hidden rounded-xl border border-white/25 bg-black shadow-2xl"
+          style={{ minHeight: 200 }}
+          aria-label="Trình phát YouTube tích hợp"
+        />
+      ) : (
+        <div ref={ytHostRef} className="hidden" aria-hidden="true" />
+      )}
     </>
   );
 };
