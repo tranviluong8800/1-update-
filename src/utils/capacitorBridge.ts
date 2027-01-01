@@ -745,6 +745,18 @@ export interface ViLuongBridgePlugin {
     }>;
     error?: string;
   }>;
+  resolveYouTubeRelatedPage?: (options: { query: string; limit?: number; page?: number }) => Promise<{
+    ok: boolean;
+    items: Array<{
+      videoId: string;
+      title: string;
+      artist: string;
+      thumbnailUrl?: string;
+      externalUrl?: string;
+    }>;
+    nextPage?: number | null;
+    error?: string;
+  }>;
   getBrowserState?: (options: { stateKey: string }) => Promise<{ found: boolean; payloadJson?: string; updatedAt?: number; error?: string }>;
   saveBrowserState?: (options: { stateKey: string; payloadJson: string }) => Promise<{ ok: boolean; updatedAt?: number; error?: string }>;
   deleteBrowserState?: (options: { stateKey: string }) => Promise<{ ok: boolean; deleted?: boolean; error?: string }>;
@@ -2704,6 +2716,50 @@ export async function nativeResolveYouTubeTrack(
     };
   } catch {
     return { ok: false, items: [] };
+  }
+}
+
+export async function nativeResolveYouTubeRelatedPage(
+  query: string,
+  page = 2,
+  limit = 12
+): Promise<{
+  ok: boolean;
+  items: Array<{
+    videoId: string;
+    title: string;
+    artist: string;
+    thumbnailUrl?: string;
+    externalUrl?: string;
+  }>;
+  nextPage: number | null;
+  error?: string;
+}> {
+  const clean = String(query || '').trim();
+  const safePage = Math.max(2, Math.min(50, Math.floor(page) || 2));
+  const safeLimit = Math.max(1, Math.min(25, Math.floor(limit) || 12));
+  if (!clean || !isNativeAndroid() || !ViLuongBridge?.resolveYouTubeRelatedPage) {
+    return { ok: false, items: [], nextPage: null, error: 'Native YouTube pagination is unavailable.' };
+  }
+  try {
+    const result = await ViLuongBridge.resolveYouTubeRelatedPage({
+      query: clean,
+      limit: safeLimit,
+      page: safePage,
+    });
+    return {
+      ok: Boolean(result?.ok),
+      items: Array.isArray(result?.items) ? result.items : [],
+      nextPage: typeof result?.nextPage === 'number' ? result.nextPage : null,
+      error: result?.error,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      items: [],
+      nextPage: null,
+      error: error instanceof Error ? error.message : 'Native YouTube pagination failed.',
+    };
   }
 }
 
