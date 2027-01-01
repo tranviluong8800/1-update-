@@ -1480,8 +1480,9 @@ export default function App() {
     // Hide the native browser surface before bringing a player route to the foreground.
     setShowMiniBrowser(false);
     if (kind === 'oneplay') {
+      // TabWeb owns the existing shared video engine, but OnePlay is mounted as
+      // an app route; do not toggle the normal Web-tab player visibility flag.
       setVisitedTabs((prev) => (prev.includes('web') ? prev : [...prev, 'web']));
-      setShowWebMediaPlayer(true);
     } else {
       setShowWebMediaPlayer(false);
     }
