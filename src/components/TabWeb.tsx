@@ -30,6 +30,7 @@ import {
   openChannelInExternal,
   playMusicTrackList,
   playVideoTrackList,
+  appendVideoQueue,
   nextVideoTrack,
   prevMusicTrack,
   prevVideoTrack,
@@ -44,7 +45,7 @@ import {
   toggleVideoPlayPause,
   setMediaFullscreenOwner,
 } from '../services/mediaPlayerStore';
-import { openMediaExternalOption } from '../services/mediaSearchService';
+import { openMediaExternalOption, searchYouTubeRelatedPage } from '../services/mediaSearchService';
 import { bestAvailableYouTubeQuality, loadMediaQualityPreference, MediaQualityMode, qualityLabel, saveMediaQualityPreference, VIDEO_QUALITY_OPTIONS, youtubeQualityForMode } from '../services/mediaQuality';
 import { showFloatingToast } from '../services/toastBus';
 import { openDeepLink } from '../utils/assistantEngine';
@@ -266,6 +267,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
   const [videoHeadphoneMode, setVideoHeadphoneMode] = useState(false);
+  const [relatedVideosLoading, setRelatedVideosLoading] = useState(false);
+  const [relatedVideosHasMore, setRelatedVideosHasMore] = useState(true);
+  const relatedVideosPageTokenRef = useRef<string | null>(null);
+  const relatedVideosLoadingRef = useRef(false);
+  const relatedVideosTrackIdRef = useRef<string | null>(null);
+  const relatedVideosScrollRef = useRef<HTMLDivElement | null>(null);
   const videoPopupDragRef = useRef({
     active: false,
     startX: 0,
@@ -1860,6 +1867,39 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoTrack = video.currentTrack;
 
   useEffect(() => {
+    relatedVideosTrackIdRef.current = videoTrack?.id || null;
+    relatedVideosPageTokenRef.current = null;
+    relatedVideosLoadingRef.current = false;
+    setRelatedVideosLoading(false);
+    setRelatedVideosHasMore(Boolean(videoTrack?.youtubeVideoId));
+  }, [videoTrack?.id]);
+
+  const loadMoreRelatedVideos = async () => {
+    if (!videoTrack?.youtubeVideoId || relatedVideosLoadingRef.current || !relatedVideosHasMore) return;
+    const requestedTrackId = videoTrack.id;
+    relatedVideosLoadingRef.current = true;
+    setRelatedVideosLoading(true);
+    try {
+      const page = await searchYouTubeRelatedPage(
+        [videoTrack.title, videoTrack.artist].filter(Boolean).join(' '),
+        relatedVideosPageTokenRef.current,
+        25
+      );
+      if (relatedVideosTrackIdRef.current !== requestedTrackId) return;
+      const added = appendVideoQueue(page.items);
+      relatedVideosPageTokenRef.current = page.nextPageToken;
+      setRelatedVideosHasMore(Boolean(page.nextPageToken));
+      if (added === 0 && !page.nextPageToken) setRelatedVideosHasMore(false);
+    } catch (error) {
+      console.warn('[TabWeb] Không tải thêm được video liên quan.', error);
+      setRelatedVideosHasMore(false);
+    } finally {
+      relatedVideosLoadingRef.current = false;
+      setRelatedVideosLoading(false);
+    }
+  };
+
+  useEffect(() => {
     if (!isNativeAndroid() || !videoTrack?.directPlaybackUrl) return;
     setAvailableVideoPlaybackRates([...VIDEO_PLAYBACK_RATES]);
   }, [videoTrack?.id]);
@@ -2931,7 +2971,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
               aria-label="Video liên quan"
               className="app-card-muted mt-3 max-h-[min(52dvh,440px)] overflow-y-auto overscroll-contain rounded-2xl border border-white/60 p-3"
               style={{ touchAction: 'pan-y' }}
+              ref={relatedVideosScrollRef}
               onTouchStart={(event) => event.stopPropagation()}
+              onScroll={(event) => {
+                const element = event.currentTarget;
+                if (element.scrollHeight - element.scrollTop - element.clientHeight < 220) {
+                  void loadMoreRelatedVideos();
+                }
+              }}
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h3 className="text-sm font-extrabold">Video liên quan</h3>
@@ -2986,6 +3033,21 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   );
                 })}
               </div>
+              {relatedVideosLoading && (
+                <div className="flex items-center justify-center gap-2 py-3 text-[11px] font-semibold app-text-muted">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Đang tải video tiếp theo...
+                </div>
+              )}
+              {!relatedVideosLoading && relatedVideosHasMore && videoTrack.youtubeVideoId && (
+                <button
+                  type="button"
+                  data-no-tab-swipe="true"
+                  onClick={() => void loadMoreRelatedVideos()}
+                  className="mt-2 w-full rounded-xl border border-white/70 bg-white/45 px-3 py-2 text-xs font-bold text-blue-700 shadow-sm active:scale-[.99]"
+                >
+                  Xem thêm video
+                </button>
+              )}
             </section>
           )}
         </>
