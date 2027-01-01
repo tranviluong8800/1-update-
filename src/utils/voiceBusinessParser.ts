@@ -288,10 +288,11 @@ export function parseVoiceOrderDraft(
 
   // 1. Customer after "cho ..."
   const custMatch = text.match(
-    /(?:tạo\s*đơn|lên\s*đơn|đặt\s*đơn|chốt\s*đơn|bán)?\s*(?:cho|khách)\s+([^,\n]+?)(?=(?:\s*,\s*|\s+(?:máy|sản phẩm|giá|cọc|chuyển khoản|tiền mặt|không cọc|giao|bảo hành)\b|$))/i
+    /(?:tạo\s*đơn|lên\s*đơn|đặt\s*đơn|chốt\s*đơn|bán)?\s*(?:cho|khách)\s+([^,\n]+?)(?=(?:\s*,\s*|\s+(?:máy|sản phẩm|giá|cọc|chuyển khoản|tiền mặt|không cọc|giao|bảo hành)(?=\s|$)|$))/i
   );
   if (custMatch?.[1]) {
-    const matched = matchCustomerDetails(custMatch[1].trim(), customers);
+    const spokenName = custMatch[1].trim().replace(/^(?:anh|chị|chú|bác|cô|em)\s+/i, '');
+    const matched = matchCustomerDetails(spokenName, customers);
     base.customerName = matched.name;
     if (matched.phone) base.phone = matched.phone;
     if (matched.address) base.address = matched.address;
@@ -322,7 +323,7 @@ export function parseVoiceOrderDraft(
 
   // 2. Machine name after "máy ..."
   const machineMatch = text.match(
-    /\bmáy\s+([^,\n]+?)(?=(?:\s*,\s*|\s+(?:cho|khách|giá|cọc|không cọc|chuyển khoản|tiền mặt|giao|còn lại|bảo hành|địa\s*chỉ|vận\s*chuyển|số\s*(?:đt|điện thoại))\b|$))/i
+    /\bmáy\s+([^,\n]+?)(?=(?:\s*,\s*|\s+(?:cho|khách|giá|cọc|không cọc|chuyển khoản|tiền mặt|giao|còn lại|bảo hành|địa\s*chỉ|vận\s*chuyển|số\s*(?:đt|điện thoại))(?=\s|$)|$))/i
   );
   if (machineMatch?.[1]) {
     let rawMachine = machineMatch[1].trim();
