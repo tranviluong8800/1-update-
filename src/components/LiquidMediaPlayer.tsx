@@ -291,7 +291,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       else listenerHandle = handle;
     }).catch(() => {});
     void nativeGetMusicPlaybackState().then((snapshot) => {
-      if (!disposed && snapshot?.active) {
+      if (!disposed && snapshot?.active && snapshot.channel !== 'video') {
         const wasPlaying = isMusicPlayingRef.current;
         _applyNativeMusicState(snapshot);
         nativeMusicTrackIdRef.current = snapshot.trackId || null;
