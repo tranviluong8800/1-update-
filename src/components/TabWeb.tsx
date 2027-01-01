@@ -61,6 +61,7 @@ import {
   nextNativeVideoSurfaceLayoutGeneration,
   nativeSetWebViewMediaPlaybackActive,
   nativeUpdateMediaSession,
+  nativeOpenExternalUrl,
   nativeConsumePendingLocalVideo,
   isNativeAndroid,
 } from '../utils/capacitorBridge';
@@ -1860,6 +1861,21 @@ export const TabWeb: React.FC<TabWebProps> = ({
               {video.errorMessage && (
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <p className="min-w-0 flex-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>
+                  {video.errorMessage.includes('150') && videoTrack.youtubeVideoId && (
+                    <button
+                      type="button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={async (event) => {
+                        event.stopPropagation();
+                        const opened = await nativeOpenExternalUrl(`https://www.youtube.com/watch?v=${encodeURIComponent(videoTrack.youtubeVideoId!)}`);
+                        if (!opened) showFloatingToast({ severity: 'error', title: 'Không mở được YouTube', message: 'Anh kiểm tra ứng dụng YouTube hoặc trình duyệt mặc định trên điện thoại.' });
+                      }}
+                      className="shrink-0 rounded-full border border-sky-300/80 bg-sky-500/10 px-2.5 py-1 text-[10px] font-extrabold text-sky-800"
+                      aria-label="Mở video bằng YouTube hoặc trình duyệt"
+                    >
+                      Mở YouTube
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={video.isLoading}
