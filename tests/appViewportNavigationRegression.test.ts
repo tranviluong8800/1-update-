@@ -54,6 +54,10 @@ assert.ok(!css.includes('.app-canvas > main.app-main-scroll-region.vl-bottom-nav
 assert.ok(
   miniBrowser.includes("fullScreenMode\n          ? 'h-[calc(100dvh-var(--content-safe-top,44px)-var(--vl-bottom-nav-height,110px))] min-h-0'\n          : expanded"),
   'The native browser viewport must keep the same nav-reserved height while the dock hides or shows.');
+assert.ok(
+  miniBrowser.includes("hideBottomActions ? 'invisible pointer-events-none' : ''")
+    && !miniBrowser.includes('{!hideBottomActions && <div className="vl-web-bottom-actions'),
+  'Hiding browser action buttons must retain their layout slot and never resize the native WebView viewport.');
 assert.match(app,
   /if \(direction === 'up'\) hideBottomNav\(\);\s*else showBottomNav\(\);/,
   'Upward swipe must still hide the dock and downward swipe must still reveal it.');

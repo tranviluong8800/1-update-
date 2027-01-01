@@ -4084,7 +4084,10 @@ export const AssistantMiniBrowser = forwardRef<
           {[0.8, 1, 1.2, 1.4, 1.6].map((rate) => <button key={rate} type="button" onClick={() => { setReaderSpeed(rate); readerRateRef.current = rate; setReaderOptionsOpen(false); }} className={`rounded-lg px-2 py-1 text-[10px] font-bold ${readerSpeed === rate ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>{rate.toFixed(1)}x</button>)}
         </div>
       )}
-      {!hideBottomActions && <div className="vl-web-bottom-actions shrink-0 grid grid-cols-5 gap-1 border-t border-white/40 bg-white/90 dark:bg-slate-950/90 px-2 py-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]">
+      {/* Keep this slot mounted: hiding the dock must not resize the native WebView viewport. */}
+      <div
+        aria-hidden={hideBottomActions || undefined}
+        className={`vl-web-bottom-actions shrink-0 grid grid-cols-5 gap-1 border-t border-white/40 bg-white/90 dark:bg-slate-950/90 px-2 py-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] ${hideBottomActions ? 'invisible pointer-events-none' : ''}`}
         <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ArrowLeft className="w-4 h-4" /><span>Quay lại</span></button>
         {readerMode ? <>
           <button type="button" onClick={() => void handleReadPage()} onContextMenu={(e) => { e.preventDefault(); setReaderOptionsOpen((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Pause className="w-4 h-4" /><span>{readerPlaying ? 'Tạm dừng' : 'Tiếp tục'}</span></button>
@@ -4096,7 +4099,7 @@ export const AssistantMiniBrowser = forwardRef<
           <button type="button" onClick={handleCycleTab} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Plus className="w-4 h-4" /><span>Tab</span></button>
         </>}
         <button type="button" onClick={() => { setShowHistory(false); setShowWebSettings((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><MoreVertical className="w-4 h-4" /><span>Menu</span></button>
-      </div>}
+      </div>
     </section>
   );
 });
