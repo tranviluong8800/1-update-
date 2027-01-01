@@ -89,7 +89,7 @@ assert.ok(source.includes("if (command.type === 'play') {\n        const playGen
 const pauseCommandStart = source.indexOf("pauseRequestedByUserRef.current = Boolean(command.byUser)");
 const pauseCommandEnd = source.indexOf("\n      }", pauseCommandStart);
 const pauseCommand = source.slice(pauseCommandStart, pauseCommandEnd);
-assert.ok(pauseCommand.includes('nativeSetWebViewMediaPlaybackActive(false)')
+assert.ok(pauseCommand.includes('releaseVideoWebViewMediaLease()')
   && pauseCommand.includes('nativeUpdateMediaSession({')
   && pauseCommand.includes('playing: false'),
   'An explicit pause must update the native service and MediaSession even if YouTube does not emit a second PAUSED event');
