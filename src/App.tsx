@@ -5932,6 +5932,12 @@ export default function App() {
     'history:saveReminderFromSuggestion': (payload) => {
       if (payload && typeof payload === 'object') handleSaveCustomerReminderFromSuggestion(payload as ProactiveNotifSuggestion);
     },
+    'history:markSuggestionReplied': (payload) => {
+      if (payload && typeof payload === 'object') {
+        const id = String((payload as { id?: unknown }).id || '');
+        if (id) handleMarkProactiveMessageReplied(id);
+      }
+    },
     'history:deferSuggestion': (payload) => {
       if (payload && typeof payload === 'object') {
         const id = String((payload as { id?: unknown }).id || '');
