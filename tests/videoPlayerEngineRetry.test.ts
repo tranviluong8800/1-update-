@@ -31,6 +31,13 @@ assert.doesNotMatch(engine, /\[enabled, singleWebViewYouTube, playerState\.video
   'An in-place queue track switch must not remount the active fullscreen player.');
 assert.match(engine, /if \(!enabled\) \{[\s\S]*?stopEngine\(\);\s*return;/,
   'Disabling the video engine must release the iframe while preserving the mounted TabWeb owner');
+const watchdogStart = engine.indexOf('// A buffering/ready iframe that never reaches PLAYING must not spin forever.');
+const watchdogEnd = engine.indexOf('}, [', watchdogStart);
+const watchdog = engine.slice(watchdogStart, watchdogEnd);
+assert.ok(watchdog.includes('nativeSetWebViewMediaPlaybackActive(false)')
+  && watchdog.includes('playback_watchdog_timeout')
+  && watchdog.includes('playerStateCode'),
+  'A failed 18-second YouTube startup must release the Android WebView media lease and log the actual player state.');
 assert.match(engine, /const retryCurrentVideo = \(\) => \{[\s\S]*?isLoading: true,[\s\S]*?errorMessage: null,[\s\S]*?setRetryVersion\(\(version\) => version \+ 1\)/,
   'Retry action must reset failure telemetry and remount the player');
 assert.match(engine, /forcePlayOnRetryRef\.current = true/,
