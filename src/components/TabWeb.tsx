@@ -143,6 +143,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
       return saved === 'fill' || saved === 'stretch' || saved === 'original' ? saved : 'fit';
     } catch { return 'fit'; }
   });
+  const [videoRatioMenuOpen, setVideoRatioMenuOpen] = useState(false);
+  const [videoRateMenuOpen, setVideoRateMenuOpen] = useState(false);
 
   const [videoAvailableQualities, setVideoAvailableQualities] = useState<string[]>([]);
   const [videoQualityNote, setVideoQualityNote] = useState('');
@@ -1504,18 +1506,24 @@ export const TabWeb: React.FC<TabWebProps> = ({
             >
               {videoFullscreen && (
                 <>
-                  <label className="vl-video-3d-control vl-video-3d-ratio relative flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
-                    <Maximize2 className="h-5 w-5 drop-shadow-[0_2px_3px_rgba(0,0,0,.4)]" />
-                    <span className="text-[8px] font-black leading-none">Tỷ lệ</span>
-                    <select value={videoDisplayMode} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} onChange={(event) => { const mode = event.target.value as VideoDisplayMode; setVideoDisplayMode(mode); try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ } }} aria-label="Tỷ lệ và cách hiển thị video" title="Chọn tỷ lệ khung hình" className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
-                      <option value="ratio16" className="bg-slate-900 text-white">16:9</option>
-                      <option value="ratio4" className="bg-slate-900 text-white">4:3</option>
-                      <option value="fit" className="bg-slate-900 text-white">Vừa khung</option>
-                      <option value="fill" className="bg-slate-900 text-white">Cắt vừa khung</option>
-                      <option value="stretch" className="bg-slate-900 text-white">Kéo giãn</option>
-                      <option value="original" className="bg-slate-900 text-white">Nguyên tỷ lệ</option>
-                    </select>
-                  </label>
+                  <div className="relative">
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRateMenuOpen(false); setVideoRatioMenuOpen((open) => !open); }} aria-label="Chọn tỷ lệ khung hình" aria-expanded={videoRatioMenuOpen} title="Tỷ lệ" className="vl-video-3d-control vl-video-3d-ratio flex h-12 w-12 flex-col items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                      <Maximize2 className="h-5 w-5 drop-shadow-[0_2px_3px_rgba(0,0,0,.4)]" />
+                      <span className="text-[8px] font-black leading-none">Tỷ lệ</span>
+                    </button>
+                    {videoRatioMenuOpen && (
+                      <div role="menu" aria-label="Tùy chọn tỷ lệ video" className="vl-video-glass-menu absolute right-0 top-[calc(100%+9px)] z-[90] w-[min(220px,calc(100vw-28px))] p-1.5">
+                        {([
+                          ['ratio16', '16:9'], ['ratio4', '4:3'], ['fit', 'Vừa khung'],
+                          ['fill', 'Cắt vừa khung'], ['stretch', 'Kéo giãn'], ['original', 'Nguyên tỷ lệ'],
+                        ] as [VideoDisplayMode, string][]).map(([mode, label]) => (
+                          <button key={mode} type="button" role="menuitemradio" aria-checked={videoDisplayMode === mode} onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoDisplayMode(mode); try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ } setVideoRatioMenuOpen(false); }} className={`vl-video-glass-menu-item ${videoDisplayMode === mode ? 'is-selected' : ''}`}>
+                            <span>{label}</span><span className="vl-video-glass-menu-check">{videoDisplayMode === mode ? '✓' : ''}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={async () => {
                     const current = getMediaPlayerState().video;
                     const track = current.currentTrack;
@@ -1666,12 +1674,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <button type="button" disabled={video.isLoading} onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }} onTouchStart={(event) => { event.stopPropagation(); }} onTouchEnd={(event) => { event.stopPropagation(); }} onClick={(event) => { event.preventDefault(); event.stopPropagation(); if (!video.isLoading) toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="pointer-events-auto relative z-50 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-rose-200/80 bg-gradient-to-br from-rose-400 via-red-600 to-rose-800 text-white shadow-[0_4px_16px_rgba(190,24,93,.45)] active:brightness-110 disabled:opacity-60">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
                       <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-8 w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white shadow-sm backdrop-blur-xl disabled:opacity-40"><SkipForward className="h-4 w-4" /></button>
                       <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 px-2 text-[11px] font-bold text-white shadow-sm backdrop-blur-xl active:bg-white/30">+10</button>
-                      <label className="flex h-8 items-center gap-1 rounded-full border border-white/40 bg-white/20 px-2 text-[11px] font-bold text-white backdrop-blur-xl">
-                        <span className="sr-only">Tốc độ phát</span>
-                        <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[58px] bg-transparent text-white outline-none">
-                          {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
-                        </select>
-                      </label>
+                      <div className="relative">
+                        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen((open) => !open); }} aria-label="Chọn tốc độ phát" aria-expanded={videoRateMenuOpen} className="flex h-8 min-w-[58px] items-center justify-center gap-1 rounded-full border border-white/40 bg-white/20 px-2 text-[11px] font-bold text-white shadow-sm backdrop-blur-xl">
+                          {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <ChevronDown className="h-3 w-3" />
+                        </button>
+                        {videoRateMenuOpen && (
+                          <div role="menu" aria-label="Tốc độ phát video" className="vl-video-glass-menu absolute bottom-[calc(100%+9px)] right-0 z-[90] w-[142px] p-1.5">
+                            {availableVideoPlaybackRates.map((rate) => (
+                              <button key={rate} type="button" role="menuitemradio" aria-checked={Math.abs(videoPlaybackRate - rate) < 0.01} onPointerDown={(event) => event.stopPropagation()} onClick={() => { applyVideoPlaybackRate(rate); setVideoRateMenuOpen(false); }} className={`vl-video-glass-menu-item ${Math.abs(videoPlaybackRate - rate) < 0.01 ? 'is-selected' : ''}`}>
+                                <span>{rate.toFixed(2).replace(/0$/, '')}x</span><span className="vl-video-glass-menu-check">{Math.abs(videoPlaybackRate - rate) < 0.01 ? '✓' : ''}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                       <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => {
                         const nextMuted = !(videoMuted || savedVolume <= 0);
                         if (nextMuted) {
@@ -1741,12 +1757,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <div className="flex min-w-0 items-center justify-end gap-1.5 text-[10px]">
                 {!videoFullscreen && (
                   <>
-                    <label className={`inline-flex h-7 shrink-0 items-center rounded-full border border-white/30 bg-white/75 px-2 shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
-                      <span className="sr-only">Tốc độ phát</span>
-                      <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Mở danh sách tốc độ phát" title="Tốc độ phát" className={`max-w-[58px] bg-transparent text-[11px] font-black outline-none ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
-                        {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
-                      </select>
-                    </label>
+                    <div className="relative">
+                      <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen((open) => !open); }} aria-label="Chọn tốc độ phát" aria-expanded={videoRateMenuOpen} title="Tốc độ phát" className={`inline-flex h-7 min-w-[58px] shrink-0 items-center justify-center gap-1 rounded-full border border-white/30 bg-white/75 px-2 text-[11px] font-black shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
+                        {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <ChevronDown className="h-3 w-3" />
+                      </button>
+                      {videoRateMenuOpen && (
+                        <div role="menu" aria-label="Tốc độ phát video" className="vl-video-glass-menu absolute bottom-[calc(100%+8px)] right-0 z-[90] w-[142px] p-1.5">
+                          {availableVideoPlaybackRates.map((rate) => (
+                            <button key={rate} type="button" role="menuitemradio" aria-checked={Math.abs(videoPlaybackRate - rate) < 0.01} onPointerDown={(event) => event.stopPropagation()} onClick={() => { applyVideoPlaybackRate(rate); setVideoRateMenuOpen(false); }} className={`vl-video-glass-menu-item ${Math.abs(videoPlaybackRate - rate) < 0.01 ? 'is-selected' : ''}`}>
+                              <span>{rate.toFixed(2).replace(/0$/, '')}x</span><span className="vl-video-glass-menu-check">{Math.abs(videoPlaybackRate - rate) < 0.01 ? '✓' : ''}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     {videoTrack.youtubeVideoId && (
                       <select data-vl-video-quality="true" aria-label="Chất lượng video" title={videoQualityNote || 'Chọn chất lượng video'} value={videoQuality} onChange={(event) => handleVideoQualityChange(event.target.value as MediaQualityMode)} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} className="h-7 max-w-[112px] rounded-full border border-white/60 bg-white/75 px-2 text-[10px] font-extrabold text-blue-950 shadow-sm">
                         {VIDEO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value} className="text-slate-900">{option.label}</option>)}
@@ -1765,25 +1789,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <div className="flex items-center gap-1.5 text-[10px]">
                   {videoFullscreen && (
                     <>
-                    <label className="flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 text-[10px] font-bold text-white">
-                      <span>Khung hình</span>
-                      <select value={videoDisplayMode} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => {
-                        const mode = event.target.value as VideoDisplayMode;
-                        setVideoDisplayMode(mode);
-                        try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ }
-                      }} aria-label="Kích thước hiển thị video toàn màn hình" className="max-w-[112px] bg-transparent text-white outline-none">
-                        <option value="fit" className="bg-slate-900 text-white">Vừa màn hình</option>
-                        <option value="fill" className="bg-slate-900 text-white">Lấp đầy</option>
-                        <option value="stretch" className="bg-slate-900 text-white">Kéo giãn</option>
-                        <option value="original" className="bg-slate-900 text-white">Nguyên tỷ lệ</option>
-                      </select>
-                    </label>
-                    <label className="flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 text-[10px] font-bold text-white">
-                      <span>Tốc độ</span>
-                      <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[76px] bg-transparent text-white outline-none">
-                        {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
-                      </select>
-                    </label>
+
                     </>
                   )}
                   {videoVolumeVisible && (
