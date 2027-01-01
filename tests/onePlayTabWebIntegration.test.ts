@@ -29,7 +29,7 @@ assert.ok(tabWeb.includes('aria-label="Kéo để di chuyển mini-player"'),
 
 assert.ok(tabWeb.includes('Thanh tiến trình video') && tabWeb.includes('min-h-9 items-center justify-end gap-2.5'),
   'Fullscreen controls must place the seek bar below the compact button row.');
-assert.ok(tabWeb.includes('videoFullscreen ? (') && tabWeb.includes('rounded-full border border-white/70 bg-white/15'),
+assert.ok(tabWeb.includes('videoFullscreen ? (') && tabWeb.includes('rounded-full border border-white/30 bg-white/15'),
   'Fullscreen playback must use compact controls instead of the oversized normal-player buttons.');
 
 assert.ok(tabWeb.includes('useVideoPlayerEngine'));
