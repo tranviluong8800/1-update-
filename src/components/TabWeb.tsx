@@ -797,6 +797,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setVideoFullscreenControlsVisible(true);
       window.requestAnimationFrame(() => revealVideoFullscreenControls());
     } else {
+      setVideoSettingsOpen(false);
       videoControlsInteractingRef.current = false;
       setVideoControlsInteracting(false);
       setVideoFullscreenControlsVisible(true);
@@ -1015,41 +1016,35 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
 
   const toggleVideoAutoHide = () => {
-    setVideoAutoHideEnabled((enabled) => {
-      const next = !enabled;
-      persistVideoFlag('vl_video_auto_hide_controls', next);
-      if (videoFullscreenHideTimerRef.current !== null) {
-        window.clearTimeout(videoFullscreenHideTimerRef.current);
-        videoFullscreenHideTimerRef.current = null;
-      }
-      if (next) revealVideoFullscreenControls();
-      else setVideoFullscreenControlsVisible(true);
-      return next;
-    });
+    const next = !videoAutoHideEnabled;
+    setVideoAutoHideEnabled(next);
+    persistVideoFlag('vl_video_auto_hide_controls', next);
+    if (videoFullscreenHideTimerRef.current !== null) {
+      window.clearTimeout(videoFullscreenHideTimerRef.current);
+      videoFullscreenHideTimerRef.current = null;
+    }
+    if (next) revealVideoFullscreenControls();
+    else setVideoFullscreenControlsVisible(true);
   };
 
   const toggleVideoGestures = () => {
-    setVideoGesturesEnabled((enabled) => {
-      const next = !enabled;
-      persistVideoFlag('vl_video_gestures_enabled', next);
-      videoGesturesEnabledRef.current = next;
-      if (!next) {
-        videoGestureRef.current = null;
-        videoPinchGestureRef.current = null;
-        audioTaskManager.endUserMediaVolumeDrag();
-        setVideoSeekDraft(null);
-        setVideoBrightnessDraft(null);
-      }
-      return next;
-    });
+    const next = !videoGesturesEnabled;
+    setVideoGesturesEnabled(next);
+    persistVideoFlag('vl_video_gestures_enabled', next);
+    videoGesturesEnabledRef.current = next;
+    if (!next) {
+      videoGestureRef.current = null;
+      videoPinchGestureRef.current = null;
+      audioTaskManager.endUserMediaVolumeDrag();
+      setVideoSeekDraft(null);
+      setVideoBrightnessDraft(null);
+    }
   };
 
   const toggleVideoRepeat = () => {
-    setVideoRepeatEnabled((enabled) => {
-      const next = !enabled;
-      persistVideoFlag('vl_video_repeat_enabled', next);
-      return next;
-    });
+    const next = !videoRepeatEnabled;
+    setVideoRepeatEnabled(next);
+    persistVideoFlag('vl_video_repeat_enabled', next);
   };
 
   const renderRubyToggle = (label: string, detail: string, enabled: boolean, onToggle: () => void) => (
