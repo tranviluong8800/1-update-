@@ -7862,7 +7862,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 foreground, background, Color.TRANSPARENT,
                 androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
                 Color.BLACK, null));
-            surface.getSubtitleView().setFractionalTextSize(fontSize / 100f);
+            surface.getSubtitleView().setFractionalTextSize(fontSize / 400f);
             result.put("ok", true);
             result.put("fontSize", fontSize);
             result.put("textColor", textColor);
