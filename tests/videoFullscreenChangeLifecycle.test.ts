@@ -57,10 +57,10 @@ assert.ok(tabWeb.includes("{videoVolumeVisible && (")
   'The volume slider must not remain visible when its five-second display window expires.');
 assert.match(tabWeb, /aria-label="Tua video"/,
   'Fullscreen must retain the seek slider.');
-assert.match(tabWeb, /const isFullscreenTap = Boolean\(gesture && !gesture\.mode && videoFullscreen\)/,
-  'A fullscreen tap must be distinguished from a seek, brightness or volume gesture.');
-assert.match(tabWeb, /if \(isFullscreenTap && controlsWereVisible\)[\s\S]*?setVideoFullscreenControlsVisible\(false\)/,
-  'Tapping the fullscreen video while controls are visible must hide them.');
+assert.match(tabWeb, /const isFullscreenTap = Boolean\(gesture && !gesture\.mode && videoFullscreen && !videoTouchLockedRef\.current\)/,
+  'A fullscreen tap must be distinguished from gestures and ignored while touch lock is enabled.');
+assert.match(tabWeb, /if \(!doubleTapHandled && isFullscreenTap && controlsWereVisible[\s\S]*?setVideoFullscreenControlsVisible\(false\)/,
+  'A single fullscreen edge tap may hide controls, while double-tap actions are handled separately.');
 assert.match(tabWeb, /if \(!isFullscreenTap \|\| !controlsWereVisible\) revealVideoFullscreenControls\(\)/,
   'Tapping again while controls are hidden must reveal them without cancelling swipe gestures.');
 assert.match(tabWeb, /const endVideoControlsInteraction = \(revealControls = true\)/,
