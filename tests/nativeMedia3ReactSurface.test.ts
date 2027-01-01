@@ -13,7 +13,7 @@ const boundsStart = plugin.indexOf('public void updateNativeVideoSurfaceBounds(P
 assert.ok(openStart >= 0 && boundsStart > openStart);
 const openMethod = plugin.slice(openStart, boundsStart);
 assert.ok(openMethod.includes('NativeMusicPlaybackService'));
-assert.ok(openMethod.includes('vl.media.START_VIDEO'));
+assert.ok(openMethod.includes('NativeMusicPlaybackService.ACTION_START_VIDEO'));
 assert.ok(!openMethod.includes('NativeVideoPlayerActivity'));
 assert.ok(!openMethod.includes('startActivity('));
 
