@@ -3285,6 +3285,7 @@ export async function nativeUpdateMediaSession(options: {
   durationMs?: number;
   hasNext?: boolean;
   hasPrevious?: boolean;
+  artworkUrl?: string;
 }): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.updateMediaSession) return false;
   try {
