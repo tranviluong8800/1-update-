@@ -40,6 +40,12 @@ assert.ok(browserMediaBridge.indexOf('browserMediaPlaybackPending = true;') >= 0
 assert.ok(browserMediaBridge.indexOf('startForegroundService(') >= 0
   && browserMediaBridge.indexOf('startForegroundService(') < browserMediaBridge.indexOf('mainHandler.post(() ->'),
   'The WebView media foreground service must be requested before queuing the main-thread media update.');
+const inactiveMediaBranchStart = browserMediaBridge.indexOf('} else if (!active || title.isEmpty()) {');
+const inactiveMediaBranchEnd = browserMediaBridge.indexOf('} else {', inactiveMediaBranchStart + 10);
+assert.ok(inactiveMediaBranchStart >= 0 && inactiveMediaBranchEnd > inactiveMediaBranchStart
+  && !browserMediaBridge.slice(inactiveMediaBranchStart, inactiveMediaBranchEnd).includes('browserMediaPlaybackPending = false;'),
+  'An ended callback must keep the pending service ownership marker until main-thread session teardown observes it.');
+
 assert.match(nativeBrowser, /shouldKeepBrowserMediaInBackground\(\)[\s\S]*?browserMediaPlaybackPending[\s\S]*?WebViewMediaKeepAliveService\.isActive\(\)/,
   'Activity.onPause must preserve Chromium when a user-started browser media callback is pending.');
 assert.ok(nativeBrowser.includes('BROWSER_MEDIA_PAUSE_CONFIRMATION_MS = 1800L')
@@ -65,4 +71,4 @@ assert.ok(nativeBrowser.includes('mediaSettings.setMediaPlaybackRequiresUserGest
   && nativeBrowser.includes('current.getSettings().setMediaPlaybackRequiresUserGesture(true)'),
   'Background recovery may disable the WebView gesture gate only after user-started playback and must restore it after a confirmed pause.');
 
-console.log('Assistant media/WebView lifecycle ownership: 27 assertions passed.');
+console.log('Assistant media/WebView lifecycle ownership: 28 assertions passed.');
