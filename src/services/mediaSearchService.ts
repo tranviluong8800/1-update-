@@ -253,8 +253,12 @@ export async function searchYouTubeRelatedPage(
   // Android uses the actual YouTube InnerTube continuation token obtained from
   // ytInitialData. This continues the same search session and does not require a
   // separately configured YouTube Data API key or a fake numeric ?page= value.
+  const relatedQuery = /phim|movie|trailer|full/i.test(cleanQuery)
+    ? cleanQuery
+    : `${cleanQuery} phim`;
+
   if (isNativeAndroid()) {
-    const nativePage = await nativeResolveYouTubeRelatedPage(cleanQuery, pageToken, limit);
+    const nativePage = await nativeResolveYouTubeRelatedPage(relatedQuery, pageToken, limit);
     const nativeItems: MediaTrackItem[] = nativePage.items
       .filter((item) => Boolean(item.videoId && VALID_YT_ID.test(item.videoId)))
       .map((item) => {
@@ -284,6 +288,7 @@ export async function searchYouTubeRelatedPage(
     // its key. A native opaque state is not a Data API pageToken, so don't pass
     // that state to Google's v3 endpoint.
     if (!loadServiceApiKeys().youtube.trim()) {
+      if (nativePage.error) throw new Error(nativePage.error);
       return { items: [], nextPageToken: null };
     }
   }
@@ -296,7 +301,7 @@ export async function searchYouTubeRelatedPage(
     : '';
   const url =
     `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${Math.max(1, Math.min(25, limit))}` +
-    `${tokenParam}&q=${encodeURIComponent(/phim|movie|trailer|full/i.test(cleanQuery) ? cleanQuery : `${cleanQuery} phim`)}&key=${encodeURIComponent(ytKey)}`;
+    `${tokenParam}&q=${encodeURIComponent(relatedQuery)}&key=${encodeURIComponent(ytKey)}`;
   const data = await fetchJsonWithTimeout<{
     nextPageToken?: string;
     items?: Array<{
