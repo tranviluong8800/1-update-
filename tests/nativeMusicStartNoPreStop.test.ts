@@ -36,6 +36,9 @@ assert.ok(service.includes('START_NOT_STICKY'), 'Killed service does not auto-re
 assert.ok(!service.includes('ACTION_START_VIDEO') && !service.includes('startDirectVideo'), 'Music service must not accept or execute direct-video starts.');
 assert.ok(videoService.includes('vl.video.START') && videoService.includes('startDirectVideo(intent)'), 'Direct video starts only in its dedicated service.');
 assert.ok(videoService.includes('vl_native_video_state') && service.includes('vl_native_music_state'), 'Music and video persist separate native playback snapshots.');
+assert.ok(service.includes('stopOtherMediaServiceIfActive("vl_native_video_state", NativeVideoPlaybackService.class)')
+  && videoService.includes('stopOtherMediaServiceIfActive("vl_native_music_state", NativeMusicPlaybackService.class)'),
+  'Starting a new source must stop only the other channel while keeping independent Media3 services.');
 assert.ok(service.includes('vl.media.STOP'), 'MediaSession exposes an explicit Stop action.');
 assert.ok(!service.includes('android.media.MediaPlayer'), 'Legacy Android MediaPlayer engine is removed.');
 

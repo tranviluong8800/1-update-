@@ -388,6 +388,8 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
 
         List<MediaItem> items = new ArrayList<>();
         items.add(mediaItem.build());
+        // Preserve single-active-source playback while using a distinct player.
+        stopOtherMediaServiceIfActive("vl_native_music_state", NativeMusicPlaybackService.class);
         replaceQueue(singleQueue, items, 0, "video", true);
     }
 
@@ -641,6 +643,21 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
                 .getBoolean(KEY_IS_PLAYING, false);
         } catch (Throwable ignored) {
             return false;
+        }
+    }
+
+    private void stopOtherMediaServiceIfActive(String preferencesName, Class<?> serviceClass) {
+        try {
+            JSONArray otherQueue = new JSONArray(
+                getSharedPreferences(preferencesName, MODE_PRIVATE).getString(KEY_QUEUE, "[]")
+            );
+            if (otherQueue.length() == 0) return;
+            Intent stopIntent = new Intent(this, serviceClass);
+            stopIntent.putExtra("control", "stop");
+            stopIntent.putExtra("byUser", false);
+            startService(stopIntent);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not stop previous music session before starting video.", error);
         }
     }
 

@@ -319,6 +319,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             throw new IllegalArgumentException("Danh sách không có URL âm thanh HTTP/HTTPS hợp lệ.");
         }
 
+        // Keep the original one-active-source behavior without sharing players.
+        stopOtherMediaServiceIfActive("vl_native_video_state", NativeVideoPlaybackService.class);
+
         int requestedIndex = intent.getIntExtra("startIndex", 0);
         queueIndex = Math.max(0, Math.min(mediaItems.size() - 1, requestedIndex));
         float requestedVolumePercent = intent.getFloatExtra("volume", 100f);
@@ -516,6 +519,21 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 .getBoolean(KEY_IS_PLAYING, false);
         } catch (Throwable ignored) {
             return false;
+        }
+    }
+
+    private void stopOtherMediaServiceIfActive(String preferencesName, Class<?> serviceClass) {
+        try {
+            JSONArray otherQueue = new JSONArray(
+                getSharedPreferences(preferencesName, MODE_PRIVATE).getString(KEY_QUEUE, "[]")
+            );
+            if (otherQueue.length() == 0) return;
+            Intent stopIntent = new Intent(this, serviceClass);
+            stopIntent.putExtra("control", "stop");
+            stopIntent.putExtra("byUser", false);
+            startService(stopIntent);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not stop previous video session before starting music.", error);
         }
     }
 
