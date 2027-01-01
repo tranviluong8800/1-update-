@@ -269,8 +269,8 @@ public final class NativeMedia3PlaybackInstrumentedTest {
 
             // Fullscreen landscape: use the production MainActivity window/orientation path.
             scenario.onActivity(activity -> {
-                activity.setImmersiveVideoMode(true);
-                activity.setVideoOrientationMode("landscape");
+                activity.setImmersiveVideoMode(true, ignored -> {});
+                activity.setVideoOrientationMode("landscape", ignored -> {});
                 playerViewRef.get().setLayoutParams(new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT));
@@ -280,8 +280,8 @@ public final class NativeMedia3PlaybackInstrumentedTest {
 
             // Restore normal portrait viewport after leaving immersive mode.
             scenario.onActivity(activity -> {
-                activity.setImmersiveVideoMode(false);
-                activity.setVideoOrientationMode("auto");
+                activity.setImmersiveVideoMode(false, ignored -> {});
+                activity.setVideoOrientationMode("auto", ignored -> {});
                 activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
                 playerViewRef.get().setLayoutParams(new FrameLayout.LayoutParams(
                     dp(activity, 320), dp(activity, 180), Gravity.CENTER));
