@@ -257,7 +257,7 @@ export async function searchYouTubeRelatedPage(
     ? cleanQuery
     : `${cleanQuery} phim`;
 
-  if (isNativeAndroid()) {
+  if (isNativeAndroid() && (!pageToken || pageToken.trim().startsWith('{'))) {
     const nativePage = await nativeResolveYouTubeRelatedPage(relatedQuery, pageToken, limit);
     const nativeItems: MediaTrackItem[] = nativePage.items
       .filter((item) => Boolean(item.videoId && VALID_YT_ID.test(item.videoId)))
