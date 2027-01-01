@@ -2374,7 +2374,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     ) : (
                       <p className="rounded-xl border border-amber-200/20 bg-amber-950/25 p-3 text-[10px] leading-relaxed text-amber-100/85">{nativeVideoTracksError || 'Nguồn hiện tại không công khai track phụ đề. YouTube và luồng iframe tự quản lý phụ đề; ứng dụng không thể ép đọc track riêng.'}</p>
                     )}
-                    <p className="text-[9px] text-blue-100/60">Dịch sang tiếng Việt chỉ dùng được khi nguồn có track tiếng Việt hoặc có phụ đề ngoài hợp lệ; chưa tự dịch lời thoại của mọi video.</p>
+                    <p className="text-[9px] text-blue-100/60">Dịch sang tiếng Việt chỉ dùng được khi nguồn có track tiếng Việt hoặc có phụ đề ngoài hợp lệ; chưa tự dịch lời thoại của mọi video. Đồng bộ phụ đề sớm/trễ chưa được triển khai. Các track YouTube do chính YouTube quản lý.</p>
                   </section>
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">ÂM THANH</h3>
