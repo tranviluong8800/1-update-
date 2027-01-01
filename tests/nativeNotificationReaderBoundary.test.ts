@@ -79,6 +79,10 @@ const media3 = readFileSync(
   resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java'),
   'utf8',
 );
+const videoMedia3 = readFileSync(
+  resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java'),
+  'utf8',
+);
 const historyUi = readFileSync(resolve(process.cwd(), 'src/components/TabHistory.tsx'), 'utf8');
 const repeatWorker = readFileSync(
   resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/UnansweredMessageReminderWorker.java'),
@@ -133,8 +137,10 @@ assert.ok(audioCoordinator.includes('NotificationTtsQueue.isSpeakingOrEchoCooldo
 assert.ok(notificationTts.includes('coordinator.isAssistantSpeechActive()')
   && notificationTts.includes('coordinator.isCommandMicBusy()'),
   'Notification Reader TTS must wait for active Assistant speech and command listening.');
-assert.ok(media3.includes('coordinator.setMediaPlayingState(mediaIsPlaying)')
-  && media3.includes('coordinator.setMediaPlayingState(false)'),
+assert.ok(media3.includes('coordinator.setMediaPlayingState(mediaIsPlaying || isOtherMediaServicePlaying())')
+  && videoMedia3.includes('coordinator.setMediaPlayingState(mediaIsPlaying || isOtherMediaServicePlaying())')
+  && media3.includes('coordinator.setMediaPlayingState(isOtherMediaServicePlaying())')
+  && videoMedia3.includes('coordinator.setMediaPlayingState(isOtherMediaServicePlaying())'),
   'Media3 playback and service teardown must update the shared assistant audio coordinator.');
 assert.ok(listenerNative.includes('markRecentNotificationAssistantWorkBackgroundHandled')
   && listenerNative.includes('"assistantWorkBackgroundHandled"'),

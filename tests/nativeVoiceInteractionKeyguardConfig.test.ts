@@ -106,9 +106,9 @@ const directNativeCommandEnd = videoEngine.indexOf('\n    if (command.type === \
 assert.ok(directNativeCommandStart >= 0 && directNativeCommandEnd > directNativeCommandStart,
   'Direct Media3 playback must have its own command-routing branch before the iframe-only handler.');
 const directNativeCommandBlock = videoEngine.slice(directNativeCommandStart, directNativeCommandEnd);
-assert.ok(directNativeCommandBlock.includes('nativeControlMusicPlayback(command.type'),
+assert.ok(directNativeCommandBlock.includes('nativeControlVideoPlayback(command.type'),
   'React play/pause controls must reach the shared Media3 session for direct video.');
-assert.ok(directNativeCommandBlock.includes("nativeControlMusicPlayback('seek'") &&
+assert.ok(directNativeCommandBlock.includes("nativeControlVideoPlayback('seek'") &&
   directNativeCommandBlock.includes('positionMs: Math.max(0, Math.round(command.seconds * 1000))'),
   'React seek controls must reach the shared Media3 session for direct video.');
 assert.ok(directNativeCommandBlock.includes('audioTaskManager.notifyMediaPlaybackState'),

@@ -20,7 +20,7 @@ import java.util.Locale;
  * Resolves a local Android document URI into a seekable file owned by this app.
  *
  * SAF/Gallery grants belong to the receiving app process. Media3 playback is
- * owned by NativeMusicPlaybackService, so copying the document here removes
+ * owned by NativeVideoPlaybackService, so copying the document here removes
  * any dependency on forwarding a temporary provider grant across components.
  */
 public final class LocalVideoSourceResolver {

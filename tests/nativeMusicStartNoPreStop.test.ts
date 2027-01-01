@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 const service = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+const videoService = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java', 'utf8');
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 const gradle = readFileSync('android/app/build.gradle', 'utf8');
@@ -21,7 +22,7 @@ assert.ok(!stopOwner.includes('nativeControlMusicPlayback'), 'The store must not
 assert.ok(stopOwner.includes("emitCommand({ target: 'music', type: 'stop' })"), 'Music stop routes through its engine owner.');
 assert.ok(stopOwner.includes("emitCommand({ target: 'video', type: 'stop' })"), 'Video gets stopped on source changes.');
 
-assert.ok(service.includes('extends MediaSessionService'), 'One MediaSessionService owns Android playback.');
+assert.ok(service.includes('extends MediaSessionService') && videoService.includes('extends MediaSessionService'), 'Music and video each own an independent MediaSessionService.');
 assert.ok(service.includes('private ExoPlayer player;'), 'Service owns the only native ExoPlayer.');
 assert.ok(service.includes('new ExoPlayer.Builder(this, renderersFactory)'), 'Media3 ExoPlayer is constructed once with the selected video decoder preference.');
 assert.ok(service.includes('new MediaSession.Builder(this, player)'), 'MediaSession is bound to that same player.');
@@ -32,12 +33,14 @@ assert.ok(service.includes('try { active.clearMediaItems(); }'), 'Queue clearing
 assert.ok(service.includes('ExoPlayer oldPlayer = player;\n        player = null;'), 'Destroy detaches the player before independent release steps.');
 assert.ok(service.includes('active.clearMediaItems()'), 'Stop clears the playing queue and releases the audio item.');
 assert.ok(service.includes('START_NOT_STICKY'), 'Killed service does not auto-resurrect stale music.');
-assert.ok(service.includes('vl.media.START_VIDEO'), 'Direct video source uses the shared ExoPlayer.');
+assert.ok(!service.includes('ACTION_START_VIDEO') && !service.includes('startDirectVideo'), 'Music service must not accept or execute direct-video starts.');
+assert.ok(videoService.includes('vl.video.START') && videoService.includes('startDirectVideo(intent)'), 'Direct video starts only in its dedicated service.');
+assert.ok(videoService.includes('vl_native_video_state') && service.includes('vl_native_music_state'), 'Music and video persist separate native playback snapshots.');
 assert.ok(service.includes('vl.media.STOP'), 'MediaSession exposes an explicit Stop action.');
 assert.ok(!service.includes('android.media.MediaPlayer'), 'Legacy Android MediaPlayer engine is removed.');
 
 assert.ok(manifest.includes('android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'), 'Android 14 FGS media permission exists.');
-assert.ok(manifest.includes('androidx.media3.session.MediaSessionService'), 'Manifest registers the Media3 session action.');
+assert.ok(manifest.includes('androidx.media3.session.MediaSessionService') && manifest.includes('.NativeVideoPlaybackService'), 'Manifest registers both independent Media3 services.');
 assert.ok(manifest.includes('.NativeVideoPlayerActivity'), 'Native PlayerView Activity is declared.');
 assert.ok(gradle.includes('media3-exoplayer:') && gradle.includes('media3-session:') && gradle.includes('media3-ui:'), 'Media3 dependencies are added.');
 
@@ -52,7 +55,7 @@ assert.ok(activity.includes('controller.setPlaybackSpeed(downPlaybackSpeed)'), '
 assert.ok(activity.includes('setWindowBrightness(value)'), 'Left-side swipe adjusts per-window brightness.');
 assert.ok(activity.includes('setStreamVolume(AudioManager.STREAM_MUSIC'), 'Right-side swipe adjusts system media volume.');
 assert.ok(activity.includes('controller.seekTo(previewPositionMs)'), 'Horizontal swipe commits a seek.');
-assert.ok(activity.includes('stopIntent.putExtra("control", "stop")'), 'Video Activity sends an explicit STOP to the shared service on exit.');
+assert.ok(activity.includes('stopIntent.putExtra("control", "stop")') && activity.includes('NativeVideoPlaybackService.class'), 'Video Activity sends an explicit STOP only to its dedicated video service on exit.');
 assert.ok(activity.includes('startService(stopIntent)'), 'STOP is delivered before releasing the Activity controller.');
 assert.ok(activity.includes('if (isFinishing() || isDestroyed())'), 'Late MediaController connection cannot touch a destroyed Activity.');
 assert.ok(activity.includes('if (controlsVisible && !scrubbing)'), 'Controls auto-hide while paused as well as while playing.');
@@ -120,5 +123,5 @@ assert.ok(bubbleMusicBlock.includes('MainActivity.EXTRA_SKIP_AUTO_LISTEN'), 'Flo
 assert.ok(!bubbleMusicBlock.includes('launchMusicPlaybackNative'), 'Floating bubble no longer launches a separate external music player directly.');
 assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
 assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
-assert.ok(videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video participates in assistant/media-task pause and stop routing.');
-console.log('Media3 single-owner, Android direct-stream-only music, deterministic Stop, Android direct-stream policy, direct video, gestures and fullscreen regression passed.');
+assert.ok(videoEngine.includes('nativeControlVideoPlayback') && !videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video controls only its own service and cannot stop or pause music.');
+console.log('Independent Media3 music/video services, Android direct-stream-only music, deterministic Stop, direct video, gestures and fullscreen regression passed.');

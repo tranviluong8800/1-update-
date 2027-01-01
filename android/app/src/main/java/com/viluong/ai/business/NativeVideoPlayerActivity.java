@@ -64,7 +64,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * PlayerView is only a surface/controller. The sole ExoPlayer lives in
- * NativeMusicPlaybackService and is shared with background music playback.
+ * NativeVideoPlaybackService owns its own Media3 session, independent of background music playback.
  */
 public final class NativeVideoPlayerActivity extends Activity {
     public static final String EXTRA_ENTER_PIP_ON_CONNECT = "vl_enter_pip_on_connect";
@@ -820,8 +820,8 @@ public final class NativeVideoPlayerActivity extends Activity {
             return;
         }
         if (titleView != null) titleView.setText(source.title);
-        Intent serviceIntent = new Intent(this, NativeMusicPlaybackService.class);
-        serviceIntent.setAction(NativeMusicPlaybackService.ACTION_START_VIDEO);
+        Intent serviceIntent = new Intent(this, NativeVideoPlaybackService.class);
+        serviceIntent.setAction(NativeVideoPlaybackService.ACTION_START_VIDEO);
         serviceIntent.putExtra("uri", source.uri.toString());
         serviceIntent.putExtra("title", source.title);
         if (source.mimeType != null && !source.mimeType.trim().isEmpty()) {
@@ -858,7 +858,7 @@ public final class NativeVideoPlayerActivity extends Activity {
 
     private void connectSession() {
         SessionToken token = new SessionToken(
-            this, new ComponentName(this, NativeMusicPlaybackService.class)
+            this, new ComponentName(this, NativeVideoPlaybackService.class)
         );
         controllerFuture = new MediaController.Builder(this, token).buildAsync();
         controllerFuture.addListener(() -> {
@@ -1228,7 +1228,7 @@ public final class NativeVideoPlayerActivity extends Activity {
             // Deliver STOP directly to the service before this Activity releases
             // its MediaController. A fire-and-forget session future can be lost
             // during Activity teardown on some OEM builds.
-            Intent stopIntent = new Intent(this, NativeMusicPlaybackService.class);
+            Intent stopIntent = new Intent(this, NativeVideoPlaybackService.class);
             stopIntent.putExtra("control", "stop");
             stopIntent.putExtra("byUser", true);
             startService(stopIntent);
