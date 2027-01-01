@@ -481,8 +481,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                       reportMediaPlaybackError(error, 'useVideoPlayerEngine.onReady.play');
                     }
                   };
-                  const startPlaybackWithRetries = () => {
-                    startPlayback();
+                  const schedulePlaybackRetries = () => {
                     [350, 900, 1700].forEach((delay) => {
                       const timer = window.setTimeout(() => {
                         autoplayRetryTimersRef.current.delete(timer);
@@ -493,13 +492,19 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   };
                   if (isNativeAndroid() && singleWebViewYouTube) {
                     void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
-                      if (ready) startPlaybackWithRetries();
-                      else _updateChannelTelemetry('video', {
+                      if (ready) {
+                        // Keep the first Play immediately behind the confirmed native handshake.
+                        startPlayback();
+                        schedulePlaybackRetries();
+                      } else _updateChannelTelemetry('video', {
                         isPlaying: false, isLoading: false,
                         errorMessage: 'Android chưa sẵn sàng giữ phiên phát video trong nền.',
                       });
                     });
-                  } else startPlaybackWithRetries();
+                  } else {
+                    startPlayback();
+                    schedulePlaybackRetries();
+                  }
                 } else {
                   event.target.pauseVideo();
                 }

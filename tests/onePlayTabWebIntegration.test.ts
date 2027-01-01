@@ -87,9 +87,11 @@ assert.ok(nativeBridge.includes('continuationToken?: string')
   && nativeBridge.includes('nextPageToken?: string | null'),
   'The Capacitor bridge must pass through an opaque YouTube continuation token.');
 assert.ok(nativePlugin.includes('public void resolveYouTubeRelatedPage')
-  && nativePlugin.includes('fetchInitialYouTubeContinuationState(query)')
+  && nativePlugin.includes('fetchYouTubeInitialRelatedPage(query, limit)')
+  && nativePlugin.includes('fetchYouTubeInitialInnerTubeSearchPage')
   && nativePlugin.includes('https://www.youtube.com/youtubei/v1/search')
   && nativePlugin.includes('payload.put("continuation", token)')
+  && nativePlugin.includes('payload.put("query", query)')
   && nativePlugin.includes('INNERTUBE_CONTEXT')
   && nativePlugin.includes('findYouTubeContinuationToken(response)')
   && nativePlugin.includes('nextPageToken'),
