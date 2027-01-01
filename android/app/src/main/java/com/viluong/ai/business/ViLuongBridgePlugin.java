@@ -1844,9 +1844,20 @@ public class ViLuongBridgePlugin extends Plugin {
             String mimeType = returned.getType();
             if (mimeType == null || mimeType.trim().isEmpty()
                     || "application/octet-stream".equalsIgnoreCase(mimeType.trim())) {
-                mimeType = getContext().getContentResolver().getType(selectedUri);
+                try {
+                    mimeType = getContext().getContentResolver().getType(selectedUri);
+                } catch (Throwable mimeError) {
+                    Log.w(TAG, "Selected video provider did not disclose MIME type.", mimeError);
+                }
             }
+            if (mimeType == null || mimeType.trim().isEmpty()
+                    || "application/octet-stream".equalsIgnoreCase(mimeType.trim())) {
+                mimeType = "video/*";
+            }
+
             String title = selectedUri.getLastPathSegment();
+            // Display-name metadata is optional. Some cloud/OEM providers support
+            // openInputStream() but throw from query(); still allow playback.
             try (Cursor cursor = getContext().getContentResolver().query(
                     selectedUri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME},
                     null, null, null)) {
@@ -1857,6 +1868,8 @@ public class ViLuongBridgePlugin extends Plugin {
                         if (displayName != null && !displayName.trim().isEmpty()) title = displayName.trim();
                     }
                 }
+            } catch (Throwable nameError) {
+                Log.w(TAG, "Selected video provider did not disclose display name.", nameError);
             }
 
             Activity activity = getActivity();
