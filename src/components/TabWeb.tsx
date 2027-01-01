@@ -1963,8 +1963,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
               </div>
 
-            </div>
-
 
             <div className="vl-video-progress-glass vl-video-inline-progress-row mt-2 flex min-w-0 items-center gap-2 text-[9px] font-semibold tabular-nums text-blue-950/80">
               <span className="w-9 shrink-0 text-left">{formatMediaClock(video.currentTimeSec)}</span>
