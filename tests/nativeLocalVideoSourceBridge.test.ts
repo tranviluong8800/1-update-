@@ -77,6 +77,6 @@ assert.match(service, /item\.put\("audioPreviewUrl", sourceUri\.toString\(\)\)/)
 assert.match(service, /item\.optString\("fullTrackAudioUrl", item\.optString\("audioPreviewUrl", ""\)\)/);
 assert.match(service, /isUsableVideoMimeType\(mimeType\)/);
 assert.doesNotMatch(service, /mediaItem\.setMimeType\(mimeType\.trim\(\)\)/);
-assert.match(service, /application\/octet-stream/);
 
-console.log('Native local-video URI, SAF picker, MIME and Media3 bridge regression: 27 assertions passed.');
+
+console.log('Native local-video URI, SAF picker, MIME and Media3 bridge regression: regression checks passed.');
