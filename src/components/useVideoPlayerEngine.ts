@@ -37,6 +37,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const pauseRequestedByInterruptRef = useRef(false);
   // Distinguish an explicit user pause from Chromium's transient WebView lifecycle pause.
   const pauseRequestedByUserRef = useRef(false);
+  const pauseRequestedByCommandRef = useRef(false);
   // Invalidates delayed background-resume callbacks after any newer playback intent/state.
   const lifecycleResumeGenerationRef = useRef(0);
   const directNativeVideoRef = useRef(false);
@@ -52,6 +53,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     lifecycleResumeGenerationRef.current += 1;
     if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
     pauseRequestedByInterruptRef.current = false;
+    pauseRequestedByCommandRef.current = false;
     isPlayingRef.current = false;
     readyRef.current = false;
     if (playerRef.current) {
@@ -453,6 +455,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 }
                 pauseRequestedByInterruptRef.current = false;
                 pauseRequestedByUserRef.current = false;
+                pauseRequestedByCommandRef.current = false;
                 const duration = event.target.getDuration();
                 audioTaskManager.notifyMediaPlaybackState(true, false);
                 _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, durationSec: Number.isFinite(duration) && duration > 0 ? duration : undefined, errorMessage: null, endedAtMs: null });
@@ -460,8 +463,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               else if (event.data === 2) {
                 const pauseGeneration = ++lifecycleResumeGenerationRef.current;
                 const userPaused = pauseRequestedByUserRef.current;
+                const commandPaused = pauseRequestedByCommandRef.current;
                 const interrupted = pauseRequestedByInterruptRef.current;
                 pauseRequestedByUserRef.current = false;
+                pauseRequestedByCommandRef.current = false;
                 pauseRequestedByInterruptRef.current = false;
 
                 const commitPausedState = () => {
@@ -482,7 +487,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
                 };
 
-                if (isNativeAndroid() && singleWebViewYouTube && !userPaused && !interrupted) {
+                if (isNativeAndroid() && singleWebViewYouTube && !userPaused && !commandPaused && !interrupted) {
                   // YouTube can emit PAUSED just before Android publishes onPause and
                   // before document.hidden changes. Do not classify that first snapshot
                   // as a real user pause; confirm the Activity state after a short grace.
@@ -535,6 +540,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
 
                 commitPausedState();
               } else if (event.data === 0) {
+                lifecycleResumeGenerationRef.current += 1;
+                pauseRequestedByCommandRef.current = false;
                 if (isNativeAndroid() && singleWebViewYouTube) {
                   void nativeSetWebViewMediaPlaybackActive(false);
                   nativeClearMediaSession();
@@ -562,6 +569,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
             },
             onError: (event) => {
               if (cancelled) return;
+              lifecycleResumeGenerationRef.current += 1;
+              pauseRequestedByCommandRef.current = false;
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
               const error = new Error('YouTube IFrame playback error code ' + String(event.data));
@@ -656,6 +665,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       return;
     }
     if (command.type === 'loadTrack') {
+      lifecycleResumeGenerationRef.current += 1;
+      pauseRequestedByCommandRef.current = false;
       const nextTrack = command.track;
       if (!nextTrack.youtubeVideoId) return;
       if (!playerRef.current || !readyRef.current) {
@@ -703,10 +714,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (command.type === 'play') {
         lifecycleResumeGenerationRef.current += 1;
         pauseRequestedByUserRef.current = false;
+        pauseRequestedByCommandRef.current = false;
         try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
       } else {
         lifecycleResumeGenerationRef.current += 1;
         pauseRequestedByUserRef.current = Boolean(command.byUser);
+        pauseRequestedByCommandRef.current = true;
         try {
           playerRef.current.pauseVideo();
           _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
