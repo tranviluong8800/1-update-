@@ -48,7 +48,9 @@ assert.ok(music.includes("setMediaViewMode('hidden')") && music.includes('onClos
 assert.ok(music.includes('stopMusic(true, true)'), 'An explicit Stop control remains available separately from hiding the screen.');
 
 // OnePlay owns a separate fullscreen portal and no longer depends on opening the browser page.
-assert.ok(onePlay.includes('standalonePlayerMode?: boolean') && onePlay.includes("if (!standalonePlayerMode || !videoTrack"), 'OnePlay has an explicit standalone mode.');
+assert.ok(onePlay.includes('standalonePlayerMode?: boolean')
+  && onePlay.includes("if (!standalonePlayerMode || !playerState.video.currentTrack"),
+  'OnePlay has an explicit standalone mode independent of a Web-page route.');
 assert.ok(onePlay.includes('setUnifiedVideoFullscreen(true)'), 'Standalone OnePlay opens its own fullscreen surface.');
 assert.ok(onePlay.includes('aria-label={standalonePlayerMode ? "OnePlay độc lập"'), 'The standalone surface is not labelled as a Web-tab player.');
 assert.ok(onePlay.includes('onCloseStandalonePlayer?.()'), 'OnePlay Back/Close returns from the app-level player route.');
