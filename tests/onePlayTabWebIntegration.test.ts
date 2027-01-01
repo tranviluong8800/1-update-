@@ -70,6 +70,19 @@ assert.ok(nativePlugin.includes('public void resolveYouTubeRelatedPage')
   && nativePlugin.includes('findYouTubeContinuationToken(response)')
   && nativePlugin.includes('nextPageToken'),
   'Native Android must request real InnerTube continuation pages and return the next continuation token.');
+assert.ok(nativePlugin.includes('continuationItemViewModel')
+  && nativePlugin.includes('innertubeCommand')
+  && nativePlugin.includes('readYouTubeCommandToken'),
+  'Continuation parsing must support the newer nested continuationItemViewModel token shape, not only legacy renderers.');
+assert.ok(nativePlugin.includes('LOCKUP_CONTENT_TYPE_VIDEO')
+  && nativePlugin.includes('lockupViewModel.optString("contentId"')
+  && nativePlugin.includes('firstYouTubeLockupThumbnail')
+  && nativePlugin.includes('shortsLockupViewModel'),
+  'Related-page parsing must recognize current lockup video results and Shorts instead of dropping non-videoRenderer entries.');
+assert.ok(nativePlugin.includes('findPrimaryYouTubeSearchContinuation')
+  && nativePlugin.includes('twoColumnSearchResultsRenderer')
+  && nativePlugin.includes('primaryContents'),
+  'The initial page must take its continuation token from the primary search-results list rather than unrelated page sections.');
 assert.ok(!nativePlugin.includes('&page=" + safePage')
   && !mediaSearch.includes("'native:2'"),
   'Pagination must not rely on the unsupported numeric page parameter.');
