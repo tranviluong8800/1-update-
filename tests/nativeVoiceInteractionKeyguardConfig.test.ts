@@ -170,7 +170,7 @@ assert.ok(nativeMedia.includes('ACTION_START_VIDEO') && nativeMedia.includes('st
   && nativeMedia.includes('vl_native_video_state'),
   'Direct video must be accepted and persisted by its dedicated Native Media3 service.');
 assert.ok(nativeMusicMedia.includes('startMusicQueue(intent)') &&
-  nativeMusicMedia.includes('replaceQueue(accepted, mediaItems, queueIndex, "music", true)')
+  nativeMusicMedia.includes('replaceQueue(accepted, mediaItems, queueIndex, "music", true, requestedPositionMs)')
   && !nativeMusicMedia.includes('ACTION_START_VIDEO'),
-  'Authorized full music tracks must be started by the independent music-only Media3 service.');
+  'Authorized full music tracks must be started by the independent music-only Media3 service and restore their saved position.');
 console.log('Assistant music/video to Media3 routing: 8 assertions passed.');
