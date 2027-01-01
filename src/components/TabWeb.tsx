@@ -93,6 +93,7 @@ interface TabWebProps {
   onOpenMiniBrowser: (query?: string) => void;
   onCloseMiniBrowser: () => void;
   onHideMediaPlayer?: () => void;
+  onShowMediaPlayer?: () => void;
   miniBrowserRef: React.RefObject<AssistantMiniBrowserHandle | null>;
   activeEmbed: ActiveEmbedState | null;
   onSetActiveEmbed: React.Dispatch<React.SetStateAction<ActiveEmbedState | null>>;
@@ -115,6 +116,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   onOpenMiniBrowser,
   onCloseMiniBrowser,
   onHideMediaPlayer,
+  onShowMediaPlayer,
   miniBrowserRef,
   activeEmbed,
   onSetActiveEmbed,
@@ -261,6 +263,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
       lastOpenedAt = now;
       const title = String(payload?.title || 'Video từ bộ nhớ máy').trim() || 'Video từ bộ nhớ máy';
       const mimeType = String(payload?.mimeType || 'video/*').trim() || 'video/*';
+      // Taking a video from Gallery must switch away from the blank full-screen
+      // Mini Browser layer and explicitly reveal the One Play surface.
+      onShowMediaPlayer?.();
+      onCloseMiniBrowser();
+      onSetActiveEmbed(null);
+      setVideoHeadphoneMode(false);
       const localTrack = {
         id: `local-video-${now}`,
         kind: 'movie' as const,
