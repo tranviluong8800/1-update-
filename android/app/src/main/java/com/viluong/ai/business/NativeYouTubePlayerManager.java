@@ -150,7 +150,11 @@ public final class NativeYouTubePlayerManager {
                     if ("ready".equals(data.optString("event"))) pageReady = true;
                     String event = data.optString("event", "");
                     boolean playing = data.optBoolean("playing", false);
-                    if (playing) {
+                    boolean buffering = "state".equals(event)
+                        && data.optInt("playerState", -1) == 3;
+                    if (playing || buffering) {
+                        // Buffering is still an active user-started playback session:
+                        // keep the foreground lease while YouTube fetches the next segment.
                         setPlaybackActive(true);
                     } else if ("error".equals(event)
                             || ("state".equals(event) && data.optInt("playerState", -1) == 0)

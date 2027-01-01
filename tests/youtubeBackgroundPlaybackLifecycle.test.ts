@@ -161,6 +161,10 @@ assert.ok(nativeActivityPauseCall >= 0
   && nativeActivityPauseCall < activityPause.indexOf('super.onPause();'),
   'The dedicated native YouTube WebView must be marked backgrounded before Android delivers lifecycle PAUSED callbacks');
 
+assert.ok(nativeYouTubeManager.includes('boolean buffering = "state".equals(event)')
+  && nativeYouTubeManager.includes('if (playing || buffering)'),
+  'A user-started YouTube session must retain its foreground lease while the iframe is buffering');
+
 assert.ok(nativeYouTubeManager.includes('private int backgroundResumeGeneration = 0;')
   && nativeYouTubeManager.includes('scheduleBackgroundResume(owner, generation, 300L)')
   && nativeYouTubeManager.includes('scheduleBackgroundResume(owner, generation, 900L)')
