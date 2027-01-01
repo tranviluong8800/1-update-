@@ -1941,8 +1941,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3"><div className="mb-2 text-[11px] font-bold text-white">Bước tua nhanh</div><div className="flex gap-2">{[5, 10, 30].map((step) => <button key={step} type="button" aria-pressed={videoSeekStep === step} onClick={() => { setVideoSeekStep(step); try { localStorage.setItem('vl_video_seek_step', String(step)); } catch { /* Optional preference. */ } }} className="flex-1 rounded-xl border border-white/20 bg-white/5 px-2 py-2 text-[10px] font-bold text-white">{step} giây</button>)}</div></div>
                   </section>
                   <section className="space-y-2">
-                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">ĐIỀU KHIỂN</h3>
-                    {renderRubyToggle('Điều khiển bằng cử chỉ', 'Vuốt để tua, chỉnh sáng/âm lượng; chụm để phóng to', videoGesturesEnabled, toggleVideoGestures)}
+                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">ĐIỀU KHIỂN BẰNG CỬ CHỈ</h3>
+                    {renderRubyToggle('Điều khiển bằng cử chỉ', 'Vuốt ngang để tua, vuốt dọc trái chỉnh sáng, phải chỉnh âm lượng; chụm để phóng to', videoGesturesEnabled, toggleVideoGestures)}
+                    <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Khi tắt, thao tác vuốt/chụm không thay đổi video. Các nút phát, tua và âm lượng trên thanh điều khiển vẫn hoạt động.</p>
+                  </section>
+                  <section className="space-y-2">
+                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">PHỤ ĐỀ & NGÔN NGỮ</h3>
+                    <p className="rounded-xl border border-amber-200/20 bg-amber-950/25 p-3 text-[10px] leading-relaxed text-amber-100/85">Chọn track phụ đề, ngôn ngữ, cỡ/màu chữ, đồng bộ và dịch phụ đề chưa được tích hợp thống nhất với YouTube/iframe. Tao không đặt công tắc giả ở đây.</p>
+                  </section>
+                  <section className="space-y-2">
+                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">ÂM THANH</h3>
+                    <p className="rounded-xl border border-sky-100/20 bg-slate-900/45 p-3 text-[10px] leading-relaxed text-blue-100/80">Âm lượng phát hiện tại đồng bộ với âm lượng media Android. Chọn nhiều track âm thanh, tăng âm lượng vượt mức hệ thống và cân bằng loudness chưa hỗ trợ đồng nhất với mọi nguồn video.</p>
                   </section>
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">MÀN HÌNH</h3>
