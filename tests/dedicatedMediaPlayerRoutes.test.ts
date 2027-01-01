@@ -120,3 +120,14 @@ assert.ok(nativeBridge.includes('ViLuongBridge.isOverlayPermissionGranted()') &&
 assert.ok(bridgePlugin.includes('public void showNativeVideoOverlay(PluginCall call)') && bridgePlugin.includes('FloatingBubbleService.showVideoOverlay(context)'), 'The bridge must show the existing service overlay, not create a second service.');
 assert.ok(floatingService.includes('TYPE_APPLICATION_OVERLAY') && floatingService.includes('new ComponentName(this, NativeVideoPlaybackService.class)'), 'The overlay must use Android application-overlay windows and the existing shared local Media3 session.');
 assert.ok(!bridgePlugin.includes('startService(new Intent(context, NewVideoOverlayService.class))'), 'No duplicate video overlay service may be introduced.');
+
+
+// Collapsed mini-player transport buttons sit tightly beside Play and use the ruby-glass treatment.
+const collapsedControlsStart = onePlay.indexOf('{videoPopupCollapsed && (');
+const collapsedControlsEnd = onePlay.indexOf('\n            <div data-vl-video-controls-bottom=', collapsedControlsStart);
+const collapsedControls = onePlay.slice(collapsedControlsStart, collapsedControlsEnd);
+assert.ok(collapsedControls.includes('justify-center gap-2.5'), 'Previous/Play/Next controls must be grouped together, not spread to the far edges.');
+assert.equal((collapsedControls.match(/vl-video-ruby-button !rounded-full h-7 w-7 shrink-0/g) || []).length, 2,
+  'Both previous and next buttons must use the red ruby liquid-glass style.');
+assert.ok(collapsedControls.includes('handlePreviousVideoTrack') && collapsedControls.includes('handleNextVideoTrack'),
+  'The ruby buttons must retain their previous/next track actions.');
