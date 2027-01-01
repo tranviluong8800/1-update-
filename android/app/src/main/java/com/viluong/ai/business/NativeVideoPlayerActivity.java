@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.content.res.Configuration;
 import android.media.AudioManager;
@@ -19,10 +20,13 @@ import android.util.Rational;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.GestureDetector;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.provider.Settings;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.ScrollView;
@@ -103,11 +107,14 @@ public final class NativeVideoPlayerActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int touchSlop;
     private GestureDetector gestureDetector;
+    private ScaleGestureDetector scaleGestureDetector;
+    private boolean pinchInProgress = false;
+    private float pinchScale = 1f;
     private float downPlaybackSpeed = 1f;
     private boolean suppressNextTap = false;
     private boolean controlsVisible = true;
     private boolean scrubbing = false;
-    private boolean immersive = true;
+    private boolean immersive = false;
     private boolean zoomMode = false;
     private boolean longPressActive = false;
     private boolean stopRequested = false;
@@ -195,6 +202,36 @@ public final class NativeVideoPlayerActivity extends Activity {
             }
         });
         gestureDetector.setIsLongpressEnabled(false);
+        scaleGestureDetector = new ScaleGestureDetector(this,
+            new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScaleBegin(ScaleGestureDetector detector) {
+                    pinchInProgress = true;
+                    handler.removeCallbacks(longPress);
+                    if (longPressActive) {
+                        try {
+                            if (controller != null && controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+                                controller.setPlaybackSpeed(downPlaybackSpeed);
+                            }
+                        } catch (Throwable ignored) {}
+                        longPressActive = false;
+                        if (speedBadge != null) speedBadge.setVisibility(View.GONE);
+                    }
+                    gestureMode = 5;
+                    handler.removeCallbacks(hideControls);
+                    return true;
+                }
+                @Override public boolean onScale(ScaleGestureDetector detector) {
+                    if (playerView == null) return false;
+                    pinchScale = clampFloat(pinchScale * detector.getScaleFactor(), 1f, 3f);
+                    playerView.setScaleX(pinchScale);
+                    playerView.setScaleY(pinchScale);
+                    showGestureHint("ZOOM  " + Math.round(pinchScale * 100f) + "%");
+                    return true;
+                }
+                @Override public void onScaleEnd(ScaleGestureDetector detector) {
+                    // Keep the gesture claimed until the final pointer is lifted.
+                }
+            });
         // Ensure hardware volume buttons adjust the active Media3 music stream on
         // vendor ROMs that otherwise attach them to the notification/ring stream.
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
@@ -212,7 +249,8 @@ public final class NativeVideoPlayerActivity extends Activity {
         startIncomingVideoPlayback(getIntent());
         refreshPictureInPictureParams();
         connectSession();
-        enterImmersiveMode();
+        // Start with system bars visible. Fullscreen is an explicit, independent action.
+        immersive = false;
         handler.postDelayed(this::updateProgress, 400L);
     }
 
@@ -306,13 +344,31 @@ public final class NativeVideoPlayerActivity extends Activity {
         fullscreen.setOnClickListener(v -> toggleImmersive());
         topBar.addView(fullscreen);
 
-        TextView settings = button("⚙");
-        settings.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        TextView rotate = button("↻");
+        rotate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);
+        rotate.setContentDescription("Xoay video 90 độ");
+        rotate.setOnClickListener(v -> rotateVideoManually());
+        rotate.setOnLongClickListener(v -> {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            showGestureHint("Đã bật xoay theo cài đặt điện thoại");
+            setControlsVisible(true);
+            return true;
+        });
+        LinearLayout.LayoutParams rotateParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        rotateParams.setMargins(dp(3), 0, dp(3), 0);
+        topBar.addView(rotate, rotateParams);
+
+        ImageView settings = new ImageView(this);
+        settings.setImageResource(R.drawable.ic_player_settings);
+        settings.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        settings.setPadding(dp(11), dp(10), dp(11), dp(10));
         settings.setContentDescription("Cài đặt trình phát");
         settings.setBackground(rubySettingsBackground());
+        settings.setClickable(true);
+        settings.setFocusable(true);
         settings.setOnClickListener(v -> showPlayerSettings());
         LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(dp(46), dp(42));
-        settingsParams.setMargins(dp(6), 0, dp(6), 0);
+        settingsParams.setMargins(dp(4), 0, dp(4), 0);
         topBar.addView(settings, settingsParams);
 
         root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
@@ -827,6 +883,20 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private boolean onGesture(View view, MotionEvent event) {
+        if (scaleGestureDetector != null) scaleGestureDetector.onTouchEvent(event);
+        if (pinchInProgress || event.getPointerCount() > 1) {
+            handler.removeCallbacks(longPress);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP
+                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                pinchInProgress = false;
+                gestureMode = 0;
+                handler.postDelayed(() -> {
+                    if (gestureHint != null) gestureHint.setVisibility(View.GONE);
+                }, 900L);
+                scheduleHideControls();
+            }
+            return true;
+        }
         boolean gesturesEnabled = getSharedPreferences("vl_native_player_settings", MODE_PRIVATE)
             .getBoolean("gesture_controls", true);
         if (!gesturesEnabled) {
@@ -1070,10 +1140,30 @@ public final class NativeVideoPlayerActivity extends Activity {
         setControlsVisible(true);
     }
 
+    private void rotateVideoManually() {
+        int orientation = getResources().getConfiguration().orientation;
+        int next = orientation == Configuration.ORIENTATION_LANDSCAPE
+            ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        setRequestedOrientation(next);
+        try {
+            int autoRotate = Settings.System.getInt(
+                getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0);
+            if (autoRotate == 0) {
+                showGestureHint("Đã xoay thủ công. Muốn tự xoay, bật Tự động xoay trên thanh trạng thái.");
+            } else {
+                showGestureHint("Đã xoay video 90°");
+            }
+        } catch (Throwable ignored) {
+            showGestureHint("Đã xoay video 90°");
+        }
+        setControlsVisible(true);
+    }
+
     private void toggleImmersive() {
-        if (immersive) exitImmersiveMode();
-        else enterImmersiveMode();
         immersive = !immersive;
+        if (immersive) enterImmersiveMode();
+        else exitImmersiveMode();
         setControlsVisible(true);
     }
 
@@ -1272,6 +1362,10 @@ public final class NativeVideoPlayerActivity extends Activity {
         WindowManager.LayoutParams params = getWindow().getAttributes();
         params.screenBrightness = initialScreenBrightness;
         getWindow().setAttributes(params);
+        if (playerView != null) {
+            playerView.setScaleX(1f);
+            playerView.setScaleY(1f);
+        }
         // Notify TabWeb to restore the MainActivity Media3 TextureView after this
         // Activity relinquishes the shared MediaSession output (including PiP close).
         ViLuongBridgePlugin.emitVideoPipModeChanged(false);
