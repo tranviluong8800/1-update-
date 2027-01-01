@@ -47,7 +47,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private static final long COMMAND_WATCHDOG_MS = 18000L;
     // AudioRecord may need several read/stop cycles to release the hardware input.
     // Never start SpeechRecognizer while the wake recorder still owns the microphone.
-    private static final int MAX_WAKE_MIC_RELEASE_RETRIES = 30;
+    // HONOR vendor AudioRecord drivers can take several seconds to finish a blocking read
+    // after stop(). Allow a longer bounded handoff, but never overlap the two mic engines.
+    private static final int MAX_WAKE_MIC_RELEASE_RETRIES = 100;
     private static final long WAKE_MIC_RELEASE_RETRY_MS = 60L;
     // Never open SpeechRecognizer while notification audio or its acoustic tail can reach the mic.
     private static final int MAX_NOTIFICATION_TTS_WAIT_RETRIES = 300;
@@ -132,6 +134,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private volatile String activeNotificationUtteranceId = null;
     private volatile long activeNotificationUtteranceGeneration = -1L;
     private final AtomicLong commandSessionCounter = new AtomicLong(0L);
+    // Invalidates a bubble mic-start request even before it acquires SpeechRecognizer.
+    private final AtomicLong backgroundCommandRequestCounter = new AtomicLong(0L);
     private final AtomicLong wakeSessionCounter = new AtomicLong(0L);
     // Serializes Android VoiceInteraction recognition against the software wake-word mic.
     // The request lifecycle is main-thread owned; the worker thread only reads the volatile gate.
@@ -176,6 +180,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private volatile boolean activeUtteranceIsGroupEnd = true;
     private volatile Runnable activeUtteranceOnFinished = null;
     private final AtomicBoolean activeUtteranceFinished = new AtomicBoolean(false);
+    private final Deque<String> recentMicDiagnostics = new ArrayDeque<>();
     private volatile String lastEnqueuedAssistantText = "";
     private volatile long lastEnqueuedAssistantAtMs = 0L;
     private volatile boolean isReplayBatchActive = false;
@@ -192,6 +197,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private PowerManager.WakeLock speechWakeLock;
     private volatile boolean processingBusy = false;
     private volatile boolean mediaPlayingBusy = false;
+    private volatile boolean nativeMicrophoneCaptureActive = false;
+    private volatile boolean browserMicrophoneCaptureActive = false;
     private volatile String lastTtsError = "";
     private volatile int ttsInitRetryCount = 0;
     private final List<String> triedTtsEngines = new ArrayList<>();
@@ -257,6 +264,50 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     public void setMediaPlayingState(boolean playing) {
         this.mediaPlayingBusy = playing;
+    }
+
+    /** External browser capture and native speech share one app-level microphone gate. */
+    public void setBrowserMicrophoneCaptureActive(boolean active) {
+        mainHandler.post(() -> {
+            browserMicrophoneCaptureActive = active;
+            applyMicrophoneCapturePolicyOnMain();
+        });
+    }
+
+    public void setNativeMicrophoneCaptureActive(boolean active) {
+        mainHandler.post(() -> {
+            nativeMicrophoneCaptureActive = active;
+            applyMicrophoneCapturePolicyOnMain();
+        });
+    }
+
+    private void applyMicrophoneCapturePolicyOnMain() {
+        boolean captureActive = browserMicrophoneCaptureActive || nativeMicrophoneCaptureActive
+            || commandMicBusy || systemRecognitionBridgePendingOrActive;
+        try {
+            Intent music = new Intent(appContext, NativeMusicPlaybackService.class)
+                .putExtra("control", captureActive ? "micmute" : "micunmute")
+                .putExtra("byUser", false);
+            appContext.startService(music);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not update native music microphone mute", error);
+        }
+        try {
+            Intent video = new Intent(appContext, NativeVideoPlaybackService.class)
+                .putExtra("control", captureActive ? "micmute" : "micunmute")
+                .putExtra("byUser", false);
+            appContext.startService(video);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not update native video microphone mute", error);
+        }
+        if (captureActive) {
+            wakeListenerPaused = true;
+            AiForegroundService.setWakeListenerPaused(true);
+            Log.i(TAG, "AUDIO_COORDINATOR mic active; media output muted and wake mic suspended");
+        } else {
+            AiForegroundService.syncWakePauseFromSavedState();
+            Log.i(TAG, "AUDIO_COORDINATOR mic released; media output restored");
+        }
     }
 
     public boolean isTtsReady() {
@@ -1406,14 +1457,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         if (commandMicBusy || micMode == MicMode.COMMAND_LISTENING) {
             return;
         }
-        // Do not speak over Media3 or another active media session. Keep the
-        // existing shared TTS queue pending and drain it after playback stops.
-        if (mediaPlayingBusy) {
-            if (!assistantQueue.isEmpty() || !notificationQueue.isEmpty()) {
-                mainHandler.postDelayed(this::scheduleDrainSpeechQueue, 1200L);
-            }
-            return;
-        }
+        // Media3 owns transient ducking through Android Audio Focus. TTS may
+        // therefore speak while music/video continues at reduced volume.
         if (isPhoneCallInProgress()) {
             if (!assistantQueue.isEmpty() || !notificationQueue.isEmpty()) {
                 mainHandler.postDelayed(this::scheduleDrainSpeechQueue, 1500L);
@@ -1483,6 +1528,20 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         }
     }
 
+    /** Expand Vietnamese city abbreviations at the final native-TTS boundary.
+     * This covers assistant and notification speech chunks regardless of which
+     * feature produced the text, without changing the text stored or displayed.
+     */
+    private String normalizeVietnameseTtsText(String value) {
+        if (value == null || value.isEmpty()) return value;
+        return value
+            .replaceAll("(?iu)\\\\bT\\\\.?\\\\s*P\\\\.?\\\\s*\\\\.?\\\\s*(?=Hồ\\\\s+Chí\\\\s+Minh\\\\b)", "Thành phố ")
+            .replaceAll("(?iu)\\\\bT\\\\.?\\\\s*P\\\\.?\\\\s*HCM\\\\b", "Thành phố Hồ Chí Minh")
+            .replaceAll("(?iu)\\\\bTPHCM\\\\b", "Thành phố Hồ Chí Minh")
+            .replaceAll("\\\\s{2,}", " ")
+            .trim();
+    }
+
     private void speakItemOnMain(SpeechItem item) {
         if (item.channel == TtsChannel.NOTIFICATION
                 && item.notificationGeneration != notificationSpeechGeneration.get()) {
@@ -1547,9 +1606,10 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
         params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, uttId);
 
+        String speechText = normalizeVietnameseTtsText(item.text);
         int result = TextToSpeech.ERROR;
         try {
-            result = sharedTts.speak(item.text, TextToSpeech.QUEUE_ADD, params, uttId);
+            result = sharedTts.speak(speechText, TextToSpeech.QUEUE_ADD, params, uttId);
         } catch (Exception e) {
             Log.e(TAG, "sharedTts.speak exception", e);
         }
@@ -1708,18 +1768,34 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     public void startBackgroundCommandRecognition(CommandSpeechCallback callback) {
-        startCommandRecognitionInternal(callback, true, 0, 0L);
+        startBackgroundCommandRecognition(callback, 0L);
+    }
+
+    public void startBackgroundCommandRecognition(CommandSpeechCallback callback, long diagnosticSessionId) {
+        final long requestId = backgroundCommandRequestCounter.incrementAndGet();
+        startCommandRecognitionInternal(callback, true, 0, diagnosticSessionId, 0, requestId);
     }
 
     private void logMicStep(long sessionId, int step, String stage, String detail) {
-        Log.i(
-            DIAG_TAG,
-            "[VL_MIC_DIAG] ts=" + System.currentTimeMillis()
-                + " sid=" + sessionId
-                + " step=" + step + "/12"
-                + " stage=" + stage
-                + (detail != null && !detail.isEmpty() ? " " + detail : "")
-        );
+        String event = "ts=" + System.currentTimeMillis()
+            + " sid=" + sessionId
+            + " step=" + step + "/12"
+            + " stage=" + stage
+            + (detail != null && !detail.isEmpty() ? " " + detail : "");
+        synchronized (recentMicDiagnostics) {
+            recentMicDiagnostics.addLast(event);
+            while (recentMicDiagnostics.size() > 24) {
+                recentMicDiagnostics.removeFirst();
+            }
+        }
+        Log.i(DIAG_TAG, "[VL_MIC_DIAG] " + event);
+    }
+
+    /** Returns only recent mic lifecycle events; does not touch microphone hardware. */
+    public List<String> getRecentMicDiagnostics() {
+        synchronized (recentMicDiagnostics) {
+            return new ArrayList<>(recentMicDiagnostics);
+        }
     }
 
     public void onMainActivityDestroy() {
@@ -1730,6 +1806,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 cancelCommandWatchdogOnMain();
                 boolean hadCommand = commandMicBusy || micMode == MicMode.COMMAND_LISTENING;
                 commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                 if (hadCommand) {
                     destroyActiveRecognizerOnMain();
                     micMode = MicMode.IDLE;
@@ -1748,7 +1825,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     private void startCommandRecognitionInternal(CommandSpeechCallback callback, boolean ownedByBackgroundBubble) {
-        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, 0, 0L);
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, 0, 0L, 0, 0L);
     }
 
     private void startCommandRecognitionInternal(
@@ -1756,7 +1833,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         boolean ownedByBackgroundBubble,
         int waitRetries
     ) {
-        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, 0L);
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, 0L, 0, 0L);
     }
 
     private void startCommandRecognitionInternal(
@@ -1765,7 +1842,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         int waitRetries,
         long diagnosticSessionId
     ) {
-        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, diagnosticSessionId, 0);
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, diagnosticSessionId, 0, 0L);
     }
 
     private void startCommandRecognitionInternal(
@@ -1775,10 +1852,29 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         long diagnosticSessionId,
         int notificationTtsWaitRetries
     ) {
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries,
+            diagnosticSessionId, notificationTtsWaitRetries, 0L);
+    }
+
+    private void startCommandRecognitionInternal(
+        CommandSpeechCallback callback,
+        boolean ownedByBackgroundBubble,
+        int waitRetries,
+        long diagnosticSessionId,
+        int notificationTtsWaitRetries,
+        long backgroundRequestId
+    ) {
         mainHandler.post(() -> {
             final long requestedLogSessionId = diagnosticSessionId > 0L
                 ? diagnosticSessionId
                 : Math.max(1L, commandSessionCounter.get() + 1L);
+            if (ownedByBackgroundBubble && backgroundRequestId > 0L
+                && backgroundRequestId != backgroundCommandRequestCounter.get()) {
+                logMicStep(requestedLogSessionId, 12, "background_request_cancelled",
+                    "requestId=" + backgroundRequestId);
+                if (callback != null) callback.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
+                return;
+            }
             logMicStep(requestedLogSessionId, 1, "start_requested", "ownedByBgBubble=" + ownedByBackgroundBubble + " wakeActive=" + wakeAudioRecordActive);
 
             boolean hasPerm = appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
@@ -1804,7 +1900,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 }
                 mainHandler.postDelayed(
                     () -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble,
-                        waitRetries, diagnosticSessionId, notificationTtsWaitRetries + 1),
+                        waitRetries, diagnosticSessionId, notificationTtsWaitRetries + 1, backgroundRequestId),
                     NOTIFICATION_TTS_MIC_RETRY_MS
                 );
                 return;
@@ -1836,7 +1932,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             if (wakeCaptureStillActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES) {
                 wakeReleasePendingForSpeech = true;
                 AiForegroundService.setWakeListenerPaused(true);
-                mainHandler.postDelayed(() -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries + 1, diagnosticSessionId), WAKE_MIC_RELEASE_RETRY_MS);
+                mainHandler.postDelayed(() -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble,
+                    waitRetries + 1, diagnosticSessionId, notificationTtsWaitRetries, backgroundRequestId),
+                    WAKE_MIC_RELEASE_RETRY_MS);
                 return;
             }
             if (wakeCaptureStillActive) {
@@ -1879,6 +1977,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             }
 
             commandMicBusy = true;
+            setNativeMicrophoneCaptureActive(true);
             commandOwnedByBackgroundBubble = ownedByBackgroundBubble;
             micMode = MicMode.COMMAND_LISTENING;
             final long sessionId = commandSessionCounter.incrementAndGet();
@@ -1892,6 +1991,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     commandSessionCounter.incrementAndGet();
                     destroyActiveRecognizerOnMain();
                     commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                     commandOwnedByBackgroundBubble = false;
                     micMode = MicMode.IDLE;
                     abandonAudioFocus();
@@ -1974,6 +2074,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                         }
                         destroyActiveRecognizerOnMain();
                         commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                         commandOwnedByBackgroundBubble = false;
                         micMode = MicMode.IDLE;
 
@@ -2000,6 +2101,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                         cancelCommandWatchdogOnMain();
                         destroyActiveRecognizerOnMain();
                         commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                         commandOwnedByBackgroundBubble = false;
                         micMode = MicMode.IDLE;
                         ArrayList<String> matches = results != null
@@ -2058,6 +2160,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 preferDefaultRecognizerFallback = !preferDefaultRecognizerFallback;
                 destroyActiveRecognizerOnMain();
                 commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                 commandOwnedByBackgroundBubble = false;
                 micMode = MicMode.IDLE;
                 abandonAudioFocus();
@@ -2090,16 +2193,24 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     public void stopCommandRecognition() {
+        // A generic tab/system stop must not invalidate a separate bubble request
+        // that is still waiting to acquire the microphone.
         stopCommandRecognitionInternal(false);
     }
 
     public void stopBackgroundCommandRecognition() {
+        // Do not wait for the main-thread cleanup to revoke a pending mic hand-off.
+        backgroundCommandRequestCounter.incrementAndGet();
         stopCommandRecognitionInternal(true);
     }
 
     private void stopCommandRecognitionInternal(boolean onlyIfBackgroundBubble) {
         mainHandler.post(() -> {
+            // Pending background starts have already been invalidated synchronously.
+            long cancelledRequestId = backgroundCommandRequestCounter.get();
             if (onlyIfBackgroundBubble && !commandOwnedByBackgroundBubble) {
+                logMicStep(Math.max(1L, commandSessionCounter.get() + 1L), 12,
+                    "background_request_cancelled_before_mic_owner", "requestId=" + cancelledRequestId);
                 return;
             }
             cancelPendingSystemRecognitionBridgeOnMain();
@@ -2108,6 +2219,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             cancelCommandWatchdogOnMain();
             boolean wasCommand = commandMicBusy || micMode == MicMode.COMMAND_LISTENING;
             commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
             commandOwnedByBackgroundBubble = false;
             if (micMode == MicMode.COMMAND_LISTENING) {
                 destroyActiveRecognizerOnMain();
@@ -2386,6 +2498,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         }
 
         commandMicBusy = true;
+            setNativeMicrophoneCaptureActive(true);
         micMode = MicMode.COMMAND_LISTENING;
         final long sessionId = commandSessionCounter.incrementAndGet();
         destroyActiveRecognizerOnMain();
@@ -2436,6 +2549,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     terminated = true;
                     destroyActiveRecognizerOnMain();
                     commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                     micMode = MicMode.IDLE;
                     finishBridge();
                     if (delegateListener != null) delegateListener.onError(error);
@@ -2448,6 +2562,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     terminated = true;
                     destroyActiveRecognizerOnMain();
                     commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                     micMode = MicMode.IDLE;
                     finishBridge();
                     if (delegateListener != null) delegateListener.onResults(results);
@@ -2484,6 +2599,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         } catch (Exception e) {
             destroyActiveRecognizerOnMain();
             commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
             micMode = MicMode.IDLE;
             finishSystemRecognitionBridgeOnMain(requestId);
             if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_CLIENT);

@@ -536,6 +536,37 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   aspect-ratio: 16 / 9 !important;
   transform: translate(-50%, -50%) !important;
 }
+/* Explicit fullscreen aspect-ratio presets. Apply to the actual media surface, not only its wrapper. */
+.vl-video-fullscreen-stage[data-video-display="ratio16"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="ratio16"] .vl-video-fullscreen-host > video,
+.vl-video-fullscreen-stage[data-video-display="ratio16"] > iframe,
+.vl-video-fullscreen-stage[data-video-display="ratio16"] > video {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: min(100vw, 177.7778dvh) !important;
+  height: min(56.25vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  object-fit: contain !important;
+  transform: translate(-50%, -50%) !important;
+}
+.vl-video-fullscreen-stage[data-video-display="ratio4"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="ratio4"] .vl-video-fullscreen-host > video,
+.vl-video-fullscreen-stage[data-video-display="ratio4"] > iframe,
+.vl-video-fullscreen-stage[data-video-display="ratio4"] > video {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: min(100vw, 133.3333dvh) !important;
+  height: min(75vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 4 / 3 !important;
+  object-fit: contain !important;
+  transform: translate(-50%, -50%) !important;
+}
 .vl-video-fullscreen-stage[data-video-display="fill"] .vl-video-fullscreen-host > iframe,
 .vl-video-fullscreen-stage[data-video-display="fill"] > iframe {
   inset: auto !important;
@@ -1736,14 +1767,6 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
 }
 
 
-/* When the 7-tab bar auto-hides, reclaim only its reserved bottom strip.
-   Keep the safe-top inset and do not alter the dedicated video-fullscreen path. */
-@media (max-width: 1023px) {
-  .app-canvas > main.app-main-scroll-region.vl-bottom-nav-reclaimed {
-    max-height: calc(100dvh - var(--content-safe-top, 44px)) !important;
-  }
-}
-
 /* Floating controls must never occupy the 7-tab navigation hit area. */
 @media (max-width: 1023px) {
   .vl-float-above-bottom-nav {
@@ -1751,4 +1774,629 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   }
 }
 
+
+
+
+/* Related-video rows are mounted through a bounded virtual window in TabWeb.
+   Keep this area free of content-visibility sizing that can vary across WebViews. */
+
+/* Compact landscape One Play card in the Web tab.
+   The video remains the same live WebView/Media3 surface; only its controls
+   are rearranged into a compact side panel. Popup and fullscreen are untouched. */
+.vl-video-inline-compact {
+  background: linear-gradient(135deg, rgba(219,239,255,.58), rgba(230,225,255,.48) 52%, rgba(216,207,255,.58)) !important;
+  box-shadow: 0 12px 34px rgba(58,75,180,.18), inset 0 1px 0 rgba(255,255,255,.85) !important;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+  gap: 8px !important;
+  padding: 8px !important;
+  max-width: 760px;
+}
+.vl-video-inline-compact > [data-vl-video-controls-top] {
+  grid-column: 1 / -1 !important;
+  grid-row: 1 !important;
+  min-width: 0;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  padding: 0 2px 2px !important;
+}
+.vl-video-inline-compact .vl-video-inline-brand {
+  display: none !important;
+}
+.vl-video-inline-compact > [data-video-display] {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  align-self: center;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+}
+.vl-video-inline-compact > [data-vl-video-controls-bottom] {
+  background: linear-gradient(145deg, rgba(225,242,255,.68), rgba(222,218,255,.62), rgba(242,226,255,.66)) !important;
+  color: #172554 !important;
+  border: 1px solid rgba(255,255,255,.78) !important;
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+  align-self: stretch;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 !important;
+  padding: 8px !important;
+  border-radius: 16px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.82), 0 5px 16px rgba(59,76,190,.10) !important;
+}
+.vl-video-inline-compact [data-vl-video-controls-bottom] > div {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 6px;
+}
+.vl-video-inline-compact .vl-video-inline-meta {
+  min-width: 0;
+  padding: 0 !important;
+}
+.vl-video-inline-compact .vl-video-inline-meta .font-black {
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+}
+.vl-video-inline-compact .vl-video-inline-meta .font-semibold {
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+}
+.vl-video-inline-compact .vl-video-inline-meta > .flex.items-center.justify-between {
+  flex-wrap: wrap;
+  row-gap: 3px;
+  font-size: 9px !important;
+}
+.vl-video-inline-compact .vl-video-inline-meta input[aria-label="Âm lượng riêng của video"] {
+  width: 48px !important;
+  min-width: 0 !important;
+}
+.vl-video-inline-compact .vl-video-inline-speed {
+  min-height: 27px;
+  margin: 0 !important;
+  padding: 4px 7px !important;
+  border-radius: 10px !important;
+}
+.vl-video-inline-compact .vl-video-inline-speed > span {
+  font-size: 9px !important;
+}
+.vl-video-inline-compact .vl-video-inline-speed select {
+  max-width: 54px;
+  padding: 2px 4px !important;
+  font-size: 10px !important;
+}
+.vl-video-inline-compact .vl-video-inline-progress {
+  display: block;
+  height: 5px !important;
+  margin: 0 !important;
+  min-width: 0;
+}
+.vl-video-inline-compact .vl-video-inline-actions {
+  flex: 0 0 auto;
+  gap: 2px !important;
+  justify-content: space-between !important;
+  margin: 0 !important;
+  padding: 6px 0 0 !important;
+  border-top-color: rgba(100,116,139,.22) !important;
+}
+.vl-video-inline-compact .vl-video-inline-actions > button:nth-child(1),
+.vl-video-inline-compact .vl-video-inline-actions > button:nth-child(5) {
+  width: 24px !important;
+  min-width: 24px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  font-size: 9px !important;
+}
+.vl-video-inline-compact .vl-video-inline-actions > button:nth-child(2),
+.vl-video-inline-compact .vl-video-inline-actions > button:nth-child(4) {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 30px !important;
+}
+.vl-video-inline-compact .vl-video-inline-actions > button:nth-child(2) svg,
+.vl-video-inline-compact .vl-video-inline-actions > button:nth-child(4) svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+.vl-video-inline-compact .vl-video-inline-actions > button:nth-child(3) {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  border-width: 1px !important;
+}
+.vl-video-inline-compact .vl-video-inline-actions > button:nth-child(3) svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+.vl-video-inline-compact .vl-video-inline-external {
+  display: none !important;
+}
+.vl-video-inline-compact [data-vl-video-controls-top] select[data-vl-video-quality] {
+  height: 32px !important;
+  max-width: 104px !important;
+  font-size: 10px !important;
+}
+.vl-video-inline-compact [data-vl-video-controls-top] button {
+  min-height: 32px !important;
+  height: 32px !important;
+  font-size: 10px !important;
+}
+.vl-video-inline-compact [data-vl-video-controls-top] button[aria-label="Phóng to video toàn màn hình"] span,
+.vl-video-inline-compact [data-vl-video-controls-top] button[aria-label="Mở Popup video"] span {
+  display: inline;
+}
+@media (max-width: 360px) {
+  .vl-video-inline-compact {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto auto auto !important;
+  }
+  .vl-video-inline-compact > [data-vl-video-controls-top] {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+  }
+  .vl-video-inline-compact > [data-video-display] {
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+  }
+  .vl-video-inline-compact > [data-vl-video-controls-bottom] {
+    grid-column: 1 !important;
+    grid-row: 3 !important;
+  }
+  .vl-video-inline-compact [data-vl-video-controls-bottom] > div {
+    gap: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-video-inline-compact,
+  .vl-video-inline-compact * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* One Play inline layout: use real document-flow rows instead of overlaying
+   absolute video/control layers. This keeps the toolbar outside the picture
+   and gives the metadata, speed selector and seek bar their own full-width row. */
+.vl-video-inline-compact {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: auto auto auto !important;
+  gap: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+.vl-video-inline-compact > [data-vl-video-controls-top] {
+  position: relative !important;
+  inset: auto !important;
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  width: auto !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  margin: 0 8px 4px !important;
+  padding: 4px 6px !important;
+  box-sizing: border-box !important;
+}
+.vl-video-inline-compact > [data-video-display] {
+  position: relative !important;
+  inset: auto !important;
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  align-self: stretch !important;
+  margin: 0 !important;
+}
+.vl-video-inline-compact > [data-vl-video-controls-bottom] {
+  position: relative !important;
+  inset: auto !important;
+  grid-column: 1 !important;
+  grid-row: 3 !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 8px 10px 10px !important;
+  overflow: visible !important;
+  border-radius: 0 0 18px 18px !important;
+}
+.vl-video-inline-compact .vl-video-inline-progress-row {
+  width: 100%;
+  min-width: 0;
+  padding: 0 2px;
+}
+.vl-video-inline-compact .vl-video-inline-progress-row input[type="range"] {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  height: 6px;
+  margin: 0;
+}
+
+/* Inline player: the quality/menu controls now live beside playback speed,
+   so the former top toolbar is removed and the video frame uses that space. */
+.vl-video-inline-compact {
+  grid-template-rows: minmax(0, 1fr) auto !important;
+}
+.vl-video-inline-compact > [data-vl-video-controls-top] {
+  display: none !important;
+}
+.vl-video-inline-compact > [data-video-display] {
+  grid-row: 1 !important;
+  top: auto !important;
+}
+.vl-video-inline-compact > [data-vl-video-controls-bottom] {
+  grid-row: 2 !important;
+}
+.vl-video-inline-compact .vl-video-inline-meta > .flex.items-center.justify-end {
+  width: 100%;
+  min-height: 30px;
+  gap: 6px;
+}
+.vl-video-inline-compact [data-vl-video-quality] {
+  max-width: 112px !important;
+  height: 28px !important;
+  font-size: 10px !important;
+}
+.vl-video-inline-compact .vl-video-inline-meta details > summary {
+  width: 28px !important;
+  height: 28px !important;
+}
+
+/* Fullscreen video header: three independent colorful 3D Liquid Glass controls. */
+.vl-video-3d-control {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+  transform: translateZ(0);
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+.vl-video-3d-control::before {
+  content: "";
+  position: absolute;
+  inset: 1px 1px 48% 1px;
+  border-radius: 12px 12px 9px 9px;
+  background: linear-gradient(155deg, rgba(255,255,255,.62), rgba(255,255,255,.08) 72%);
+  pointer-events: none;
+  z-index: -1;
+}
+.vl-video-3d-control:active {
+  transform: translateY(2px) scale(.96);
+  filter: brightness(1.12);
+}
+.vl-video-3d-ratio {
+  background: linear-gradient(145deg, #37baff 0%, #1762dc 48%, #173a9d 72%, #7b5cff 100%);
+}
+.vl-video-3d-headphones {
+  background: linear-gradient(145deg, #58d8ff 0%, #3158e8 43%, #8527dc 76%, #d34bff 100%);
+}
+.vl-video-3d-quality {
+  background: linear-gradient(145deg, #55e4ff 0%, #168de8 42%, #2450c7 76%, #6656e8 100%);
+}
+
+.vl-video-3d-minimize {
+  background: linear-gradient(145deg, #6bd9ff 0%, #2877e8 48%, #263fae 78%, #7c6bff 100%);
+}
+.vl-video-progress-glass {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 7px 11px;
+  border: 1px solid rgba(225, 241, 255, .48);
+  border-radius: 999px;
+  background:
+    linear-gradient(110deg, rgba(190, 220, 255, .22), rgba(255, 255, 255, .12) 48%, rgba(165, 170, 255, .2));
+  box-shadow:
+    inset 0 1px 1px rgba(255,255,255,.38),
+    inset 0 -1px 2px rgba(24,42,100,.12),
+    0 5px 18px rgba(5,18,55,.18);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+.vl-video-progress-glass input[type="range"] {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.vl-video-fullscreen-shell .vl-video-progress-glass {
+  color: rgba(255,255,255,.96);
+  border-color: rgba(255,255,255,.42);
+  background: linear-gradient(110deg, rgba(20,30,55,.58), rgba(110,130,165,.24), rgba(20,30,55,.58));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.3), 0 6px 22px rgba(0,0,0,.24);
+}
+
+/* Compact custom Liquid Glass menus for fullscreen video ratio and playback rate. */
+.vl-video-glass-menu {
+  box-sizing: border-box;
+  border: 1px solid rgba(205, 230, 255, .62);
+  border-radius: 17px;
+  color: #f7fbff;
+  background:
+    linear-gradient(145deg, rgba(28, 53, 94, .88), rgba(30, 31, 78, .82) 58%, rgba(69, 39, 112, .82));
+  box-shadow:
+    inset 0 1px 1px rgba(255,255,255,.34),
+    inset 0 -1px 1px rgba(12,24,60,.35),
+    0 12px 32px rgba(0,0,0,.34),
+    0 0 18px rgba(87,145,255,.16);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  backdrop-filter: blur(24px) saturate(175%);
+  animation: vl-video-glass-menu-in 130ms ease-out;
+}
+.vl-video-glass-menu-item {
+  display: flex;
+  width: 100%;
+  min-height: 35px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: rgba(247,251,255,.94);
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.2;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+.vl-video-glass-menu-item + .vl-video-glass-menu-item {
+  margin-top: 2px;
+}
+.vl-video-glass-menu-item:active {
+  transform: scale(.98);
+}
+.vl-video-glass-menu-item.is-selected {
+  border-color: rgba(157,211,255,.52);
+  color: #fff;
+  background: linear-gradient(100deg, rgba(43,145,255,.34), rgba(153,78,255,.28));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 2px 8px rgba(35,102,230,.18);
+}
+.vl-video-glass-menu-check {
+  display: inline-flex;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(218,238,255,.55);
+  border-radius: 50%;
+  color: #b9f4ff;
+  font-size: 11px;
+  font-weight: 900;
+}
+.vl-video-glass-menu-item.is-selected .vl-video-glass-menu-check {
+  border-color: rgba(163,232,255,.95);
+  background: linear-gradient(145deg, #2ac8ff, #7256ff);
+  box-shadow: 0 0 10px rgba(75,174,255,.5);
+}
+@keyframes vl-video-glass-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-video-glass-menu { animation: none; }
+}
+
+/* Fullscreen seek bar: ruby-red liquid-glass played track + cobalt glass thumb. */
+.vl-video-fullscreen-seek {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  accent-color: #d7194f;
+  outline: none;
+  touch-action: pan-x;
+}
+.vl-video-fullscreen-seek::-webkit-slider-runnable-track {
+  height: 6px;
+  border: 1px solid rgba(218, 234, 255, .58);
+  border-radius: 999px;
+  background: rgba(190, 220, 255, .2);
+  box-shadow:
+    inset 0 1px 2px rgba(25, 5, 22, .22),
+    0 0 5px rgba(190, 220, 255, .12);
+}
+.vl-video-fullscreen-seek::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 21px;
+  height: 21px;
+  margin-top: -8px;
+  border: 1.5px solid rgba(193, 233, 255, .98);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 25%, rgba(255,255,255,.88) 0 7%, transparent 28%),
+    linear-gradient(145deg, rgba(113,224,255,.98), rgba(35,126,245,.94) 48%, rgba(75,58,206,.96));
+  box-shadow:
+    inset 0 1px 3px rgba(255,255,255,.78),
+    inset 0 -2px 4px rgba(14,42,130,.42),
+    0 2px 8px rgba(29,133,255,.48),
+    0 0 12px rgba(69,177,255,.35);
+}
+.vl-video-fullscreen-seek::-moz-range-track {
+  height: 6px;
+  border: 1px solid rgba(218, 234, 255, .58);
+  border-radius: 999px;
+  background: rgba(190, 220, 255, .2);
+  box-shadow: inset 0 1px 2px rgba(25, 5, 22, .22), 0 0 5px rgba(190, 220, 255, .12);
+}
+.vl-video-fullscreen-seek::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #790d32, #c8174d 55%, #ff426d);
+  box-shadow: 0 0 7px rgba(229, 26, 83, .36);
+}
+.vl-video-fullscreen-seek::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid rgba(193, 233, 255, .98);
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 25%, rgba(255,255,255,.88) 0 7%, transparent 28%), linear-gradient(145deg, rgba(113,224,255,.98), rgba(35,126,245,.94) 48%, rgba(75,58,206,.96));
+  box-shadow: inset 0 1px 3px rgba(255,255,255,.78), 0 2px 8px rgba(29,133,255,.48), 0 0 12px rgba(69,177,255,.35);
+}
+.vl-video-fullscreen-seek:focus-visible::-webkit-slider-thumb {
+  box-shadow: inset 0 1px 3px rgba(255,255,255,.85), 0 0 0 4px rgba(79,174,255,.2), 0 0 16px rgba(69,177,255,.62);
+}
+.vl-video-fullscreen-seek:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+
+
+/* Compact single-row RUBY LIQUID GLASS toolbar — bright translucent red crystal finish. */
+.vl-video-inline-toolbar {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  flex-wrap: nowrap !important;
+  overflow: visible;
+  padding: 4px 6px;
+  border: 1px solid rgba(255,255,255,.94);
+  border-radius: 17px;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.82), rgba(255,215,226,.58) 38%, rgba(255,238,243,.75)),
+    linear-gradient(120deg, rgba(230,35,78,.12), rgba(255,255,255,.12));
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,.92),
+    inset 0 -3px 8px rgba(176,16,54,.12),
+    0 5px 16px rgba(162,22,59,.16),
+    0 0 0 1px rgba(232,78,113,.12);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
+}
+.vl-video-ruby-button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.96);
+  border-radius: 12px;
+  color: #fff !important;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.96) 0%, rgba(255,186,202,.96) 13%, rgba(255,76,111,.98) 31%, rgba(235,20,59,.98) 62%, rgba(164,0,42,.98) 100%);
+  box-shadow:
+    inset 0 2px 2px rgba(255,255,255,.88),
+    inset 0 -3px 5px rgba(115,0,31,.24),
+    0 3px 8px rgba(147,0,38,.24),
+    0 0 10px rgba(244,35,82,.24);
+  -webkit-backdrop-filter: blur(16px) saturate(190%);
+  backdrop-filter: blur(16px) saturate(190%);
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+.vl-video-ruby-button::before,
+.vl-video-inline-toolbar .vl-video-menu-anchor > button::before,
+.vl-video-inline-toolbar select[data-vl-video-quality]::before,
+.vl-video-inline-toolbar details > summary::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+  inset: 1px 1px 48%;
+  border-radius: inherit;
+  background: linear-gradient(165deg, rgba(255,255,255,.88), rgba(255,255,255,.24) 58%, transparent);
+}
+.vl-video-ruby-button > svg,
+.vl-video-inline-toolbar .vl-video-menu-anchor > button,
+.vl-video-inline-toolbar details > summary {
+  position: relative;
+  z-index: 1;
+}
+.vl-video-ruby-button:disabled { opacity: .46; }
+.vl-video-ruby-button:active {
+  transform: translateY(1px) scale(.95);
+  filter: brightness(1.12) saturate(1.12);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.8), 0 1px 4px rgba(147,0,38,.3);
+}
+.vl-video-ruby-primary {
+  border-radius: 14px;
+  background: linear-gradient(155deg, #fff0f4 0%, #ff9bb1 12%, #ff355f 38%, #e6003d 68%, #93002e 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255,255,255,.96),
+    inset 0 -3px 7px rgba(100,0,28,.3),
+    0 4px 12px rgba(207,0,51,.35),
+    0 0 14px rgba(242,35,83,.38);
+}
+.vl-video-inline-toolbar .vl-video-menu-anchor > button,
+.vl-video-inline-toolbar select[data-vl-video-quality] {
+  position: relative;
+  isolation: isolate;
+  height: 29px !important;
+  min-height: 29px !important;
+  min-width: 0 !important;
+  max-width: 66px !important;
+  padding: 0 6px !important;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.95) !important;
+  border-radius: 11px !important;
+  color: #fff !important;
+  background: linear-gradient(155deg, rgba(255,241,245,.98), rgba(255,125,153,.98) 22%, rgba(226,12,58,.98) 65%, rgba(135,0,37,.98)) !important;
+  box-shadow: inset 0 2px 2px rgba(255,255,255,.82), inset 0 -2px 4px rgba(105,0,28,.2), 0 3px 7px rgba(160,0,40,.2) !important;
+  font-size: 9px !important;
+  font-weight: 900 !important;
+  flex: 0 1 auto;
+  -webkit-backdrop-filter: blur(16px) saturate(190%);
+  backdrop-filter: blur(16px) saturate(190%);
+}
+.vl-video-inline-toolbar .vl-video-menu-anchor > button > span,
+.vl-video-inline-toolbar select[data-vl-video-quality] {
+  color: #fff !important;
+  text-shadow: 0 1px 2px rgba(80,0,20,.48);
+}
+.vl-video-inline-toolbar details { flex: 0 0 auto; }
+.vl-video-inline-toolbar details > summary {
+  position: relative;
+  isolation: isolate;
+  width: 29px !important;
+  height: 29px !important;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.96) !important;
+  border-radius: 11px !important;
+  color: #fff !important;
+  background: linear-gradient(155deg, #fff1f5, #ff7896 22%, #df0d48 64%, #85002f) !important;
+  box-shadow: inset 0 2px 2px rgba(255,255,255,.85), inset 0 -2px 4px rgba(105,0,28,.24), 0 3px 8px rgba(160,0,40,.24) !important;
+}
+.vl-video-inline-toolbar > button { width: 29px !important; min-width: 29px !important; }
+.vl-video-inline-toolbar input.vl-video-inline-volume {
+  width: 34px !important;
+  min-width: 28px !important;
+  height: 5px !important;
+  flex: 0 1 34px !important;
+  accent-color: #ed174c !important;
+}
+.vl-video-inline-progress-row {
+  margin-top: 6px !important;
+  min-height: 28px !important;
+  padding: 4px 8px !important;
+  border: 1px solid rgba(255,255,255,.88) !important;
+  border-radius: 999px !important;
+  background: linear-gradient(110deg, rgba(255,255,255,.78), rgba(255,219,230,.54), rgba(255,255,255,.72)) !important;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.9), 0 3px 10px rgba(165,15,55,.1) !important;
+}
+.vl-video-inline-progress-row input[type="range"] { accent-color: #e8174a !important; }
+@media (max-width: 380px) {
+  .vl-video-inline-toolbar { gap: 3px !important; padding-inline: 3px; }
+  .vl-video-inline-toolbar .vl-video-menu-anchor > button,
+  .vl-video-inline-toolbar select[data-vl-video-quality] { max-width: 55px !important; padding-inline: 4px !important; font-size: 8px !important; }
+  .vl-video-inline-toolbar > button { width: 27px !important; min-width: 27px !important; }
+}
 

@@ -99,9 +99,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static volatile boolean mediaPlaying = false;
     private static volatile boolean mediaBuffering = false;
     private static volatile boolean mediaVideo = false;
+    private static volatile boolean mediaBrowser = false;
     private static volatile boolean videoPipEligible = false;
     private static volatile String mediaTitle = "";
     private static volatile String mediaArtist = "";
+    private static volatile String mediaArtworkUrl = "";
     private static volatile long mediaPositionMs = 0L;
     private static volatile long mediaDurationMs = 0L;
     private static volatile boolean mediaHasNext = false;
@@ -206,7 +208,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
     public static boolean shouldRunForegroundServiceOnBoot(Context context) {
         loadConfig(context);
-        return (isBackgroundAssistantToggleActive() && lockScreenAssistantEnabled)
+        // The lock-screen switch controls only lock-screen UI. It must not gate
+        // restoration of the background wake-word service after APK replacement
+        // or reboot; the user's background-mic switches are authoritative here.
+        boolean assistantWakeNeedsService = isBackgroundAssistantToggleActive()
+            && context != null
+            && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        return assistantWakeNeedsService
             || NotificationReaderService.isNotificationAccessGranted(context);
     }
 
@@ -1091,12 +1099,35 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean hasNext,
         boolean hasPrevious
     ) {
+        updateMediaSessionState(context, active, playing, buffering, video, title, artist,
+            positionMs, durationMs, hasNext, hasPrevious, "");
+    }
+
+    public static void updateMediaSessionState(
+        Context context,
+        boolean active,
+        boolean playing,
+        boolean buffering,
+        boolean video,
+        String title,
+        String artist,
+        long positionMs,
+        long durationMs,
+        boolean hasNext,
+        boolean hasPrevious,
+        String artworkUrl
+    ) {
         mediaActive = active && title != null && !title.trim().isEmpty();
         mediaPlaying = mediaActive && playing;
         mediaBuffering = mediaActive && buffering;
         mediaVideo = mediaActive && video;
+        mediaBrowser = false;
         mediaTitle = mediaActive ? title.trim() : "";
         mediaArtist = artist == null ? "" : artist.trim();
+        String safeArtworkUrl = artworkUrl == null ? "" : artworkUrl.trim();
+        mediaArtworkUrl = mediaActive
+            && (safeArtworkUrl.startsWith("https://") || safeArtworkUrl.startsWith("http://"))
+            ? safeArtworkUrl : "";
         mediaPositionMs = Math.max(0L, positionMs);
         mediaDurationMs = Math.max(0L, durationMs);
         mediaHasNext = hasNext;
@@ -1138,8 +1169,31 @@ public class AiForegroundService extends Service implements SensorEventListener 
         return mediaActive && mediaPlaying && mediaVideo && videoPipEligible;
     }
 
+    /**
+     * Publishes media owned by the embedded browser. The browser WebView remains the
+     * decoder; this service owns only Android's transport controls and notification.
+     */
+    public static void updateBrowserMediaSessionState(
+        Context context, boolean active, boolean playing, boolean buffering,
+        boolean video, String title, String artist, long positionMs, long durationMs
+    ) {
+        updateBrowserMediaSessionState(context, active, playing, buffering, video, title, artist,
+            positionMs, durationMs, "");
+    }
+
+    public static void updateBrowserMediaSessionState(
+        Context context, boolean active, boolean playing, boolean buffering,
+        boolean video, String title, String artist, long positionMs, long durationMs,
+        String artworkUrl
+    ) {
+        updateMediaSessionState(context, active, playing, buffering, video, title, artist,
+            positionMs, durationMs, false, false, artworkUrl);
+        mediaBrowser = active;
+    }
+
     /** Channel snapshot attached to transport actions so JS never guesses ownership. */
     public static String getMediaSessionChannel() {
+        if (mediaBrowser) return "browser";
         return mediaVideo ? "video" : "music";
     }
 
@@ -1152,9 +1206,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
         mediaPlaying = false;
         mediaBuffering = false;
         mediaVideo = false;
+        mediaBrowser = false;
         videoPipEligible = false;
         mediaTitle = "";
         mediaArtist = "";
+        mediaArtworkUrl = "";
         mediaPositionMs = 0L;
         mediaDurationMs = 0L;
         mediaHasNext = false;
@@ -1212,6 +1268,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
             || noAccent.startsWith("okay tro ly ")
             || noAccent.equals("okie tro ly")
             || noAccent.startsWith("okie tro ly ")
+            // Vosk's Vietnamese small model sometimes decodes the spoken "OK"
+            // as "kê" and drops the final "lý". Accept this short, uncommon
+            // two-token wake alias only at the beginning of a final transcript.
+            || noAccent.equals("ke tro")
+            || noAccent.startsWith("ke tro ")
             || norm.equals("hey vĩ lương")
             || norm.startsWith("hey vĩ lương ")
             || norm.equals("hây vĩ lương")
@@ -1256,7 +1317,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             }
         }
         return trimmed
-            .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong))(?:[,\\.\\s!?;:]+|$)", "")
+            .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:kê\\s+trợ(?:\\s+lý)?|ke\\s+tro(?:\\s+ly)?)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong))(?:[,\\.\\s!?;:]+|$)", "")
             .trim();
     }
 
@@ -1457,12 +1518,19 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     @Override public void onSeekTo(long position) { ViLuongBridgePlugin.emitMediaSessionAction("seek", position); }
                 }, mainHandler);
             }
-            mediaSession.setMetadata(new MediaMetadata.Builder()
+            MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, mediaTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaArtist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, "Vĩ Lương BUSINESS")
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDurationMs)
-                .build());
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDurationMs);
+            // Android System UI reads album-art metadata from the MediaSession for
+            // embedded/YouTube playback, just as Media3 does for direct native tracks.
+            if (!mediaArtworkUrl.isEmpty()) {
+                metadataBuilder
+                    .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, mediaArtworkUrl)
+                    .putString(MediaMetadata.METADATA_KEY_ART_URI, mediaArtworkUrl);
+            }
+            mediaSession.setMetadata(metadataBuilder.build());
             long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                 | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
                 | PlaybackState.ACTION_SEEK_TO;
@@ -1533,6 +1601,21 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
+    /**
+     * Clear only stale "waiting for microphone FGS" diagnostics after Android has
+     * actually promoted this service with the microphone type. Do not clear recorder
+     * or Vosk failures; those have their own explicit recovery path.
+     */
+    private void clearMicFgsWaitingErrorAfterPromotion() {
+        lastMicFgsFailureAtMs = 0L;
+        String error = lastAudioRecordError == null ? "" : lastAudioRecordError;
+        if (error.contains("foregroundServiceType microphone")
+                || error.contains("chờ quyền microphone FGS")
+                || error.contains("cấp microphone FGS")) {
+            lastAudioRecordError = "";
+        }
+    }
+
     private synchronized void ensureForegroundStartedSafely(boolean fromBoot, String action) {
         ensureForegroundStartedSafely(fromBoot, action, false);
     }
@@ -1587,10 +1670,12 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 startForeground(1001, notification, fgsType);
                 foregroundStarted = true;
                 micFgsActive = wantMicFgs;
+                if (wantMicFgs) clearMicFgsWaitingErrorAfterPromotion();
             } else {
                 startForeground(1001, notification);
                 foregroundStarted = true;
                 micFgsActive = wantMicFgs;
+                if (wantMicFgs) clearMicFgsWaitingErrorAfterPromotion();
             }
         } catch (Exception e) {
             Log.w(TAG, "Primary startForeground failed (" + e.getMessage() + "), retrying mediaPlayback type");

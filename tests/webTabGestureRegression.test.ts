@@ -24,7 +24,7 @@ assert.match(browser, /final float edgeZone = 76f \* density/, 'The left safe ra
 assert.match(browser, /final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard\s*&& tabSwipeStartX <= width - edgeGuard/,
   'Native WebView tab swipes must work across the content width outside Android system edges.');
 assert.match(browser, /if \(leftSafeRail && dx > 0f\)/, 'A left-edge rightward swipe must remain browser Back.');
-assert.match(browser, /else if \(!browserFullscreenMode\)/, 'Native WebView must not switch app tabs while browser fullscreen is active.');
+assert.match(browser, /else if \(tabSwipeStartX >= edgeGuard && !browserFullscreenMode\)/, 'Native WebView must not switch app tabs while browser fullscreen is active.');
 assert.match(browser, /dispatchBrowserEdgeBack\(\)/, 'Native browser must send safe-edge Back gestures to React.');
 assert.match(browser, /dispatchAppTabSwipe\(dx\)/, 'Native WebView must forward horizontal swipes to the existing app-tab router.');
 assert.match(browser, /dispatchBrowserVerticalSwipe\(dy < 0f \? "up" : "down"\)/,
@@ -33,7 +33,7 @@ assert.match(miniBrowser, /payload\.event === 'browser_vertical_swipe'[\s\S]*?on
   'The native WebView vertical direction must be delivered to the app navigation controller.');
 assert.match(miniBrowser, /payload\.event === 'tab_swipe'[\s\S]*?vl-native-web-tab-swipe/,
   'The native WebView horizontal direction must continue to reach the app-tab router.');
-assert.match(app, /TAB_SWIPE_THRESHOLD_PX = 96/, 'React tab paging must require a 96px swipe.');
+assert.match(app, /TAB_SWIPE_THRESHOLD_PX = 64/, 'React tab paging must use the more responsive 64px swipe threshold.');
 assert.match(app, /const inSafeGestureArea = touch\.clientX >= SYSTEM_EDGE_GUARD_PX\s*&& touch\.clientX <= viewportWidth - SYSTEM_EDGE_GUARD_PX/,
   'React tab paging must work across the content area while preserving Android outer system gesture edges.');
 assert.doesNotMatch(app, /TAB_SWIPE_EDGE_ZONE_PX|!inLeftSafeRail && !inRightSafeRail/,
@@ -44,8 +44,10 @@ assert.match(capacitorBridge, /nativeSetEmbeddedBrowserFullscreen/, 'React must 
 assert.match(miniBrowser, /payload\.event === 'browser_edge_back'/, 'Native left-edge Back must reach the browser controller.');
 assert.match(miniBrowser, /nativeSetEmbeddedBrowserFullscreen\(browserFullScreen\)/, 'Browser fullscreen state must disable native tab paging.');
 assert.match(browser, /window\.__vlCanSwitchTab\(/, 'The webpage must decide whether it retains horizontal swipes.');
-assert.match(browser, /window\.__vlCanSwitchTab=function\(dx,x,y\)[\s\S]*?document\.elementFromPoint\(x,y\+window\.scrollY\)/,
-  'Native swipe routing must hit-test the original WebView coordinates so cross-origin CAPTCHA iframes are protected.');
+assert.match(browser, /window\.__vlCanSwitchTab=function\(dx,x,y\)[\s\S]*?document\.elementFromPoint\(x,y\)/,
+  'Native swipe routing must hit-test viewport-relative WebView coordinates, even after the webpage has scrolled.');
+assert.doesNotMatch(browser, /elementFromPoint\(x,y\+window\.scrollY\)/,
+  'Do not add document scroll offset to elementFromPoint viewport coordinates; this can reject valid tab swipes on scrolled pages.');
 assert.match(browser, /canvas,iframe,svg,\[draggable=true\].*?\[class\*=captcha i\]/,
   'Canvas, iframe, draggable and CAPTCHA surfaces must retain their full pointer/touch gesture without triggering app navigation.');
 assert.match(browser, /catch\(e\)\{return false;\}\}\)\(\)";/,
@@ -101,10 +103,11 @@ assert.match(activity, /new AlertDialog\.Builder\(MainActivity\.this\)/, 'System
 assert.match(activity, /setPositiveButton\("Đóng trình duyệt"/, 'Confirmation must expose close-browser action.');
 assert.match(activity, /setNegativeButton\("Ở lại"/, 'Confirmation must allow staying on the page.');
 assert.match(browser, /isBrowserSurfaceVisible\(\)/, 'Confirmation must only appear while browser is visible.');
-assert.match(browser, /hideForSystemBack\(\)/, 'Confirmed Back must hide browser without destroying it.');
+assert.match(browser, /hideForSystemBack\(Activity activity\)/, 'Confirmed Back must synchronously hide browser without destroying its saved page.');
 assert.match(activity, /vl-native-web-close-request/, 'MainActivity must notify the React Web tab after confirmation.');
 assert.match(miniBrowser, /vl-native-web-close-request/, 'React Web tab must handle native close event.');
-assert.match(miniBrowser, /pageUrl: null, videoId: null/, 'Close must return to Web content without clearing tab history.');
+assert.match(miniBrowser, /onClose\(\);/, 'Confirmed close must dismiss the React browser surface and return to Web content.');
+assert.doesNotMatch(miniBrowser, /pageUrl: null, videoId: null/, 'Closing the browser must preserve the current tab URL and history for reopening.');
 assert.doesNotMatch(activity, /goBackSyncState\(\)\) \{\s*return;/, 'System Back must not navigate browser history instead of asking to close.');
 
 

@@ -5,12 +5,15 @@ import { computeVideoViewportInsets } from '../utils/videoFullscreenViewport';
 import {
   isNativeAndroid,
   nativeSetImmersiveVideoMode,
+  nativeSetVideoKeepScreenOn,
   nativeSetVideoOrientation,
   nativeSetVideoScreenBrightness,
 } from '../utils/capacitorBridge';
 
 type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
   fullscreen: boolean;
+  lockLandscape?: boolean;
+  keepScreenOn?: boolean;
   children: ReactNode;
 };
 
@@ -24,7 +27,7 @@ type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
  * transitions.
  */
 export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProps>(
-  ({ fullscreen, children, style, ...sectionProps }, forwardedRef) => {
+  ({ fullscreen, lockLandscape = true, keepScreenOn = true, children, style, ...sectionProps }, forwardedRef) => {
     const [portalHost] = useState<HTMLDivElement | null>(() =>
       typeof document !== 'undefined' ? document.createElement('div') : null,
     );
@@ -43,11 +46,12 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         if (active) {
           // Rotate first. Never hide system bars or paint the immersive window
           // until Android has positively confirmed a stable landscape layout.
-          const landscapeReady = await nativeSetVideoOrientation('landscape');
-          if (!landscapeReady) {
+          const landscapeReady = await nativeSetVideoOrientation(lockLandscape ? 'landscape' : 'auto');
+          if (lockLandscape && !landscapeReady) {
             window.dispatchEvent(new Event('vl-native-video-fullscreen-failed'));
             return;
           }
+          await nativeSetVideoKeepScreenOn(keepScreenOn);
           const immersiveReady = await nativeSetImmersiveVideoMode(true);
           if (!immersiveReady) {
             window.dispatchEvent(new Event('vl-native-video-fullscreen-failed'));
@@ -56,6 +60,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         } else {
           await nativeSetImmersiveVideoMode(false);
           await nativeSetVideoOrientation('auto');
+          await nativeSetVideoKeepScreenOn(false);
           await nativeSetVideoScreenBrightness(-1);
         }
       };
@@ -236,7 +241,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         document.documentElement.classList.remove('vl-video-fullscreen-active');
         document.body.classList.remove('vl-video-fullscreen-active');
       };
-    }, [fullscreen, portalHost]);
+    }, [fullscreen, portalHost, lockLandscape, keepScreenOn]);
 
     // If the player is removed while fullscreen, restore native window state.
     // This is separate from the dependency cleanup above, which also runs on

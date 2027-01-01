@@ -4,16 +4,18 @@ import { readFileSync } from 'node:fs';
 const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
-const mediaService = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+const mediaService = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java', 'utf8');
 const bridgeHelper = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const nativeActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 
 const openStart = plugin.indexOf('public void openNativeVideoPlayer(PluginCall call)');
+const pickerStart = plugin.indexOf('public void pickLocalVideoFromStorage(PluginCall call)');
 const boundsStart = plugin.indexOf('public void updateNativeVideoSurfaceBounds(PluginCall call)');
-assert.ok(openStart >= 0 && boundsStart > openStart);
-const openMethod = plugin.slice(openStart, boundsStart);
-assert.ok(openMethod.includes('NativeMusicPlaybackService'));
-assert.ok(openMethod.includes('vl.media.START_VIDEO'));
+const openMethodEnd = pickerStart > openStart ? pickerStart : boundsStart;
+assert.ok(openStart >= 0 && openMethodEnd > openStart && boundsStart > openMethodEnd);
+const openMethod = plugin.slice(openStart, openMethodEnd);
+assert.ok(openMethod.includes('NativeVideoPlaybackService'));
+assert.ok(openMethod.includes('NativeVideoPlaybackService.ACTION_START_VIDEO'));
 assert.ok(!openMethod.includes('NativeVideoPlayerActivity'));
 assert.ok(!openMethod.includes('startActivity('));
 
@@ -45,7 +47,7 @@ assert.ok(plugin.includes('nativeVideoActivityActive'));
 assert.ok(plugin.includes('surface.setPlayer(null)'));
 assert.ok(tabWeb.includes('nativeVideoActivityActive'));
 assert.ok(surfaceMethod.includes('new MediaController.Builder'));
-assert.ok(surfaceMethod.includes('NativeMusicPlaybackService.class'));
+assert.ok(surfaceMethod.includes('NativeVideoPlaybackService.class'));
 
 assert.ok(tabWeb.includes('nativeSetVideoSurfaceBounds'));
 assert.ok(tabWeb.includes('!nativeVideoActivityActive'));
@@ -103,6 +105,16 @@ assert.ok(tabWeb.includes('videoFullscreenControlsVisible'));
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer({'));
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'));
 assert.ok(mediaService.includes('private void startDirectVideo(Intent intent)'));
-assert.ok(mediaService.includes('replaceQueue(singleQueue, items, 0, "video", true)'));
+assert.ok(mediaService.includes('replaceQueue(singleQueue, items, 0, "video", true, startPositionMs)')
+  && mediaService.includes('player.setMediaItems(mediaItems, startIndex, Math.max(0L, startPositionMs))'));
 
 console.log('Media3 React surface integration regression: 16 assertions passed.');
+
+const nativeStateListenerStart = videoEngine.indexOf("bridge.addListener('nativeMediaState'");
+const nativeStateListenerEnd = videoEngine.indexOf("\n      });", nativeStateListenerStart);
+assert.ok(nativeStateListenerStart >= 0 && nativeStateListenerEnd > nativeStateListenerStart);
+const nativeStateListener = videoEngine.slice(nativeStateListenerStart, nativeStateListenerEnd);
+assert.ok(nativeStateListener.includes("data?.active !== true"),
+  'Inactive Media3 snapshots must not overwrite the current video state.');
+assert.ok(nativeStateListener.includes("!current.currentTrack?.directPlaybackUrl"),
+  'Media3 telemetry must be ignored while the active video is YouTube/iframe-backed.');

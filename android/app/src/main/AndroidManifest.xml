@@ -48,6 +48,10 @@
     <!-- Camera & Storage for Device Photos & Invoice Export -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Request video-library access only when a selected MediaStore URI needs it. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Android 14+: allow users to grant access to selected videos instead of the full library. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
@@ -249,6 +253,19 @@
             </intent-filter>
         </service>
 
+        <!-- Dedicated Media3 owner for direct local/network video playback. -->
+        <service
+            android:name=".NativeVideoPlaybackService"
+            android:enabled="true"
+            android:exported="true"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- External video files open directly in the dedicated immersive native player. -->
         <activity
             android:name=".NativeVideoPlayerActivity"
             android:exported="true"
@@ -257,20 +274,48 @@
             android:theme="@style/AppTheme.NoActionBar"
             android:supportsPictureInPicture="true"
             android:screenOrientation="unspecified">
-            <!-- Receive videos opened from Gallery, Files and other document providers. -->
+            <!--
+                Match both standard video MIME types and File Manager providers which
+                incorrectly label local videos as application/octet-stream. Spell out
+                content/file schemes so Gallery, Files, SAF and OEM document providers
+                resolve this Activity consistently.
+            -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <!-- Also allow a single video shared to Vĩ Lương BUSINESS. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+
+        <!-- Keeps the main Capacitor WebView alive only during an active YouTube iframe session. -->
+        <service
+            android:name=".WebViewMediaKeepAliveService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Dedicated Liquid Glass 3D Floating Assistant Overlay Service -->
         <service

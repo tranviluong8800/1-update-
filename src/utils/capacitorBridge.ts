@@ -178,6 +178,38 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   error?: string;
 }
 
+export interface NativeVideoTrackInfo {
+  groupIndex: number;
+  trackIndex: number;
+  type: number;
+  typeLabel: 'audio' | 'text' | 'video' | 'other';
+  supported: boolean;
+  selected: boolean;
+  label: string;
+  language: string;
+  mimeType: string;
+  codecs: string;
+  width: number;
+  height: number;
+  frameRate: number;
+  bitrate: number;
+  channelCount: number;
+}
+
+export interface NativeVideoTracksResult {
+  available: boolean;
+  reason?: string;
+  error?: string;
+  tracks: NativeVideoTrackInfo[];
+  videoWidth?: number;
+  videoHeight?: number;
+  pixelRatio?: number;
+  positionMs?: number;
+  durationMs?: number;
+  playing?: boolean;
+  playbackSpeed?: number;
+}
+
 export interface NativeGoogleDrivePlugin {
   saveAccessToken(options: { token: string; expiresInSeconds: number; accountUid: string }): Promise<{ saved: boolean; expiresAt?: number; accountUid?: string }>;
   getAccessToken(): Promise<{ token: string; valid: boolean; expiresAt: number; accountUid: string }>;
@@ -199,8 +231,41 @@ export function nextNativeVideoSurfaceLayoutGeneration(): number {
   return nativeVideoSurfaceLayoutGeneration;
 }
 
+export interface CommunicationFeatureDiagnosticsSnapshot {
+  ok: boolean;
+  timestampMs?: number;
+  notificationAccessGranted?: boolean;
+  notificationListenerConnected?: boolean;
+  notificationReaderEnabled?: boolean;
+  notificationTtsEnabled?: boolean;
+  notificationReadMode?: string;
+  notificationTtsInitialized?: boolean;
+  notificationTtsInitializing?: boolean;
+  notificationTtsSpeaking?: boolean;
+  notificationTtsQueueSize?: number;
+  unansweredReminderEnabled?: boolean;
+  proactiveAssistantEnabled?: boolean;
+  unansweredMessageEnabled?: boolean;
+  repeatReminderEnabled?: boolean;
+  respectDeviceDnd?: boolean;
+  microphonePermissionGranted?: boolean;
+  audioCoordinatorCreated?: boolean;
+  assistantMicMode?: string;
+  assistantCommandMicBusy?: boolean;
+  assistantSpeechActive?: boolean;
+  assistantNativeTtsReady?: boolean;
+  assistantTtsError?: string;
+  recentMicEvents?: string[];
+  unansweredReminderWork?: Array<{ id: string; state: string; attempt: number }>;
+  workManagerQueryError?: string;
+  voiceDiagnostics?: Record<string, unknown>;
+  voiceDiagnosticsError?: string;
+  error?: string;
+}
+
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
+  consumePendingLocalVideo?: () => Promise<{ available: boolean; uri?: string; title?: string; mimeType?: string }>;
   showAppLiveUpdateNotice?: (options: { title?: string; message: string; severity?: string; durationMs?: number }) => Promise<{ posted: boolean; supported?: boolean }>;
   cancelAppLiveUpdateNotice?: () => Promise<{ cancelled: boolean }>;
   openNativeShell?: (options: { uid: string }) => Promise<{ opened: boolean }>;
@@ -305,7 +370,12 @@ export interface ViLuongBridgePlugin {
   }) => Promise<{ ok: boolean; service?: string; error?: string }>;
   openNativeVideoPlayer?: (options: {
     url: string; title: string; artist?: string; mimeType?: string; generation?: number;
-  }) => Promise<{ ok: boolean; player?: string; error?: string }>;
+  }) => Promise<{ ok: boolean; player?: string; sourceStaged?: boolean; sourceBytes?: number; sourceUri?: string; error?: string }>;
+  pickLocalVideoFromStorage?: () => Promise<{ opened: boolean; cancelled?: boolean; title?: string; mimeType?: string; error?: string }>;
+  getAppLifecycleState?: () => Promise<{ appInForeground?: boolean; backgroundPlaybackServiceActive?: boolean }>;
+  setWebViewMediaPlaybackActive?: (options: { playing: boolean }) => Promise<{ ok: boolean; active?: boolean; gesturePolicyApplied?: boolean }>;
+  getBrowserBackgroundMediaEnabled?: () => Promise<{ ok: boolean; enabled?: boolean }>;
+  setBrowserBackgroundMediaEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number; generation?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
   controlNativeYouTubePlayer?: (options: { action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality'; value?: number; quality?: string }) => Promise<{ ok: boolean; error?: string }>;
   updateNativeYouTubeSurfaceBounds?: (options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
@@ -314,11 +384,35 @@ export interface ViLuongBridgePlugin {
     x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number;
   }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
   controlNativeMusicPlayback?: (options: {
-    action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck';
+    action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck' | 'speed' | 'repeatVideo';
     positionMs?: number;
     volume?: number;
     byUser?: boolean;
   }) => Promise<{ ok: boolean; error?: string }>;
+  controlNativeVideoPlayback?: (options: {
+    action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck' | 'speed' | 'repeatVideo';
+    positionMs?: number;
+    volume?: number;
+    byUser?: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  getNativeVideoPlaybackState?: () => Promise<{
+    active?: boolean;
+    trackId?: string;
+    title?: string;
+    artist?: string;
+    audioPreviewUrl?: string;
+    playing?: boolean;
+    wantsPlay?: boolean;
+    loading?: boolean;
+    positionMs?: number;
+    durationMs?: number;
+    index?: number;
+    queueJson?: string;
+    error?: string;
+    channel?: 'video';
+    playbackState?: number;
+    playbackStateName?: string;
+  }>;
   getNativeMusicPlaybackState?: () => Promise<{
     active?: boolean;
     trackId?: string;
@@ -347,6 +441,7 @@ export interface ViLuongBridgePlugin {
     durationMs?: number;
     hasNext?: boolean;
     hasPrevious?: boolean;
+    artworkUrl?: string;
   }) => Promise<{ ok: boolean }>;
   clearMediaSession: () => Promise<{ cleared: boolean }>;
   showLockScreenOverlay: (options: { visible: boolean }) => Promise<{ shown: boolean }>;
@@ -390,11 +485,19 @@ export interface ViLuongBridgePlugin {
   setSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call'; value: number }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
   enterVideoPictureInPicture?: (options?: { nativeMedia3?: boolean }) => Promise<{ entered: boolean; error?: string }>;
   setVideoPictureInPictureEligible?: (options: { eligible: boolean }) => Promise<{ ok: boolean }>;
+  showNativeVideoOverlay?: () => Promise<{ shown: boolean; permissionRequired?: boolean; error?: string }>;
   setImmersiveVideoMode: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
   setVideoOrientation: (options: { mode: 'landscape' | 'auto' }) => Promise<{ ok: boolean; mode?: string; error?: string }> ;
   setMediaFullscreenActive: (options: { active: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
   getVideoScreenBrightness: () => Promise<{ ok: boolean; value?: number }>;
   setVideoScreenBrightness: (options: { value: number }) => Promise<{ ok: boolean; error?: string }>;
+  setVideoKeepScreenOn?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
+  getNativeVideoTracks?: () => Promise<NativeVideoTracksResult>;
+  setNativeVideoTrack?: (options: { trackType: number; groupIndex: number; trackIndex: number }) => Promise<{ ok: boolean; error?: string }>;
+  captureNativeVideoFrame?: () => Promise<{ saved: boolean; fileName?: string; uri?: string; path?: string; error?: string }>;
+  setNativeVideoSubtitleStyle?: (options: { fontSize: number; textColor: string; backgroundColor: string }) => Promise<{ ok: boolean; error?: string }>;
+  setNativeVideoResizeMode?: (options: { mode: 'fit' | 'fill' | 'stretch' | 'original' }) => Promise<{ ok: boolean; mode?: string; error?: string }>;
+  setNativeVideoDecoderMode?: (options: { mode: 'auto' | 'hardware' | 'software' }) => Promise<{ ok: boolean; mode?: string; appliesOnNextMedia3Session?: boolean; error?: string }>;
   setDeviceAlarm: (options: { hour: number; minute: number; message?: string; dayOffset?: number; weekday?: number }) => Promise<{ ok: boolean; requested?: boolean; dayOffset?: number; dateSpecificSupported?: boolean; fallbackOpened?: boolean; error?: string }>;
   setDeviceTimer: (options: { seconds: number; message?: string }) => Promise<{ ok: boolean; requested?: boolean; fallbackOpened?: boolean; error?: string }>;
   openCalendarEvent: (options: { title: string; startAt: number; endAt: number; description?: string; allDay?: boolean }) => Promise<{ opened: boolean; error?: string }>;
@@ -442,6 +545,7 @@ export interface ViLuongBridgePlugin {
   }) => Promise<BackgroundAssistantStatusSnapshot>;
   setNotificationReaderEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled: boolean; assistantEnabled?: boolean }>;
   getQuickSettingsFeatureStates?: () => Promise<{ assistantEnabled: boolean; notificationReaderEnabled: boolean; notificationAccessGranted: boolean }>;
+  getCommunicationFeatureDiagnostics?: () => Promise<CommunicationFeatureDiagnosticsSnapshot>;
   getAdaptiveVoiceDiagnostics: () => Promise<AdaptiveVoiceDiagnosticsSnapshot>;
   testOfflineKws: () => Promise<OfflineKwsTestResult>;
   stopOfflineKwsTest: () => Promise<{ ok: boolean; stopping: boolean }>;
@@ -667,6 +771,18 @@ export interface ViLuongBridgePlugin {
     }>;
     error?: string;
   }>;
+  resolveYouTubeRelatedPage?: (options: { query: string; limit?: number; continuationToken?: string }) => Promise<{
+    ok: boolean;
+    items: Array<{
+      videoId: string;
+      title: string;
+      artist: string;
+      thumbnailUrl?: string;
+      externalUrl?: string;
+    }>;
+    nextPageToken?: string | null;
+    error?: string;
+  }>;
   getBrowserState?: (options: { stateKey: string }) => Promise<{ found: boolean; payloadJson?: string; updatedAt?: number; error?: string }>;
   saveBrowserState?: (options: { stateKey: string; payloadJson: string }) => Promise<{ ok: boolean; updatedAt?: number; error?: string }>;
   deleteBrowserState?: (options: { stateKey: string }) => Promise<{ ok: boolean; deleted?: boolean; error?: string }>;
@@ -742,12 +858,14 @@ export interface ViLuongBridgePlugin {
       | 'nativeNotification'
       | 'machinePaymentAlertAction'
       | 'nativeVoiceCommand'
+      | 'nativeAssistantLocalReply'
       | 'floatingBubbleState'
       | 'nativeTtsState'
       | 'permissionsMayHaveChanged'
       | 'embeddedBrowserEvent'
       | 'videoPipModeChanged'
       | 'nativeVideoActivityActive'
+      | 'incomingLocalVideo'
       | 'lockScreenWake'
       | 'deviceLockState'
       | 'ambientNoiseDb'
@@ -2627,6 +2745,50 @@ export async function nativeResolveYouTubeTrack(
   }
 }
 
+export async function nativeResolveYouTubeRelatedPage(
+  query: string,
+  continuationToken?: string | null,
+  limit = 20
+): Promise<{
+  ok: boolean;
+  items: Array<{
+    videoId: string;
+    title: string;
+    artist: string;
+    thumbnailUrl?: string;
+    externalUrl?: string;
+  }>;
+  nextPageToken: string | null;
+  error?: string;
+}> {
+  const clean = String(query || '').trim();
+  const safeLimit = Math.max(1, Math.min(25, Math.floor(limit) || 20));
+  if (!clean || !isNativeAndroid() || !ViLuongBridge?.resolveYouTubeRelatedPage) {
+    return { ok: false, items: [], nextPageToken: null, error: 'Native YouTube continuation is unavailable.' };
+  }
+  try {
+    const result = await ViLuongBridge.resolveYouTubeRelatedPage({
+      query: clean,
+      limit: safeLimit,
+      continuationToken: continuationToken || undefined,
+    });
+    return {
+      ok: Boolean(result?.ok),
+      items: Array.isArray(result?.items) ? result.items : [],
+      nextPageToken: typeof result?.nextPageToken === 'string' && result.nextPageToken
+        ? result.nextPageToken : null,
+      error: result?.error,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      items: [],
+      nextPageToken: null,
+      error: error instanceof Error ? error.message : 'Native YouTube continuation request failed.',
+    };
+  }
+}
+
 export async function nativeGetBrowserState(stateKey: string): Promise<{ found: boolean; payloadJson: string; updatedAt: number; error?: string }> {
   if (!isNativeAndroid() || !ViLuongBridge?.getBrowserState) return { found: false, payloadJson: '', updatedAt: 0 };
   try {
@@ -2843,6 +3005,8 @@ export async function nativeSetPocketDetectionConfig(enabled: boolean) {
 
 export interface NativeMusicPlaybackSnapshot {
   active?: boolean;
+  /** True only while NativeMusicPlaybackService exists in this app process. */
+  serviceRunning?: boolean;
   trackId?: string;
   title?: string;
   artist?: string;
@@ -2902,7 +3066,7 @@ export async function nativeStartMusicPlayback(options: {
 }
 
 export async function nativeControlMusicPlayback(
-  action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck',
+  action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck' | 'speed' | 'repeatVideo',
   options: { positionMs?: number; volume?: number; byUser?: boolean } = {}
 ): Promise<boolean> {
   return runNativeMusicOperation(async () => {
@@ -2916,6 +3080,53 @@ export async function nativeControlMusicPlayback(
   });
 }
 
+let nativeVideoOperationQueue: Promise<void> = Promise.resolve();
+function runNativeVideoOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = nativeVideoOperationQueue.then(operation, operation);
+  nativeVideoOperationQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+export async function nativeControlVideoPlayback(
+  action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck' | 'speed' | 'repeatVideo',
+  options: { positionMs?: number; volume?: number; byUser?: boolean } = {}
+): Promise<boolean> {
+  return runNativeVideoOperation(async () => {
+    if (!isNativeAndroid() || !ViLuongBridge?.controlNativeVideoPlayback) return false;
+    try {
+      const result = await ViLuongBridge.controlNativeVideoPlayback({ action, ...options });
+      return Boolean(result?.ok);
+    } catch {
+      return false;
+    }
+  });
+}
+
+export async function nativeConsumePendingLocalVideo(): Promise<{ available: boolean; uri?: string; title?: string; mimeType?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.consumePendingLocalVideo) {
+    return { available: false };
+  }
+  try {
+    return await ViLuongBridge.consumePendingLocalVideo();
+  } catch {
+    return { available: false };
+  }
+}
+
+export async function nativePickLocalVideoFromStorage(): Promise<{ opened: boolean; cancelled?: boolean; title?: string; mimeType?: string; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.pickLocalVideoFromStorage) {
+    return { opened: false, error: 'Bộ chọn video trong bộ nhớ chỉ có trên APK Android.' };
+  }
+  try {
+    return await ViLuongBridge.pickLocalVideoFromStorage();
+  } catch (error) {
+    return {
+      opened: false,
+      error: error instanceof Error ? error.message : 'Không mở được bộ chọn video trong bộ nhớ.',
+    };
+  }
+}
+
 export async function nativeOpenVideoPlayer(options: {
   url: string; title: string; artist?: string; mimeType?: string;
 }): Promise<{ ok: boolean; error?: string }> {
@@ -2925,10 +3136,57 @@ export async function nativeOpenVideoPlayer(options: {
   try {
     const result = await ViLuongBridge.openNativeVideoPlayer({ ...options, generation: nextNativeVideoSurfaceGeneration() });
     if (!result?.ok) return { ok: false, error: result?.error || 'Android không nhận lệnh mở video.' };
-    const started = await waitForNativeMediaReady('video', undefined, options.url);
+    // Local content:// documents are staged to app-private file:// cache by the
+    // native bridge. Wait for the exact resolved URI, not the now-obsolete provider URI.
+    const expectedPlaybackUri = result.sourceUri || options.url;
+    const started = await waitForNativeMediaReady('video', undefined, expectedPlaybackUri);
     return started.ok ? { ok: true } : { ok: false, error: started.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+  }
+}
+
+export async function nativeIsAppInForeground(): Promise<boolean | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getAppLifecycleState) return null;
+  try {
+    const state = await ViLuongBridge.getAppLifecycleState();
+    return typeof state?.appInForeground === 'boolean' ? state.appInForeground : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function nativeGetBrowserBackgroundMediaEnabled(): Promise<boolean | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getBrowserBackgroundMediaEnabled) return null;
+  try {
+    const result = await ViLuongBridge.getBrowserBackgroundMediaEnabled();
+    return result?.ok ? Boolean(result.enabled) : null;
+  } catch (error) {
+    console.warn('[VLWebViewMedia] Could not read background media preference:', error);
+    return null;
+  }
+}
+
+export async function nativeSetBrowserBackgroundMediaEnabled(enabled: boolean): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setBrowserBackgroundMediaEnabled) return false;
+  try {
+    const result = await ViLuongBridge.setBrowserBackgroundMediaEnabled({ enabled });
+    return Boolean(result?.ok);
+  } catch (error) {
+    console.warn('[VLWebViewMedia] Could not update background media preference:', error);
+    return false;
+  }
+}
+
+export async function nativeSetWebViewMediaPlaybackActive(playing: boolean): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  if (!ViLuongBridge?.setWebViewMediaPlaybackActive) return false;
+  try {
+    const result = await ViLuongBridge.setWebViewMediaPlaybackActive({ playing });
+    return Boolean(result?.ok && (!playing || result.gesturePolicyApplied === true));
+  } catch (error) {
+    console.warn('[VLWebViewMedia] Could not update background playback state:', error);
+    return false;
   }
 }
 
@@ -2980,6 +3238,15 @@ export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlayback
   }
 }
 
+export async function nativeGetVideoPlaybackState(): Promise<NativeMusicPlaybackSnapshot | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getNativeVideoPlaybackState) return null;
+  try {
+    return await ViLuongBridge.getNativeVideoPlaybackState();
+  } catch {
+    return null;
+  }
+}
+
 async function waitForNativeMediaReady(
   channel: 'music' | 'video',
   expectedTrackId?: string,
@@ -2989,7 +3256,9 @@ async function waitForNativeMediaReady(
   const startedAt = Date.now();
   let latest: NativeMusicPlaybackSnapshot | null = null;
   while (Date.now() - startedAt < timeoutMs) {
-    latest = await nativeGetMusicPlaybackState();
+    latest = channel === 'video'
+      ? await nativeGetVideoPlaybackState()
+      : await nativeGetMusicPlaybackState();
     const matching = Boolean(latest?.active && latest.channel === channel
       && (!expectedTrackId || latest.trackId === expectedTrackId)
       && (!expectedSourceUrl || latest.audioPreviewUrl === expectedSourceUrl));
@@ -3010,7 +3279,7 @@ async function waitForNativeMediaReady(
   };
 }
 
-export function nativeUpdateMediaSession(options: {
+export async function nativeUpdateMediaSession(options: {
   title: string;
   artist?: string;
   channel?: 'music' | 'video';
@@ -3020,9 +3289,16 @@ export function nativeUpdateMediaSession(options: {
   durationMs?: number;
   hasNext?: boolean;
   hasPrevious?: boolean;
-}) {
-  if (!isNativeAndroid() || !ViLuongBridge?.updateMediaSession) return;
-  void ViLuongBridge.updateMediaSession(options).catch(() => {});
+  artworkUrl?: string;
+}): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.updateMediaSession) return false;
+  try {
+    const result = await ViLuongBridge.updateMediaSession(options);
+    return Boolean(result?.ok);
+  } catch (error) {
+    console.warn('[VLMediaSession] Could not publish video session:', error);
+    return false;
+  }
 }
 
 export function nativeClearMediaSession() {
@@ -3147,6 +3423,28 @@ export async function nativeEnterVideoPictureInPicture(nativeMedia3 = false): Pr
   }
 }
 
+export async function nativeShowVideoOverlay(): Promise<{ shown: boolean; permissionRequired?: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.showNativeVideoOverlay) {
+    return { shown: false, error: 'Cửa sổ video nổi native chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    const permission = await ViLuongBridge.isOverlayPermissionGranted();
+    if (!permission.granted) {
+      const request = await ViLuongBridge.requestOverlayPermission();
+      return {
+        shown: false,
+        permissionRequired: true,
+        error: request.opened
+          ? 'Hãy bật quyền Hiển thị trên ứng dụng khác cho VĨ LƯƠNG BUSINESS, sau đó bấm nút nổi video lần nữa.'
+          : 'Chưa mở được trang cấp quyền Hiển thị trên ứng dụng khác.',
+      };
+    }
+    return await ViLuongBridge.showNativeVideoOverlay();
+  } catch (error) {
+    return { shown: false, error: error instanceof Error ? error.message : 'Không mở được mini-player nổi.' };
+  }
+}
+
 export async function nativeSetMediaFullscreenActive(active: boolean): Promise<void> {
   if (!isNativeAndroid() || !ViLuongBridge?.setMediaFullscreenActive) return;
   try { await ViLuongBridge.setMediaFullscreenActive({ active }); } catch { /* React overlay still covers in-app controls */ }
@@ -3160,6 +3458,64 @@ export async function nativeGetVideoScreenBrightness(): Promise<number | null> {
 export async function nativeSetVideoScreenBrightness(value: number): Promise<void> {
   if (!isNativeAndroid() || !ViLuongBridge?.setVideoScreenBrightness) return;
   try { await ViLuongBridge.setVideoScreenBrightness({ value: Math.round(value) }); } catch { /* CSS brightness remains as a web fallback */ }
+}
+
+export async function nativeSetVideoKeepScreenOn(enabled: boolean): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setVideoKeepScreenOn) return false;
+  try {
+    const result = await ViLuongBridge.setVideoKeepScreenOn({ enabled });
+    return result?.ok === true;
+  } catch { return false; }
+}
+
+export async function nativeGetVideoTracks(): Promise<NativeVideoTracksResult> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getNativeVideoTracks) {
+    return { available: false, tracks: [], reason: 'Thiết bị hiện tại không có cầu nối Media3 native.' };
+  }
+  try {
+    const result = await ViLuongBridge.getNativeVideoTracks();
+    return { ...result, tracks: Array.isArray(result.tracks) ? result.tracks : [] };
+  } catch (error) {
+    return { available: false, tracks: [], error: error instanceof Error ? error.message : 'Không đọc được track video.' };
+  }
+}
+
+export async function nativeSetVideoTrack(options: { trackType: number; groupIndex: number; trackIndex: number }): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setNativeVideoTrack) return { ok: false, error: 'Đổi track chỉ hỗ trợ nguồn Media3 native.' };
+  try { return await ViLuongBridge.setNativeVideoTrack(options); }
+  catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Không đổi được track.' }; }
+}
+
+export async function nativeCaptureVideoFrame(): Promise<{ saved: boolean; fileName?: string; uri?: string; path?: string; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.captureNativeVideoFrame) return { saved: false, error: 'Chụp khung hình hiện chỉ hỗ trợ Media3 native trên Android.' };
+  try { return await ViLuongBridge.captureNativeVideoFrame(); }
+  catch (error) { return { saved: false, error: error instanceof Error ? error.message : 'Không chụp được khung hình.' }; }
+}
+
+export async function nativeSetVideoResizeMode(mode: 'fit' | 'fill' | 'stretch' | 'original'): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setNativeVideoResizeMode) {
+    return { ok: false, error: 'Tùy chọn tỷ lệ Media3 chỉ hỗ trợ Android native.' };
+  }
+  try { return await ViLuongBridge.setNativeVideoResizeMode({ mode }); }
+  catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Không đổi được tỷ lệ video.' }; }
+}
+
+export async function nativeSetVideoSubtitleStyle(options: { fontSize: number; textColor: 'white' | 'yellow' | 'cyan'; backgroundColor: 'transparent' | 'black' | 'blue' }): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setNativeVideoSubtitleStyle) {
+    return { ok: false, error: 'Chỉnh kiểu phụ đề chỉ hỗ trợ video Media3 native.' };
+  }
+  try { return await ViLuongBridge.setNativeVideoSubtitleStyle(options); }
+  catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Không đổi được kiểu phụ đề.' }; }
+}
+
+export async function nativeSetVideoDecoderMode(mode: 'auto' | 'hardware' | 'software'): Promise<{ ok: boolean; appliesOnNextMedia3Session?: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setNativeVideoDecoderMode) return { ok: false, error: 'Chọn bộ giải mã chỉ có trên Media3 native Android.' };
+  try {
+    const result = await ViLuongBridge.setNativeVideoDecoderMode({ mode });
+    return { ok: result.ok, appliesOnNextMedia3Session: result.appliesOnNextMedia3Session, error: result.error };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Không lưu được chế độ giải mã.' };
+  }
 }
 
 export async function nativeSetImmersiveVideoMode(enabled: boolean): Promise<boolean> {
@@ -3235,6 +3591,18 @@ export async function nativeSetBackgroundAssistantEnabled(
     return await ViLuongBridge.setBackgroundAssistantEnabled({ enabled, reason });
   } catch {
     return null;
+  }
+}
+
+export async function nativeGetCommunicationFeatureDiagnostics(): Promise<CommunicationFeatureDiagnosticsSnapshot | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getCommunicationFeatureDiagnostics) return null;
+  try {
+    return await ViLuongBridge.getCommunicationFeatureDiagnostics();
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Không đọc được chẩn đoán ba phân hệ.',
+    };
   }
 }
 

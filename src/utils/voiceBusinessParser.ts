@@ -288,10 +288,11 @@ export function parseVoiceOrderDraft(
 
   // 1. Customer after "cho ..."
   const custMatch = text.match(
-    /(?:tạo\s*đơn|lên\s*đơn|đặt\s*đơn|chốt\s*đơn|bán)?\s*(?:cho|khách)\s+([^,\n]+?)(?=(?:\s*,\s*|\s+(?:máy|sản phẩm|giá|cọc|chuyển khoản|tiền mặt|không cọc|giao|bảo hành)\b|$))/i
+    /(?:tạo\s*đơn|lên\s*đơn|đặt\s*đơn|chốt\s*đơn|bán)?\s*(?:cho|khách)\s+([^,\n]+?)(?=(?:\s*,\s*|\s+(?:máy|sản phẩm|giá|cọc|chuyển khoản|tiền mặt|không cọc|giao|bảo hành)(?=\s|$)|$))/i
   );
   if (custMatch?.[1]) {
-    const matched = matchCustomerDetails(custMatch[1].trim(), customers);
+    const spokenName = custMatch[1].trim().replace(/^(?:anh|chị|chú|bác|cô|em)\s+/i, '');
+    const matched = matchCustomerDetails(spokenName, customers);
     base.customerName = matched.name;
     if (matched.phone) base.phone = matched.phone;
     if (matched.address) base.address = matched.address;
@@ -303,9 +304,26 @@ export function parseVoiceOrderDraft(
     base.phone = phoneMatch;
   }
 
+  // Explicitly spoken delivery address must take priority over an old saved customer address.
+  const addressMatch = text.match(
+    /(?:địa\s*chỉ|địa\s*điểm giao|giao tại)\s+(.+?)(?=(?:[.;,]\s*(?:phí\s*)?vận\s*chuyển\b)|(?:\s+(?:phí\s*)?vận\s*chuyển\b)|(?:[.;,]?\s*(?:số\s*(?:điện thoại|đt)|sđt|điện thoại)\b)|$)/i
+  );
+  if (addressMatch?.[1]) {
+    base.address = addressMatch[1].trim().replace(/[.,;]+$/, '');
+  }
+
+  // Shipping fee: "vận chuyển 300k", "phí vận chuyển 300.000".
+  const shippingMatch = text.match(
+    /(?:phí\s*vận\s*chuyển|vận\s*chuyển|tiền\s*ship|ship)\s*(?:là|khoảng)?\s*[:\-]?\s*([^,.;\n]+)/i
+  );
+  if (shippingMatch?.[1]) {
+    const fee = parseVietnameseMoneyPhrase(shippingMatch[1]);
+    if (fee > 0) base.shippingFee = fee;
+  }
+
   // 2. Machine name after "máy ..."
   const machineMatch = text.match(
-    /\bmáy\s+([^,\n]+?)(?=(?:\s*,\s*|\s+(?:giá|cọc|không cọc|chuyển khoản|tiền mặt|giao|còn lại|bảo hành)\b|$))/i
+    /\bmáy\s+([^,\n]+?)(?=(?:\s*,\s*|\s+(?:cho|khách|giá|cọc|không cọc|chuyển khoản|tiền mặt|giao|còn lại|bảo hành|địa\s*chỉ|vận\s*chuyển|số\s*(?:đt|điện thoại))(?=\s|$)|$))/i
   );
   if (machineMatch?.[1]) {
     let rawMachine = machineMatch[1].trim();
@@ -329,7 +347,7 @@ export function parseVoiceOrderDraft(
   }
 
   // 3. Price after "giá ..."
-  const priceSegment = text.match(/\bgiá\s+(?:là|bán|khoảng)?\s*([^,\n]+?)(?=(?:\s*,\s*|\s+(?:cọc|không cọc|chuyển khoản|tiền mặt|giao|còn lại|bảo hành|ship)\b|$))/i);
+  const priceSegment = text.match(/\bgiá\s+(?:máy\s+)?(?:là|bán|khoảng)?\s*([^,\n]+?)(?=(?:\s*,\s*|\s+(?:máy|cọc|không cọc|chuyển khoản|tiền mặt|giao|còn lại|bảo hành|ship|địa\s*chỉ|vận\s*chuyển|số\s*(?:đt|điện thoại))\b|$))/i);
   if (priceSegment?.[1]) {
     const p = parseVietnameseMoneyPhrase(priceSegment[1]);
     if (p > 0) base.totalPrice = p;

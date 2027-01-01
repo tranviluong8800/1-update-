@@ -238,12 +238,29 @@ internal fun NativeAssistantScreen(uid: String) {
     fun sendCommand(raw: String) {
         val command = raw.trim()
         if (command.isEmpty() || busy) return
-        pendingBaseline = messages.size
+        // Chat rendering is capped at 60 entries; reserve two slots so the
+        // completion check still works when the visible history is full.
+        pendingBaseline = messages.size.coerceAtMost(58)
         busy = true
         status = "Đang xử lý câu hỏi..."
         input = ""
-        val delivered = ViLuongBridgePlugin.emitNativeVoiceCommand(0L, command, false, "native_shell")
-        if (!delivered) status = "Đã xếp lệnh chờ đồng bộ với Trợ lý AI"
+        fun continueWithExistingAssistant() {
+            val delivered = ViLuongBridgePlugin.emitNativeVoiceCommand(0L, command, false, "native_shell")
+            if (!delivered) status = "Đã xếp lệnh chờ đồng bộ với Trợ lý AI"
+        }
+        val nativeHandled = NativeAssistantLocalQueryEngine.tryHandle(context.applicationContext, uid, command) { reply ->
+            handler.post {
+                val published = reply?.takeIf { it.isNotBlank() }?.let { nativeReply ->
+                    ViLuongBridgePlugin.emitNativeAssistantLocalReply(command, nativeReply)
+                } == true
+                if (published) {
+                    status = "Đã xử lý trực tiếp bằng dữ liệu Native trên Android"
+                } else {
+                    continueWithExistingAssistant()
+                }
+            }
+        }
+        if (!nativeHandled) continueWithExistingAssistant()
     }
 
     fun beginRecognition() {

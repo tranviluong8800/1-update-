@@ -26,7 +26,7 @@ public final class WebTabGestureInstrumentedTest {
             scenario.onActivity(activity -> {
                 android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
                 manager.open(activity, "https://vl-web-gesture.test/", 0, 0,
-                    metrics.widthPixels, metrics.heightPixels);
+                    metrics.widthPixels, metrics.heightPixels, metrics.density);
             });
             awaitCondition(() -> {
                 WebView view = readBrowserView(manager);

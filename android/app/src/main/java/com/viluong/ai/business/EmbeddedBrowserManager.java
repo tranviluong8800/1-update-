@@ -22,9 +22,17 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.view.MotionEvent;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import android.webkit.HttpAuthHandler;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
@@ -59,6 +67,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONTokener;
 import org.json.JSONObject;
 import org.json.JSONArray;
@@ -153,6 +162,24 @@ public final class EmbeddedBrowserManager {
     private boolean desktopMode = false;
     private volatile boolean adBlockEnabled = true;
     private boolean isVisible = false;
+    // Browser-wide background media state. The WebView remains the media decoder.
+    private volatile boolean browserMediaBackgroundEnabled = true;
+    private volatile boolean browserMediaActive = false;
+    private volatile boolean browserMediaPlaying = false;
+    // Written directly from the JavascriptInterface callback before posting to main.
+    // This closes the race where Activity.onPause could pause Chromium before the
+    // queued media-state update had started the foreground service.
+    private volatile boolean browserMediaPlaybackPending = false;
+    private final AtomicLong browserMediaSignalGeneration = new AtomicLong(0L);
+    private static final long BROWSER_MEDIA_PAUSE_CONFIRMATION_MS = 1800L;
+    private volatile android.content.Context applicationContext;
+    private volatile boolean browserMediaVideo = false;
+    private volatile String browserMediaTitle = "";
+    private volatile String browserMediaArtist = "";
+    private volatile long browserMediaPositionMs = 0L;
+    private volatile long browserMediaDurationMs = 0L;
+    private volatile long lastBrowserMediaPublishAtMs = 0L;
+    private volatile String browserMediaDocumentToken = java.util.UUID.randomUUID().toString();
     // Keep the docked browser session alive but completely hidden while the in-app video owns fullscreen.
     private boolean mediaFullscreenSuppressed = false;
     // Preserve browser visibility while the parallel Native Compose shell covers the legacy UI.
@@ -227,7 +254,7 @@ public final class EmbeddedBrowserManager {
                     if (customView != null || fullscreenContainer != null) {
                         exitCustomViewInternal();
                     }
-                    if (webView != null) webView.setVisibility(View.GONE);
+                    if (webView != null) webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
                 } else {
                     // isVisible and the latest bounds are deliberately preserved while suppressed.
                     setVisibilityInternal(isVisible);
@@ -617,14 +644,177 @@ public final class EmbeddedBrowserManager {
             + "if(this.defaultMuted)this.defaultMuted=false;if(this.muted)this.muted=false;"
             + "if(this.volume===0)this.volume=1;}},true);});}}catch(e){}}}"
             + "vlUnmute();"
-            + "if(!window.__vlYoutubeAudioObserver){window.__vlYoutubeAudioObserver=new MutationObserver(vlUnmute);"
-            + "if(document.documentElement)window.__vlYoutubeAudioObserver.observe(document.documentElement,{childList:true,subtree:true});}"
-            + "var vlTimer=setInterval(function(){vlUnmute();if(Date.now()>=vlUntil)clearInterval(vlTimer);},250);"
+            + "var vlLastMutationAt=0;var vlObserver=null;"
+            + "if(!window.__vlYoutubeAudioObserver){vlObserver=new MutationObserver(function(){if(Date.now()>=vlUntil){try{vlObserver.disconnect();}catch(e){}return;}"
+            + "var now=Date.now();if(now-vlLastMutationAt<450)return;vlLastMutationAt=now;vlUnmute();});window.__vlYoutubeAudioObserver=vlObserver;"
+            + "if(document.documentElement)vlObserver.observe(document.documentElement,{childList:true,subtree:true});}"
+            + "var vlTimer=setInterval(function(){if(Date.now()>=vlUntil){clearInterval(vlTimer);try{if(window.__vlYoutubeAudioObserver)window.__vlYoutubeAudioObserver.disconnect();}catch(e){}return;}vlUnmute();},500);"
             + "}catch(e){}})();";
         try {
             view.evaluateJavascript(script, null);
         } catch (Throwable error) {
             android.util.Log.w("ViLuongWebView", "Could not remove YouTube's initial muted autoplay state", error);
+        }
+    }
+
+    private int fullscreenDp(Activity activity, float value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private TextView createFullscreenLanguageButton(Activity activity, String label) {
+        TextView button = new TextView(activity);
+        button.setText(label);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        button.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(fullscreenDp(activity, 12), fullscreenDp(activity, 8), fullscreenDp(activity, 12), fullscreenDp(activity, 8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(225, 12, 20, 40));
+        bg.setCornerRadius(fullscreenDp(activity, 18));
+        bg.setStroke(fullscreenDp(activity, 1), Color.argb(190, 255, 255, 255));
+        button.setBackground(bg);
+        button.setClickable(true);
+        button.setFocusable(true);
+        return button;
+    }
+
+    private void refreshFullscreenVietnameseTrackButtons(WebView source, TextView captions, TextView audio, int attempt) {
+        if (source == null || fullscreenContainer == null || customView == null) return;
+        String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption)return 'false,false';"
+            + "function has(k){var a=p.getOption(k,'tracklist')||[];return !!a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});}"
+            + "return (has('captions')?'true':'false')+','+(has('audio')?'true':'false');}catch(e){return 'false,false';}})()";
+        source.evaluateJavascript(js, value -> mainHandler.post(() -> {
+            if (fullscreenContainer == null || customView == null) return;
+            String result = value == null ? "" : value.replace(String.valueOf((char) 34), "").trim();
+            String[] flags = result.split(",");
+            boolean hasCaptions = flags.length > 0 && "true".equalsIgnoreCase(flags[0]);
+            boolean hasAudio = flags.length > 1 && "true".equalsIgnoreCase(flags[1]);
+            captions.setEnabled(hasCaptions);
+            captions.setAlpha(hasCaptions ? 1f : 0.45f);
+            audio.setVisibility(hasAudio ? View.VISIBLE : View.GONE);
+            if (attempt < 10 && (!hasCaptions || !hasAudio)) {
+                mainHandler.postDelayed(() -> refreshFullscreenVietnameseTrackButtons(source, captions, audio, attempt + 1), 650L);
+            }
+        }));
+    }
+
+    private void installYouTubeFullscreenLanguageControls(Activity activity, FrameLayout container) {
+        if (activity == null || container == null || webView == null || !isYouTubeWatchPageUrl(currentUrl)) return;
+        LinearLayout toolbar = new LinearLayout(activity);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        TextView captions = createFullscreenLanguageButton(activity, "Phụ đề VI");
+        TextView audio = createFullscreenLanguageButton(activity, "Âm thanh VI");
+        TextView status = new TextView(activity);
+        status.setTextColor(Color.WHITE);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        status.setMaxLines(1);
+        status.setPadding(fullscreenDp(activity, 6), 0, fullscreenDp(activity, 6), 0);
+        status.setBackgroundColor(Color.argb(150, 12, 20, 40));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, fullscreenDp(activity, 6), 0);
+        toolbar.addView(captions, lp);
+        toolbar.addView(audio, lp);
+        toolbar.addView(status, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        captions.setOnClickListener(v -> {
+            WebView source = webView;
+            if (source == null) return;
+            String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption||!p.setOption)return 'Không đổi được phụ đề';var a=p.getOption('captions','tracklist')||[];var vi=a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});if(!vi)return 'Video không có phụ đề VI';var cur=p.getOption('captions','track')||{};var active=!!String(cur.languageCode||cur.vssId||'');if(active){p.setOption('captions','track',{});return 'Đã tắt phụ đề';}p.setOption('captions','track',vi);return 'Đã bật phụ đề VI';}catch(e){return 'YouTube không cho đổi phụ đề';}})()";
+            source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace(String.valueOf((char) 34), ""))));
+        });
+        audio.setOnClickListener(v -> {
+            WebView source = webView;
+            if (source == null) return;
+            String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption||!p.setOption)return 'Không đổi được âm thanh';var a=p.getOption('audio','tracklist')||[];var vi=a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});if(!vi)return 'Video không có âm thanh VI';p.setOption('audio','track',vi);return 'Đã chọn âm thanh VI';}catch(e){return 'YouTube không hỗ trợ đổi âm thanh';}})()";
+            source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace(String.valueOf((char) 34), ""))));
+        });
+        toolbar.setElevation(fullscreenDp(activity, 24));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        int margin = fullscreenDp(activity, 12);
+        params.setMargins(margin, margin, margin, 0);
+        container.addView(toolbar, params);
+        toolbar.bringToFront();
+        refreshFullscreenVietnameseTrackButtons(webView, captions, audio, 0);
+    }
+
+    private final class YouTubeFullscreenFrameLayout extends FrameLayout {
+        private final boolean youtubeWatchPage;
+        private final WebView ownerWebView;
+        private float startX;
+        private float startY;
+        private boolean tracking;
+        private boolean interceptedSeek;
+        YouTubeFullscreenFrameLayout(Activity context, boolean youtube, WebView owner) {
+            super(context);
+            youtubeWatchPage = youtube;
+            ownerWebView = owner;
+            setBackgroundColor(Color.BLACK);
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (!youtubeWatchPage) return super.onInterceptTouchEvent(event);
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                startX = event.getX(); startY = event.getY(); tracking = true; interceptedSeek = false; return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE && tracking && !interceptedSeek) {
+                float dx = event.getX() - startX; float dy = event.getY() - startY;
+                float threshold = 44f * getResources().getDisplayMetrics().density;
+                if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.35f) { interceptedSeek = true; return true; }
+            }
+            if ((action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) && !interceptedSeek) tracking = false;
+            return interceptedSeek;
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (!youtubeWatchPage || !interceptedSeek) return super.onTouchEvent(event);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                float dx = event.getX() - startX; float density = getResources().getDisplayMetrics().density;
+                seekYouTubeBySwipe(ownerWebView, dx, density); tracking = false; interceptedSeek = false; return true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) { tracking = false; interceptedSeek = false; }
+            return true;
+        }
+    }
+    private static boolean isYouTubeWatchPageUrl(String rawUrl) {
+        try {
+            Uri parsed = Uri.parse(rawUrl == null ? "" : rawUrl);
+            String host = parsed.getHost();
+            String path = parsed.getPath();
+            String normalizedHost = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            String normalizedPath = path == null ? "" : path.toLowerCase(Locale.ROOT);
+            boolean youtubeHost = normalizedHost.equals("youtube.com")
+                || normalizedHost.endsWith(".youtube.com")
+                || normalizedHost.equals("youtu.be");
+            return youtubeHost && (normalizedPath.equals("/watch")
+                || normalizedPath.startsWith("/shorts/")
+                || normalizedPath.startsWith("/live/"));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Seek the active YouTube HTML5 player from a deliberate horizontal swipe.
+     * This is limited to actual watch/shorts/live pages; ordinary website
+     * carousels and horizontal navigation retain their existing touch behavior.
+     */
+    private void seekYouTubeBySwipe(WebView owner, float deltaX, float density) {
+        if (owner == null || Math.abs(deltaX) < 1f) return;
+        final double seekSeconds = Math.max(-90d, Math.min(90d,
+            (deltaX / Math.max(0.5f, density)) * 0.12d));
+        final String script =
+            "(function(){try{var d=" + seekSeconds + ";"
+            + "var p=document.getElementById('movie_player');"
+            + "if(p&&typeof p.seekBy==='function'){p.seekBy(d);return true;}"
+            + "var v=document.querySelector('video');if(v&&Number.isFinite(v.duration)&&v.duration>0){"
+            + "v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+d));return true;}"
+            + "return false;}catch(e){return false;}})()";
+        try {
+            owner.evaluateJavascript(script, null);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "YouTube swipe seek failed", error);
         }
     }
 
@@ -895,6 +1085,299 @@ public final class EmbeddedBrowserManager {
         };
     }
 
+
+    private boolean shouldKeepBrowserMediaInBackground() {
+        // Once the foreground guard has been started by a confirmed user playback,
+        // keep the same WebView alive through transient Chromium PAUSED callbacks
+        // emitted while Android moves the Activity to the background.
+        return browserMediaBackgroundEnabled
+            && (browserMediaPlaybackPending
+                || (browserMediaActive && browserMediaPlaying)
+                || WebViewMediaKeepAliveService.isOwnerActive("embedded-browser"));
+    }
+
+    public boolean isBackgroundMediaEnabled() {
+        return browserMediaBackgroundEnabled;
+    }
+
+    public void setBackgroundMediaEnabled(android.content.Context context, boolean enabled) {
+        mainHandler.post(() -> {
+            browserMediaBackgroundEnabled = enabled;
+            if (context != null) {
+                try {
+                    context.getApplicationContext()
+                        .getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean("background_media_enabled", enabled).apply();
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not persist background media preference", error);
+                }
+            }
+            if (webView != null && webView.getSettings() != null) {
+                try {
+                    if (!enabled) {
+                        webView.getSettings().setMediaPlaybackRequiresUserGesture(
+                            !isYouTubeMediaUrl(webView.getUrl()));
+                    } else if (browserMediaPlaying) {
+                        // Only remove the extra gesture gate after the page has already
+                        // started media from an explicit user action.
+                        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                    }
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not apply background playback gesture preference", error);
+                }
+            }
+            if (enabled && browserMediaPlaying && webView != null) {
+                try {
+                    android.content.Context app = webView.getContext().getApplicationContext();
+                    androidx.core.content.ContextCompat.startForegroundService(
+                        app, WebViewMediaKeepAliveService.startIntent(app, "embedded-browser"));
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not resume background media guard", error);
+                }
+            }
+        });
+    }
+
+    private void clearBrowserMediaSession() {
+        boolean ownsMediaSession = browserMediaActive
+            || browserMediaPlaybackPending
+            || "browser".equals(AiForegroundService.getMediaSessionChannel());
+        browserMediaSignalGeneration.incrementAndGet();
+        browserMediaPlaybackPending = false;
+        browserMediaActive = false;
+        browserMediaPlaying = false;
+        browserMediaVideo = false;
+        browserMediaTitle = "";
+        browserMediaArtist = "";
+        browserMediaPositionMs = 0L;
+        browserMediaDurationMs = 0L;
+        if (ownsMediaSession) {
+            AiForegroundService.clearMediaSessionState();
+            WebViewMediaKeepAliveService.requestStopAfterGrace("embedded-browser");
+        }
+    }
+
+    /**
+     * Narrow JavaScript bridge: accepts media metadata/state only; it cannot access
+     * cookies, page storage, DOM content or arbitrary browser commands.
+     */
+    public final class BrowserMediaJavascriptBridge {
+        @JavascriptInterface
+        public String getDocumentToken() {
+            return browserMediaDocumentToken;
+        }
+
+        /** Browser getUserMedia lifecycle; never exposes audio samples to the app. */
+        @JavascriptInterface
+        public void onMicrophoneState(boolean active) {
+            android.content.Context app = applicationContext;
+            if (app == null && webView != null) {
+                app = webView.getContext().getApplicationContext();
+            }
+            if (app == null) return;
+            AudioCoordinator.getInstance(app).setBrowserMicrophoneCaptureActive(active);
+        }
+
+        @JavascriptInterface
+        public boolean isAppInForeground() {
+            return ViLuongBridgePlugin.isAppInForeground();
+        }
+
+        @JavascriptInterface
+        public boolean isBackgroundMediaEnabled() {
+            return browserMediaBackgroundEnabled;
+        }
+
+        @JavascriptInterface
+        public void onMediaState(String rawPayload) {
+            if (rawPayload == null || rawPayload.length() > 8192) return;
+            final JSONObject payload;
+            try {
+                payload = new JSONObject(rawPayload);
+            } catch (Throwable ignored) {
+                return;
+            }
+            final String title = payload.optString("title", "").trim();
+            final String artist = payload.optString("artist", "").trim();
+            final String artworkUrl = payload.optString("artworkUrl", "").trim();
+            final boolean active = payload.optBoolean("active", false);
+            final boolean playing = payload.optBoolean("playing", false);
+            final boolean video = "video".equalsIgnoreCase(payload.optString("kind", "audio"));
+            final long positionMs = Math.max(0L, payload.optLong("positionMs", 0L));
+            final long durationMs = Math.max(0L, payload.optLong("durationMs", 0L));
+            final String reportedToken = payload.optString("token", "");
+            if (reportedToken.isEmpty() || !reportedToken.equals(browserMediaDocumentToken)) return;
+
+            // Publish the keep-alive intent synchronously on the Chromium bridge thread.
+            // Do not wait for mainHandler: Activity.onPause runs on that same main thread
+            // and previously could pause the WebView before this queued task ran.
+            final long signalGeneration = browserMediaSignalGeneration.incrementAndGet();
+            if (active && playing && !title.isEmpty() && browserMediaBackgroundEnabled) {
+                browserMediaPlaybackPending = true;
+                android.content.Context app = applicationContext;
+                if (app != null) {
+                    try {
+                        androidx.core.content.ContextCompat.startForegroundService(
+                            app, WebViewMediaKeepAliveService.startIntent(app, "embedded-browser"));
+                        android.util.Log.i("ViLuongWebView",
+                            "Media play signal received; foreground guard requested before main-thread state update");
+                    } catch (Throwable error) {
+                        android.util.Log.w("ViLuongWebView",
+                            "Unable to start background media guard from synchronous media signal", error);
+                    }
+                }
+            } else if (!active || title.isEmpty()) {
+                // Keep the pending flag until clearBrowserMediaSession runs on main.
+                // The foreground service may still be between startForegroundService()
+                // and onStartCommand(); clearing here would lose the stop/ownership signal.
+            } else {
+                // A short grace distinguishes the Activity's transient PAUSED signal
+                // from a stable pause. Activity.onPause can observe this flag meanwhile.
+                mainHandler.postDelayed(() -> {
+                    if (browserMediaSignalGeneration.get() == signalGeneration && !browserMediaPlaying) {
+                        browserMediaPlaybackPending = false;
+                        WebView current = webView;
+                        try {
+                            if (current != null && current.getSettings() != null) {
+                                current.getSettings().setMediaPlaybackRequiresUserGesture(true);
+                            }
+                        } catch (Throwable error) {
+                            android.util.Log.w("ViLuongWebView",
+                                "Could not restore the media gesture gate after a confirmed pause", error);
+                        }
+                    }
+                }, BROWSER_MEDIA_PAUSE_CONFIRMATION_MS);
+            }
+
+            mainHandler.post(() -> {
+                WebView owner = webView;
+                if (owner == null || !reportedToken.equals(browserMediaDocumentToken)) return;
+                if (!active || title.isEmpty()) {
+                    clearBrowserMediaSession();
+                    return;
+                }
+                browserMediaActive = true;
+                browserMediaPlaying = playing;
+                if (playing && browserMediaBackgroundEnabled) browserMediaPlaybackPending = true;
+                browserMediaVideo = video;
+                browserMediaTitle = title;
+                browserMediaArtist = artist;
+                browserMediaPositionMs = positionMs;
+                browserMediaDurationMs = durationMs;
+                if (playing && browserMediaBackgroundEnabled) {
+                    // The user has already initiated playback in this page. Allow
+                    // subsequent MediaSession resume commands without another tap.
+                    try {
+                        if (owner.getSettings() != null) {
+                            owner.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                        }
+                    } catch (Throwable error) {
+                        android.util.Log.w("ViLuongWebView", "Could not enable user-started background media resume", error);
+                    }
+                }
+
+                long now = SystemClock.elapsedRealtime();
+                if (now - lastBrowserMediaPublishAtMs >= 900L || !playing) {
+                    lastBrowserMediaPublishAtMs = now;
+                    AiForegroundService.updateBrowserMediaSessionState(
+                        owner.getContext().getApplicationContext(),
+                        true, playing, false, video, title, artist, positionMs, durationMs, artworkUrl
+                    );
+                }
+                if (!playing) {
+                    WebViewMediaKeepAliveService.requestStopAfterGrace("embedded-browser");
+                }
+            });
+        }
+    }
+
+    private static final String BROWSER_MEDIA_MONITOR_SCRIPT =
+            "(function(){try{if(window.__vlBrowserMediaMonitorV1)return;window.__vlBrowserMediaMonitorV1=true;" +
+            "var active=null,lastSent=0,lastState='',lastMediaInteractionAt=0,explicitPauseUntil=0;" +
+            "var vlMicStreams=[],vlMicActive=false;" +
+            "function publishMicState(){var live=false;vlMicStreams=vlMicStreams.filter(function(s){try{return s.getTracks().some(function(t){return t.readyState==='live';});}catch(e){return false;}});live=vlMicStreams.length>0;if(live!==vlMicActive){vlMicActive=live;try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMicrophoneState(live);}catch(e){}}}" +
+            "try{if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&!navigator.mediaDevices.__vlMicWrapped){var vlOriginalGetUserMedia=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=function(){return vlOriginalGetUserMedia.apply(navigator.mediaDevices,arguments).then(function(stream){vlMicStreams.push(stream);stream.getTracks().forEach(function(track){track.addEventListener('ended',publishMicState);var vlOriginalStop=track.stop.bind(track);track.stop=function(){try{vlOriginalStop();}finally{setTimeout(publishMicState,0);}};});publishMicState();return stream;});};navigator.mediaDevices.__vlMicWrapped=true;}}catch(e){}" +
+            "window.addEventListener('pagehide',function(){vlMicStreams=[];publishMicState();});" +
+            "function text(v){return String(v||'').trim().slice(0,180);}" +
+            "function documentToken(){try{return window.VLBrowserMedia&&window.VLBrowserMedia.getDocumentToken()||'';}catch(e){return '';}}" +
+            "function backgroundEnabled(){try{return !!(window.VLBrowserMedia&&window.VLBrowserMedia.isBackgroundMediaEnabled());}catch(e){return false;}}" +
+            "function appInBackground(){try{return !!(window.VLBrowserMedia&&window.VLBrowserMedia.isAppInForeground()===false);}catch(e){return false;}}" +
+            "function choose(){if(active&&!active.ended&&active.readyState>=1)return active;" +
+            "var a=[].slice.call(document.querySelectorAll('video,audio'));" +
+            "var p=a.filter(function(m){return !m.paused&&!m.ended;});" +
+            "if(p.length){p.sort(function(x,y){return ((y.videoWidth||y.clientWidth||1)*(y.videoHeight||y.clientHeight||1))-((x.videoWidth||x.clientWidth||1)*(x.videoHeight||x.clientHeight||1));});return p[0];}" +
+            "return a.length?a[a.length-1]:null;}" +
+            "function isMediaControlHit(e,m){try{var t=e.target;if(t===m||(m.contains&&m.contains(t)))return true;var x=e.clientX,y=e.clientY;if(e.changedTouches&&e.changedTouches.length){x=e.changedTouches[0].clientX;y=e.changedTouches[0].clientY;}if(!Number.isFinite(x)||!Number.isFinite(y))return false;var r=m.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;}catch(x){return false;}}" +
+            "function markMediaInteraction(e){if(active&&isMediaControlHit(e,active))lastMediaInteractionAt=Date.now();}" +
+            "['pointerdown','touchstart','click'].forEach(function(n){document.addEventListener(n,markMediaInteraction,true);});" +
+            "document.addEventListener('keydown',function(e){if(active&&(e.key===' '||e.key==='k'||e.key==='K'))lastMediaInteractionAt=Date.now();},true);" +
+            "function resumeBackgroundMedia(m,attempt){setTimeout(function(){if(!m||m!==active||m.ended||!m.paused||!backgroundEnabled())return;" +
+            "var hidden=document.hidden||document.visibilityState==='hidden'||appInBackground();" +
+            "if(!hidden||Date.now()<explicitPauseUntil||Date.now()-lastMediaInteractionAt<1400)return;" +
+            "try{var p=m.play();if(p&&p.catch)p.catch(function(){});}catch(e){}" +
+            "if(attempt<2)setTimeout(function(){resumeBackgroundMedia(m,attempt+1);},420);},360);}" +
+            "function publish(force,ended){var m=choose();if(!m){if(ended&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,token:documentToken()}));return;}" +
+            "var playing=!m.paused&&!m.ended;var meta=(navigator.mediaSession&&navigator.mediaSession.metadata)||null;" +
+            "var title=text(meta&&meta.title)||text(m.getAttribute('aria-label'))||text(m.getAttribute('title'))||text(document.title)||'Media trên website';" +
+            "var site=document.querySelector('meta[property=\"og:site_name\"]');" +
+            "var artist=text(meta&&meta.artist)||text(site&&site.content)||location.hostname;" +
+            "var art=meta&&meta.artwork&&meta.artwork.length?meta.artwork[meta.artwork.length-1].src:'';" +
+            "art=text(art)||text(m.poster)||text((document.querySelector('meta[property=\\\"og:image\\\"]')||{}).content);" +
+            "try{if(art)art=new URL(art,document.baseURI).href;}catch(e){art='';}" +
+            "if(art&&!/^https?:\\/\\//i.test(art))art='';" +
+            "var duration=Number.isFinite(m.duration)?Math.max(0,m.duration):0;var position=Number.isFinite(m.currentTime)?Math.max(0,m.currentTime):0;" +
+            "var kind=m.tagName==='VIDEO'?'video':'audio';var key=[playing,kind,title,artist,art,Math.floor(position),Math.floor(duration)].join('|');" +
+            "var now=Date.now();if(!force&&key===lastState&&now-lastSent<1200)return;lastState=key;lastSent=now;" +
+            "try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:true,playing:playing,kind:kind,title:title,artist:artist,artworkUrl:art,positionMs:Math.round(position*1000),durationMs:Math.round(duration*1000),token:documentToken()}));}catch(e){}}" +
+            "document.addEventListener('play',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
+            "document.addEventListener('playing',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
+            "document.addEventListener('pause',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;if(backgroundEnabled()&&Date.now()>=explicitPauseUntil&&Date.now()-lastMediaInteractionAt>=1400)resumeBackgroundMedia(active,0);setTimeout(function(){publish(true,false);},80);}},true);" +
+            "document.addEventListener('ended',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){var p=[].slice.call(document.querySelectorAll('video,audio')).some(function(m){return !m.paused&&!m.ended;});if(!p&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,token:documentToken()}));else publish(true,false);},80);}},true);" +
+            "['timeupdate','loadedmetadata','durationchange','seeked','waiting','stalled'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===active)publish(false,false);},true);});" +
+            "window.__vlBrowserMediaCommandLocal=function(action,positionMs){var m=choose();if(!m)return false;try{" +
+            "if(action==='play'){explicitPauseUntil=0;var p=m.play();if(p&&p.catch)p.catch(function(){});return true;}" +
+            "if(action==='pause'||action==='stop'||action==='close'){explicitPauseUntil=Date.now()+5000;m.pause();return true;}" +
+            "if(action==='seek'&&Number.isFinite(m.duration)&&m.duration>0){m.currentTime=Math.max(0,Math.min(m.duration,(Number(positionMs)||0)/1000));return true;}" +
+            "return false;}catch(e){return false;}};" +
+            "window.addEventListener('message',function(e){var d=e.data;if(!d||d.__vlBrowserMediaCommandV1!==true)return;" +
+            "try{window.__vlBrowserMediaCommandLocal(d.action,d.positionMs);for(var i=0;i<window.frames.length;i++){try{window.frames[i].postMessage(d,'*');}catch(x){}}}catch(x){}});" +
+            "window.__vlBrowserMediaCommand=function(action,positionMs){var handled=window.__vlBrowserMediaCommandLocal(action,positionMs);" +
+            "try{var d={__vlBrowserMediaCommandV1:true,action:action,positionMs:positionMs};for(var i=0;i<window.frames.length;i++)window.frames[i].postMessage(d,'*');}catch(e){}return handled;};" +
+            "setInterval(function(){var m=choose();if(m&&!m.paused&&!m.ended){active=m;publish(false,false);}},1500);" +
+            "var first=choose();if(first&&!first.paused&&!first.ended){active=first;publish(true,false);}" +
+            "}catch(e){}})();";
+
+    private void installBrowserMediaMonitor(WebView owner) {
+        if (owner == null) return;
+        try {
+            owner.evaluateJavascript(BROWSER_MEDIA_MONITOR_SCRIPT, null);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not install browser media monitor", error);
+        }
+    }
+
+    /** Route Android transport commands to the active HTML audio/video element. */
+    public void handleMediaSessionAction(String action, long positionMs) {
+        if (action == null || action.trim().isEmpty()) return;
+        mainHandler.post(() -> {
+            WebView owner = webView;
+            if (owner == null || !browserMediaActive) return;
+            String safeAction = JSONObject.quote(action.trim().toLowerCase(Locale.ROOT));
+            long safePosition = Math.max(0L, positionMs);
+            String script = "(function(){try{if(typeof window.__vlBrowserMediaCommand==='function')"
+                + "return window.__vlBrowserMediaCommand(" + safeAction + "," + safePosition + ");"
+                + "return false;}catch(e){return false;}})()";
+            try {
+                owner.evaluateJavascript(script, null);
+                if ("stop".equalsIgnoreCase(action) || "close".equalsIgnoreCase(action)) {
+                    clearBrowserMediaSession();
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Browser media command failed", error);
+            }
+        });
+    }
+
     private WebView ensureWebView(Activity activity) {
         Activity prev = activityRef.get();
         if (webView != null && prev == activity && webView.getParent() != null) {
@@ -921,18 +1404,34 @@ public final class EmbeddedBrowserManager {
             boundHeight = 0;
         }
         activityRef = new WeakReference<>(activity);
+        applicationContext = activity.getApplicationContext();
 
         try {
             android.content.SharedPreferences webPreferences =
                 activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE);
             adBlockEnabled = webPreferences.getBoolean("ad_block_enabled", true);
             desktopMode = webPreferences.getBoolean("desktop_mode", false);
+            browserMediaBackgroundEnabled = webPreferences.getBoolean("background_media_enabled", true);
         } catch (Throwable ignored) {
             adBlockEnabled = true;
             desktopMode = false;
         }
 
         WebView wv = new WebView(activity) {
+            /**
+             * Chromium may suspend HTML5 media when Android reports the host window hidden.
+             * While a user-started browser media session is active, keep Chromium's internal
+             * window-visibility signal alive; the actual WebView can still remain INVISIBLE
+             * to the user. Never apply this override after an explicit pause or when the
+             * browser media keep-alive preference is disabled.
+             */
+            @Override
+            protected void onWindowVisibilityChanged(int visibility) {
+                int chromiumVisibility = shouldKeepBrowserMediaInBackground()
+                    ? View.VISIBLE : visibility;
+                super.onWindowVisibilityChanged(chromiumVisibility);
+            }
+
             @Override
             public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback) {
                 return super.startActionMode(filterExternalTextActions(callback));
@@ -941,6 +1440,19 @@ public final class EmbeddedBrowserManager {
             @Override
             public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback, int type) {
                 return super.startActionMode(filterExternalTextActions(callback), type);
+            }
+
+            @Override
+            protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+                super.onSizeChanged(width, height, oldWidth, oldHeight);
+                // Reserve a narrow left-edge strip for the in-app browser's
+                // right-swipe Back gesture instead of Android exiting the app.
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    int edgeWidth = Math.max(1, Math.round(24f * getResources().getDisplayMetrics().density));
+                    setSystemGestureExclusionRects(java.util.Collections.singletonList(
+                        new android.graphics.Rect(0, 0, Math.min(width, edgeWidth), Math.max(0, height))
+                    ));
+                }
             }
 
             @Override
@@ -961,8 +1473,8 @@ public final class EmbeddedBrowserManager {
                     final float density = getResources().getDisplayMetrics().density;
                     final float edgeGuard = 28f * density;
                     final float edgeZone = 76f * density;
-                    final boolean leftSafeRail = tabSwipeStartX >= edgeGuard
-                        && tabSwipeStartX <= edgeGuard + edgeZone;
+                    final boolean leftSafeRail = tabSwipeStartX >= 0f
+                        && tabSwipeStartX <= edgeZone;
                     final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard
                         && tabSwipeStartX <= width - edgeGuard;
                     final boolean deliberateVerticalSwipe = Math.abs(dy) >= 40f * density
@@ -972,6 +1484,9 @@ public final class EmbeddedBrowserManager {
                     if (deliberateVerticalSwipe && !browserFullscreenMode) {
                         tabSwipeDispatched = true;
                         dispatchBrowserVerticalSwipe(dy < 0f ? "up" : "down");
+                    } else if (deliberateHorizontalSwipe && browserFullscreenMode && isYouTubeWatchPageUrl(currentUrl)) {
+                        // Only the explicitly fullscreen-owned browser may consume YouTube swipes.
+                        seekYouTubeBySwipe(this, dx, density);
                     } else if (deliberateHorizontalSwipe && withinSafeGestureArea) {
                         // Preserve browser Back only for a rightward gesture beginning
                         // in the left safe rail. Other horizontal swipes switch app tabs
@@ -984,8 +1499,9 @@ public final class EmbeddedBrowserManager {
                                     dispatchBrowserEdgeBack();
                                 }
                             });
-                        } else if (!browserFullscreenMode) {
+                        } else if (tabSwipeStartX >= edgeGuard && !browserFullscreenMode) {
                             // Keep native page carousels/sideways scroll regions in control.
+                            // The reserved left-edge strip is exclusively browser Back.
                             final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return false;}})()";
                             evaluateJavascript(canSwitchExpression, value -> {
                                 if (Boolean.TRUE.toString().equals(value)) {
@@ -1010,12 +1526,23 @@ public final class EmbeddedBrowserManager {
             protected void onScrollChanged(int left, int top, int oldLeft, int oldTop) {
                 super.onScrollChanged(left, top, oldLeft, oldTop);
                 long now = SystemClock.uptimeMillis();
-                if (isVisible && now - lastScrollEventAt >= 120L) {
+                if (isVisible && now - lastScrollEventAt >= 300L) {
                     lastScrollEventAt = now;
                     emitEvent("scroll", currentUrl, currentTitle, 0, 0, null, null);
                 }
             }
         };
+        wv.addJavascriptInterface(new BrowserMediaJavascriptBridge(), "VLBrowserMedia");
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                // Document-start scripts run in matching child frames too, covering media
+                // players embedded by third-party video/music sites and iframe providers.
+                WebViewCompat.addDocumentStartJavaScript(
+                    wv, BROWSER_MEDIA_MONITOR_SCRIPT, java.util.Collections.singleton("*"));
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Document-start media monitor unavailable; using main-frame fallback", error);
+        }
         wv.setBackgroundColor(Color.WHITE);
         wv.setVerticalScrollBarEnabled(true);
         wv.setHorizontalScrollBarEnabled(false);
@@ -1383,6 +1910,12 @@ public final class EmbeddedBrowserManager {
                     } catch (Throwable ignored) {
                     }
                     nativeShellPageGeneration++;
+                    if (browserMediaActive || browserMediaPlaybackPending) {
+                        // Every top-level navigation replaces the old media document,
+                        // including reloads/redirects that keep the same URL.
+                        clearBrowserMediaSession();
+                    }
+                    browserMediaDocumentToken = java.util.UUID.randomUUID().toString();
                     currentUrl = url;
                     currentTitle = "";
                     applySiteWebSettings(view, url);
@@ -1419,7 +1952,8 @@ public final class EmbeddedBrowserManager {
                         inferPackageHint(url)
                     );
                 }
-                view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx,x,y){var n=window.__vlTabSwipeTarget;try{if(Number.isFinite(x)&&Number.isFinite(y)){var hit=document.elementFromPoint(x,y+window.scrollY);if(hit)n=hit;}}catch(e){}if(!n)return false;if(n.closest&&n.closest('input,textarea,select,canvas,iframe,svg,[draggable=true],[type=range],[role=slider],[role=application],[contenteditable=true],video,audio,[class*=captcha i],[id*=captcha i],[data-testid*=captcha i]'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
+                view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx,x,y){var n=window.__vlTabSwipeTarget;try{if(Number.isFinite(x)&&Number.isFinite(y)){var hit=document.elementFromPoint(x,y);if(hit)n=hit;}}catch(e){}if(!n)return false;if(n.closest&&n.closest('input,textarea,select,canvas,iframe,svg,[draggable=true],[type=range],[role=slider],[role=application],[contenteditable=true],video,audio,[class*=captcha i],[id*=captcha i],[data-testid*=captcha i]'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
+                installBrowserMediaMonitor(view);
                 if (isYouTubeMediaUrl(url)) {
                     applyYouTubeDefaultAudio(view);
                 }
@@ -1541,7 +2075,7 @@ public final class EmbeddedBrowserManager {
         if (parent == null || appWebView == null || width <= 0.5d || height <= 0.5d) {
             boundWidth = 0;
             boundHeight = 0;
-            webView.setVisibility(View.GONE);
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
             return;
         }
 
@@ -1574,7 +2108,7 @@ public final class EmbeddedBrowserManager {
         if (availableWidth <= 0 || availableHeight <= 0) {
             boundWidth = 0;
             boundHeight = 0;
-            webView.setVisibility(View.GONE);
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
             return;
         }
         boundX = Math.max(0, Math.min(requestedLeft, availableWidth));
@@ -1592,13 +2126,13 @@ public final class EmbeddedBrowserManager {
             webView.setLayoutParams(lp);
         }
         if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
-            webView.setVisibility(View.GONE);
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
         } else if (customView != null) {
             // HTML5 fullscreen owns the window. A late bounds sync from React must not
             // re-show the docked WebView (elevation 12) on top of the video.
             webView.setVisibility(View.GONE);
         } else if (boundWidth < 40 || boundHeight < 40) {
-            webView.setVisibility(View.GONE);
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
         } else if (isVisible) {
             webView.setVisibility(View.VISIBLE);
         }
@@ -1648,12 +2182,9 @@ public final class EmbeddedBrowserManager {
         view.setTranslationX(0f);
         view.setTranslationY(0f);
 
-        FrameLayout container = new FrameLayout(act);
-        container.setBackgroundColor(Color.BLACK);
+        FrameLayout container = new YouTubeFullscreenFrameLayout(act, isYouTubeWatchPageUrl(currentUrl), webView);
         container.setFocusable(false);
         container.setClickable(false);
-        container.setClipChildren(false);
-        container.setClipToPadding(false);
         container.setFitsSystemWindows(false);
         view.setFitsSystemWindows(false);
         FrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(
@@ -1662,6 +2193,7 @@ public final class EmbeddedBrowserManager {
         );
         container.addView(view, surfaceParams);
         fullscreenContainer = container;
+        installYouTubeFullscreenLanguageControls(act, container);
         // Stay above the docked browser (elevation 12) and any other sibling.
         container.setElevation(100f);
 
@@ -1906,8 +2438,8 @@ public final class EmbeddedBrowserManager {
         if (webView == null) return;
         if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
             // React may continue sending updates from the covered legacy tree.
-            // The browser is visible only when explicitly hosted by Native Shell.
-            webView.setVisibility(View.GONE);
+            // Keep an active media WebView attached but invisible; otherwise hide it.
+            webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
             return;
         }
         if (visible && boundWidth >= 40 && boundHeight >= 40) {
@@ -1916,9 +2448,14 @@ public final class EmbeddedBrowserManager {
                 webView.bringToFront();
             }
         } else {
-            exitCustomViewInternal();
-            pauseMediaInWebViewInternal();
-            webView.setVisibility(View.GONE);
+            if (shouldKeepBrowserMediaInBackground()) {
+                // INVISIBLE keeps the media WebView attached while its picture is hidden.
+                webView.setVisibility(View.INVISIBLE);
+            } else {
+                exitCustomViewInternal();
+                pauseMediaInWebViewInternal();
+                webView.setVisibility(View.GONE);
+            }
         }
     }
 
@@ -2059,7 +2596,7 @@ public final class EmbeddedBrowserManager {
                 // Invalidate callbacks from the outgoing host before another host can attach.
                 nativeShellPageGeneration++;
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
-                pauseMediaInWebViewInternal();
+                if (!shouldKeepBrowserMediaInBackground()) pauseMediaInWebViewInternal();
                 if (!nativeShellActiveTabId.isEmpty()) {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
@@ -2079,7 +2616,7 @@ public final class EmbeddedBrowserManager {
                     params.leftMargin = Math.max(0, boundX);
                     params.topMargin = Math.max(0, boundY);
                     root.addView(webView, params);
-                    webView.setVisibility(View.GONE);
+                    webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
                 }
                 nativeShellLegacyBoundsSaved = false;
                 isVisible = false;
@@ -2117,7 +2654,8 @@ public final class EmbeddedBrowserManager {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
                 nativeShellPageGeneration++;
-                // Only one browser tab is visible at a time; stop media from the tab being hidden.
+                // A single WebView cannot keep the outgoing document alive after a tab switch.
+                clearBrowserMediaSession();
                 pauseMediaInWebViewInternal();
                 if (currentTabId != null && !currentTabId.trim().isEmpty()) {
                     saveNativeShellTabStateInternal(currentTabId);
@@ -2560,7 +3098,7 @@ public final class EmbeddedBrowserManager {
                 setVisibilityInternal(visible);
             } catch (Throwable error) {
                 android.util.Log.w("ViLuongWebView", "Could not apply native browser viewport bounds", error);
-                if (webView != null) webView.setVisibility(View.GONE);
+                if (webView != null) webView.setVisibility(shouldKeepBrowserMediaInBackground() ? View.INVISIBLE : View.GONE);
             }
         });
     }
@@ -2581,19 +3119,56 @@ public final class EmbeddedBrowserManager {
     }
 
     /** Hide the browser after explicit system Back confirmation, preserving its URL and history. */
-    public void hideForSystemBack() {
-        mainHandler.post(() -> {
+    public void hideForSystemBack(Activity activity) {
+        Runnable hideTask = () -> {
             try {
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
-                pauseMediaInWebViewInternal();
-                if (webView != null) {
-                    webView.setVisibility(View.GONE);
+                nativeShellPageGeneration++;
+                if (nativeShellBrowserActive) {
+                    if (activity != null && activityRef.get() == activity && !nativeShellActiveTabId.isEmpty()) {
+                        saveNativeShellTabStateInternal(nativeShellActiveTabId);
+                    }
+                    // Return the shared WebView from the Compose host to the Activity root.
+                    // Leaving nativeShellBrowserActive=true made the browser appear visible
+                    // forever and caused every later Back press to reopen this confirmation.
+                    nativeShellBrowserActive = false;
+                    nativeShellBrowserContainerRef = new WeakReference<>(null);
+                    if (webView != null && activity != null && activityRef.get() == activity) {
+                        ViewGroup root = activity.findViewById(android.R.id.content);
+                        if (root != null) {
+                            ViewGroup parent = webView.getParent() instanceof ViewGroup
+                                ? (ViewGroup) webView.getParent() : null;
+                            if (parent != null) parent.removeView(webView);
+                            boundX = nativeShellLegacyBoundsSaved ? nativeShellLegacyX : 0;
+                            boundY = nativeShellLegacyBoundsSaved ? nativeShellLegacyY : 0;
+                            boundWidth = nativeShellLegacyBoundsSaved ? nativeShellLegacyWidth : 0;
+                            boundHeight = nativeShellLegacyBoundsSaved ? nativeShellLegacyHeight : 0;
+                            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                                Math.max(1, boundWidth), Math.max(1, boundHeight));
+                            params.leftMargin = Math.max(0, boundX);
+                            params.topMargin = Math.max(0, boundY);
+                            root.addView(webView, params);
+                        }
+                    }
+                    nativeShellLegacyBoundsSaved = false;
                 }
+                // Closing the browser is an explicit user action: stop page media rather
+                // than leaving an invisible YouTube/WebView decoder holding the screen.
+                clearBrowserMediaSession();
+                pauseMediaInWebViewInternal();
                 isVisible = false;
+                if (webView != null) webView.setVisibility(View.GONE);
+                android.util.Log.i("ViLuongWebView", "Browser hidden after confirmed system Back");
             } catch (Throwable error) {
+                isVisible = false;
+                try { if (webView != null) webView.setVisibility(View.GONE); } catch (Throwable ignored) { }
                 android.util.Log.w("ViLuongWebView", "Could not hide browser after system Back", error);
             }
-        });
+        };
+        // The confirmation callback runs on Android's main thread. Execute inline so
+        // the native surface is hidden before the React close event is dispatched.
+        if (Looper.myLooper() == Looper.getMainLooper()) hideTask.run();
+        else mainHandler.post(hideTask);
     }
 
     public boolean goBackSyncState() {
@@ -2681,6 +3256,7 @@ public final class EmbeddedBrowserManager {
             try {
                 if (nativeShellBrowserActive) return;
                 exitCustomViewInternal();
+                clearBrowserMediaSession();
                 pauseMediaInWebViewInternal();
                 setVisibilityInternal(false);
                 if (webView != null) {
@@ -2700,16 +3276,32 @@ public final class EmbeddedBrowserManager {
 
     /** Preserve active HTML5 media and fullscreen surface while Android PiP is visible. */
     public void onActivityPause(boolean preserveMediaForPictureInPicture) {
-        mainHandler.post(() -> {
+        Runnable pauseTask = () -> {
             try {
                 if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty() && webView != null) {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
                 if (!preserveMediaForPictureInPicture) {
-                    exitCustomViewInternal();
-                    pauseMediaInWebViewInternal();
-                    if (webView != null) {
-                        webView.onPause();
+                    if (shouldKeepBrowserMediaInBackground()) {
+                        // Run after Activity.super.onPause() so this is the single lifecycle
+                        // owner that restores Chromium's active media pipeline. Posting this
+                        // work used to race MainActivity and caused duplicate onResume calls.
+                        if (webView != null) {
+                            // The user already started this media in the page. Permit
+                            // Chromium's background pause recovery to resume the same
+                            // element even if the initial state callback was racing us.
+                            WebSettings mediaSettings = webView.getSettings();
+                            if (mediaSettings != null) {
+                                mediaSettings.setMediaPlaybackRequiresUserGesture(false);
+                            }
+                            webView.onResume();
+                            android.util.Log.i("ViLuongWebView",
+                                "Activity paused; browser media lifecycle retained by EmbeddedBrowserManager");
+                        }
+                    } else {
+                        exitCustomViewInternal();
+                        pauseMediaInWebViewInternal();
+                        if (webView != null) webView.onPause();
                     }
                 }
                 // Persist Shopee/Lazada session cookies before the activity is backgrounded.
@@ -2718,9 +3310,17 @@ public final class EmbeddedBrowserManager {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     cookieManager.flush();
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Activity pause media lifecycle handling failed safely.", error);
             }
-        });
+        };
+        // Activity lifecycle callbacks already run on the main thread. Execute immediately
+        // there to avoid a queued pause/resume racing the next Activity transition.
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            pauseTask.run();
+        } else {
+            mainHandler.post(pauseTask);
+        }
     }
 
     /** Release WebView cache under memory pressure without clearing cookies or navigation history. */
@@ -2732,7 +3332,7 @@ public final class EmbeddedBrowserManager {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
                 if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
-                    && !isVisible && !mediaFullscreenSuppressed) {
+                    && !isVisible && !mediaFullscreenSuppressed && !shouldKeepBrowserMediaInBackground()) {
                     // Clear only WebView's memory/disk cache; preserve cookies, DOM storage,
                     // URL, back-forward list and the encrypted Room browser history.
                     webView.clearCache(false);
@@ -2788,6 +3388,7 @@ public final class EmbeddedBrowserManager {
             nativeShellOverlaySuppressed = false;
             nativeShellWasBrowserVisible = false;
             mediaFullscreenSuppressed = false;
+            clearBrowserMediaSession();
             exitCustomViewInternal();
             pauseMediaInWebViewInternal();
             currentUrl = "";

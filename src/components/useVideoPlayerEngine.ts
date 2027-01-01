@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
+import type { MediaTrackItem } from '../services/mediaSearchService';
 import {
   _updateChannelTelemetry, getMediaPlayerState, markChannelPlaybackEnded,
-  MediaPlayerState, nextVideoTrack, subscribeMediaPlayerCommands,
+  MediaPlayerState, nextVideoTrack, playVideoTrackList, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
-import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, getBridge } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlVideoPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeIsAppInForeground, nativeUpdateMediaSession, nativeClearMediaSession, getBridge } from '../utils/capacitorBridge';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -18,28 +19,64 @@ type Args = {
   setAvailableVideoPlaybackRates: (rates: number[]) => void;
   enabled?: boolean;
   singleWebViewYouTube?: boolean;
+  repeatCurrentVideo?: boolean;
+  autoPlayNext?: boolean;
 };
 
-export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true, singleWebViewYouTube = false }: Args) {
+export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true, singleWebViewYouTube = false, repeatCurrentVideo = false, autoPlayNext = true }: Args) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
   const forcePlayOnRetryRef = useRef(false);
+  const autoplayRetryTimersRef = useRef<Set<number>>(new Set());
+  const clearAutoplayRetryTimers = () => {
+    autoplayRetryTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    autoplayRetryTimersRef.current.clear();
+  };
   const pendingPlaybackCommandRef = useRef<'play' | 'pause' | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
-  const resumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
+  const resumeSnapshotRef = useRef<{ trackId: string; engineGeneration: number; currentTimeSec: number; wasPlaying: boolean } | null>(null);
+  const observedEngineGenerationRef = useRef(playerState.video.engineGeneration);
   const activeTrackRef = useRef(playerState.video.currentTrack);
+  const pendingTrackLoadRef = useRef<MediaTrackItem | null>(null);
   const isPlayingRef = useRef(false);
   const pauseRequestedByInterruptRef = useRef(false);
+  // Distinguish an explicit user pause from Chromium's transient WebView lifecycle pause.
+  const pauseRequestedByUserRef = useRef(false);
+  const pauseRequestedByCommandRef = useRef(false);
+  // Invalidates delayed background-resume callbacks after any newer playback intent/state.
+  const lifecycleResumeGenerationRef = useRef(0);
+  // Failed YouTube embeds are skipped within the current search queue instead of
+  // leaving the user on a permanent thumbnail/loading state.
+  const failedEmbedVideoIdsRef = useRef<Set<string>>(new Set());
+  const embedAutoSkipPendingRef = useRef(false);
+  const autoplayBlockedRetryGenerationRef = useRef(-1);
   const directNativeVideoRef = useRef(false);
   const nativeYouTubeSnapshotRef = useRef({ ready: false, playing: false, currentTime: 0, duration: 0, playbackRate: 1, playbackRates: [1] as number[], qualityLevels: [] as string[], quality: 'auto', playerState: -1 });
   const configRef = useRef({ savedVolume, videoMuted, videoPlaybackRate });
   configRef.current = { savedVolume, videoMuted, videoPlaybackRate };
+  const playbackOptionsRef = useRef({ repeatCurrentVideo, autoPlayNext });
+  playbackOptionsRef.current = { repeatCurrentVideo, autoPlayNext };
   activeTrackRef.current = playerState.video.currentTrack;
   isPlayingRef.current = playerState.video.isPlaying;
 
+  // The YouTube music iframe and video iframe share one Android WebView keep-alive
+  // service. A video teardown/pause must not release that lease while music still
+  // owns an active YouTube session.
+  const releaseVideoWebViewMediaLease = () => {
+    if (!isNativeAndroid() || !singleWebViewYouTube) return;
+    const music = getMediaPlayerState().music;
+    const musicOwnsWebViewLease = Boolean(music.currentTrack?.youtubeVideoId)
+      && (music.isPlaying || music.isLoading);
+    if (!musicOwnsWebViewLease) void nativeSetWebViewMediaPlaybackActive(false);
+  };
+
   const stopEngine = () => {
+    lifecycleResumeGenerationRef.current += 1;
+    clearAutoplayRetryTimers();
+    if (isNativeAndroid() && singleWebViewYouTube) releaseVideoWebViewMediaLease();
     pauseRequestedByInterruptRef.current = false;
+    pauseRequestedByCommandRef.current = false;
     isPlayingRef.current = false;
     readyRef.current = false;
     if (playerRef.current) {
@@ -79,18 +116,43 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         || (!track.youtubeVideoId && !track.directPlaybackUrl)) {
       stopEngine(); resumeSnapshotRef.current = null; return;
     }
-    if (playerState.activeChannel !== 'video') { stopEngine(); return; }
+    if (playerState.activeChannel !== 'video' && !playerRef.current && !directNativeVideoRef.current) return;
+
+    // A new playlist request (including asking the Assistant to open the same
+    // movie again) increments engineGeneration. Never reuse the previous session's
+    // paused snapshot or pending Pause command for that new Play request.
+    if (observedEngineGenerationRef.current !== playerState.video.engineGeneration) {
+      observedEngineGenerationRef.current = playerState.video.engineGeneration;
+      forcePlayOnRetryRef.current = true;
+      failedEmbedVideoIdsRef.current.clear();
+      embedAutoSkipPendingRef.current = false;
+      autoplayBlockedRetryGenerationRef.current = -1;
+      clearAutoplayRetryTimers();
+      pendingPlaybackCommandRef.current = null;
+      pauseRequestedByInterruptRef.current = false;
+      pauseRequestedByUserRef.current = false;
+      pauseRequestedByCommandRef.current = false;
+    }
+    const storedSnapshot = resumeSnapshotRef.current;
+    if (storedSnapshot && (
+      storedSnapshot.trackId !== track.id
+      || storedSnapshot.engineGeneration !== playerState.video.engineGeneration
+    )) {
+      resumeSnapshotRef.current = null;
+    }
+    const resumeSnapshot = resumeSnapshotRef.current;
 
     if (isNativeAndroid() && track.directPlaybackUrl) {
       let cancelled = false;
       directNativeVideoRef.current = true;
+      pendingPlaybackCommandRef.current = null;
       const nativeController: MediaPlaybackController = {
         kind: 'movie',
         isPlaying: () => getMediaPlayerState().video.isPlaying,
-        pauseForInterrupt: () => { void nativeControlMusicPlayback('pause', { byUser: false }); },
-        resumeFromInterrupt: () => { void nativeControlMusicPlayback('play', { byUser: false }); },
+        pauseForInterrupt: () => { void nativeControlVideoPlayback('pause', { byUser: false }); },
+        resumeFromInterrupt: () => { void nativeControlVideoPlayback('play', { byUser: false }); },
         applyEffectiveVolume: () => { /* Android STREAM_MUSIC owns output volume. */ },
-        stopAndRelease: () => { void nativeControlMusicPlayback('stop', { byUser: false }); },
+        stopAndRelease: () => { void nativeControlVideoPlayback('stop', { byUser: false }); },
       };
       audioTaskManager.registerMediaController(nativeController);
       _updateChannelTelemetry('video', { isLoading: true, isPlaying: false, errorMessage: null });
@@ -106,6 +168,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           isPlaying: Boolean(result.ok),
           errorMessage: result.ok ? null : (result.error || 'Không mở được video Media3.'),
         });
+        if (result.ok) {
+          // Apply saved video preferences to the shared Media3 session only after
+          // the service has accepted the new direct-video item.
+          void nativeControlVideoPlayback('speed', { volume: configRef.current.videoPlaybackRate || 1 });
+          void nativeControlVideoPlayback('repeatVideo', { volume: playbackOptionsRef.current.repeatCurrentVideo ? 1 : 0 });
+        }
       });
       return () => {
         cancelled = true;
@@ -115,13 +183,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           const latest = getMediaPlayerState();
           // Never let an old hook cleanup STOP a replacement video session.
           if (latest.video.currentTrack?.id === track.id && latest.activeChannel !== 'video') {
-            void nativeControlMusicPlayback('stop', { byUser: false });
+            void nativeControlVideoPlayback('pause', { byUser: false });
           }
         }
       };
     }
-    if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
-    const resumeSnapshot = resumeSnapshotRef.current;
     const releaseLegacyNativeYouTube = isNativeAndroid()
       && singleWebViewYouTube
       && Boolean(track.youtubeVideoId)
@@ -206,7 +272,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               const error = new Error('YouTube IFrame native error ' + String(data?.errorCode ?? 'unknown'));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.nativeYouTube');
               audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'YouTube không phát được video này trong WebView Android.' });
+              const fallbackMessage = Number(data?.errorCode) === 150
+                ? 'YouTube chặn phát video trong trình phát nhúng (mã 150). Anh có thể mở trang YouTube đầy đủ bằng trình duyệt để thử phát.'
+                : 'YouTube không phát được video này trong WebView Android.';
+              _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: fallbackMessage });
               return;
             }
             if (event === 'state' || event === 'ready' || event === 'time') {
@@ -227,10 +296,36 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 isPlayingRef.current = false;
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const current = getMediaPlayerState().video;
-                if (current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
+                if (playbackOptionsRef.current.repeatCurrentVideo && playerRef.current) {
+                  playerRef.current.seekTo(0, true);
+                  playerRef.current.playVideo();
+                  _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, currentTimeSec: 0, endedAtMs: null });
+                } else if (playbackOptionsRef.current.autoPlayNext && current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
                   _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
                   nextVideoTrack();
                 } else markChannelPlaybackEnded('video');
+              }
+
+              // The Android-native YouTube WebView is the active decoder on HONOR.
+              // Publish its state to the one shared Android MediaSession; otherwise
+              // the headphone action can hide the player while HONOR Live has no
+              // reliable session to display. Do not republish on 500 ms time ticks.
+              if (event === 'ready' || event === 'state') {
+                const current = getMediaPlayerState().video;
+                const playing = state === 1 || snapshot.playing;
+                const buffering = state === 3;
+                void nativeSetWebViewMediaPlaybackActive(playing || buffering);
+                void nativeUpdateMediaSession({
+                  title: current.currentTrack?.title || 'YouTube',
+                  artist: current.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+                  channel: 'video',
+                  playing,
+                  loading: buffering,
+                  positionMs: Math.round(snapshot.currentTime * 1000),
+                  durationMs: Math.round(snapshot.duration * 1000),
+                  hasNext: current.currentIndex < current.queue.length - 1,
+                  hasPrevious: current.currentIndex > 0,
+                });
               }
             }
             if (event === 'rate') setVideoPlaybackRate(snapshot.playbackRate);
@@ -283,13 +378,32 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         catch { pauseRequestedByInterruptRef.current = false; }
       },
       resumeFromInterrupt: () => {
-        if (!playerRef.current || !readyRef.current) return;
-        try { pauseRequestedByInterruptRef.current = false; playerRef.current.playVideo(); } catch { /* Ignore. */ }
+        const player = playerRef.current;
+        if (!player || !readyRef.current) return;
+        pauseRequestedByInterruptRef.current = false;
+        const resumeGeneration = ++lifecycleResumeGenerationRef.current;
+        const resume = () => {
+          if (cancelled || playerRef.current !== player || !readyRef.current
+              || lifecycleResumeGenerationRef.current !== resumeGeneration
+              || pauseRequestedByInterruptRef.current || pauseRequestedByUserRef.current) return;
+          try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); player.playVideo(); }
+          catch { /* Ignore. */ }
+        };
+        if (isNativeAndroid() && singleWebViewYouTube) {
+          void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+            if (ready) resume();
+            else _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Không mở được phiên phát nền của WebView.' });
+          });
+        } else resume();
       },
       applyEffectiveVolume: applyVolume,
       stopAndRelease: stopEngine,
     };
     audioTaskManager.registerMediaController(controller);
+    // Android keeps the main WebView autoplay gate closed while no video session
+    // owns it. Acquire the native media-playback lease BEFORE loading the YouTube
+    // iframe; opening it only after IFrame onReady is too late on some HONOR WebViews.
+    let nativePlaybackLeaseActive = false;
     const mount = async () => {
       const host = hostRef.current;
       if (!host) return;
@@ -298,35 +412,96 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       // IFrame inside the app WebView; never let both video surfaces overlap.
       await releaseLegacyNativeYouTube;
       if (cancelled || hostRef.current !== host) return;
+      if (isNativeAndroid() && singleWebViewYouTube) {
+        console.info('[VL-VIDEO-TRACE] autoplay_preflight_start', {
+          trackId: track.id, videoId: track.youtubeVideoId,
+          engineGeneration: playerState.video.engineGeneration,
+        });
+        const leaseReady = await nativeSetWebViewMediaPlaybackActive(true);
+        if (cancelled || hostRef.current !== host) {
+          if (leaseReady) releaseVideoWebViewMediaLease();
+          return;
+        }
+        if (!leaseReady) {
+          throw new Error('Android không mở được quyền phát media cho WebView trước khi tải YouTube.');
+        }
+        nativePlaybackLeaseActive = true;
+        console.info('[VL-VIDEO-TRACE] autoplay_preflight_ready', {
+          trackId: track.id, videoId: track.youtubeVideoId,
+          engineGeneration: playerState.video.engineGeneration,
+        });
+      }
       const YT = await loadYouTubeIframeApi();
       if (cancelled || hostRef.current !== host) return;
       if (!YT?.Player) {
+        if (nativePlaybackLeaseActive) {
+          nativePlaybackLeaseActive = false;
+          releaseVideoWebViewMediaLease();
+        }
         _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát video nội bộ. Anh có thể mở kết quả khác trong tab Web.' });
         return;
       }
-      const mountEl = document.createElement('div');
-      mountEl.className = 'w-full h-full';
-      host.innerHTML = '';
-      host.appendChild(mountEl);
+      // Create the iframe ourselves so its HTTP Referer policy is set before
+      // YouTube's first navigation. WebView embeds can otherwise omit Referer
+      // and be rejected with IFrame API error 153.
+      const mountEl = document.createElement('iframe');
+      mountEl.className = 'w-full h-full border-0';
+      mountEl.title = 'YouTube video player';
+      mountEl.width = '100%';
+      mountEl.height = '100%';
+      mountEl.referrerPolicy = 'strict-origin-when-cross-origin';
+      mountEl.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen; accelerometer; gyroscope';
+      mountEl.allowFullscreen = true;
+      const playerUrl = new URL(`https://www.youtube.com/embed/${encodeURIComponent(track.youtubeVideoId!)}`);
+      playerUrl.searchParams.set('enablejsapi', '1');
+      playerUrl.searchParams.set('origin', window.location.origin);
+      playerUrl.searchParams.set('autoplay', '1');
+      playerUrl.searchParams.set('playsinline', '1');
+      playerUrl.searchParams.set('mute', '0');
+      playerUrl.searchParams.set('rel', '0');
+      playerUrl.searchParams.set('controls', '0');
+      playerUrl.searchParams.set('fs', '0');
+      playerUrl.searchParams.set('iv_load_policy', '3');
+      playerUrl.searchParams.set('disablekb', '1');
+      playerUrl.searchParams.set('hl', 'vi');
+      mountEl.src = playerUrl.toString();
+      host.replaceChildren(mountEl);
       try {
         playerReadyTimer = window.setTimeout(() => {
           playerReadyTimer = null;
           if (cancelled || readyRef.current) return;
+          if (nativePlaybackLeaseActive) {
+            nativePlaybackLeaseActive = false;
+            releaseVideoWebViewMediaLease();
+          }
+          console.warn('[VL-VIDEO-TRACE] iframe_ready_timeout', {
+            trackId: track.id, videoId: track.youtubeVideoId,
+            engineGeneration: playerState.video.engineGeneration,
+          });
           _updateChannelTelemetry('video', {
             isPlaying: false,
             isLoading: false,
             errorMessage: 'YouTube không phản hồi khi khởi tạo video. Anh kiểm tra mạng hoặc bấm Thử lại.',
           });
         }, 15000);
+        // The iframe already contains the video ID/player parameters above;
+        // the official IFrame API supports attaching YT.Player to that iframe.
         playerRef.current = new YT.Player(mountEl, {
-          videoId: track.youtubeVideoId!, width: '100%', height: '100%',
-          playerVars: { autoplay: 1, playsinline: 1, mute: 0, enablejsapi: 1, rel: 0, modestbranding: 1, controls: 0, origin: window.location.origin },
           events: {
             onReady: (event) => {
               if (cancelled || playerRef.current !== event.target) return;
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               try {
               readyRef.current = true;
+              console.info('[VL-VIDEO-TRACE] iframe_ready', {
+                trackId: track.id, videoId: track.youtubeVideoId,
+                engineGeneration: playerState.video.engineGeneration,
+                playerState: event.target.getPlayerState?.() ?? -1,
+                nativePlaybackLeaseActive,
+              });
+              const queuedTrackLoad = pendingTrackLoadRef.current;
+              pendingTrackLoadRef.current = null;
+              if (queuedTrackLoad?.youtubeVideoId) event.target.loadVideoById(queuedTrackLoad.youtubeVideoId);
               const pendingPlaybackCommand = pendingPlaybackCommandRef.current;
               pendingPlaybackCommandRef.current = null;
               const sourceRates = event.target.getAvailablePlaybackRates?.() || [1];
@@ -358,7 +533,53 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 if (pendingPlaybackCommand === 'pause') {
                   event.target.pauseVideo();
                 } else if (pendingPlaybackCommand === 'play' || resumeSnapshot?.wasPlaying || forcePlayAfterRetry || !resumeSnapshot) {
-                  event.target.playVideo();
+                  // A fresh track generation is an explicit Assistant/user Play request.
+                  // Wait until Android confirms the main WebView gesture gate and FGS
+                  // request before sending playVideo; fire-and-forget races Chromium.
+                  const shouldCancelAutoplay = () => cancelled
+                    || playerRef.current !== event.target
+                    || !readyRef.current
+                    || pauseRequestedByUserRef.current
+                    || pauseRequestedByInterruptRef.current
+                    || pauseRequestedByCommandRef.current
+                    || pendingPlaybackCommandRef.current === 'pause';
+                  const startPlayback = () => {
+                    if (shouldCancelAutoplay()) return;
+                    try {
+                      if (event.target.getPlayerState() !== 1) event.target.playVideo();
+                    } catch (error) {
+                      reportMediaPlaybackError(error, 'useVideoPlayerEngine.onReady.play');
+                    }
+                  };
+                  const schedulePlaybackRetries = () => {
+                    [350, 900, 1700].forEach((delay) => {
+                      const timer = window.setTimeout(() => {
+                        autoplayRetryTimersRef.current.delete(timer);
+                        startPlayback();
+                      }, delay);
+                      autoplayRetryTimersRef.current.add(timer);
+                    });
+                  };
+                  if (isNativeAndroid() && singleWebViewYouTube) {
+                    // The native WebView media lease was acquired before the iframe
+                    // was created, so its very first autoplay attempt is not racing
+                    // MainActivity's default requires-user-gesture policy.
+                    if (nativePlaybackLeaseActive) {
+                      startPlayback();
+                      schedulePlaybackRetries();
+                    } else {
+                      console.error('[VL-VIDEO-TRACE] autoplay_lease_missing_on_ready', {
+                        trackId: track.id, videoId: track.youtubeVideoId,
+                      });
+                      _updateChannelTelemetry('video', {
+                        isPlaying: false, isLoading: false,
+                        errorMessage: 'Phiên phát Android chưa được mở trước khi YouTube khởi tạo. Anh bấm Thử lại.',
+                      });
+                    }
+                  } else {
+                    startPlayback();
+                    schedulePlaybackRetries();
+                  }
                 } else {
                   event.target.pauseVideo();
                 }
@@ -371,22 +592,139 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
             },
             onStateChange: (event) => {
               if (cancelled || playerRef.current !== event.target) return;
+              console.info('[VL-VIDEO-TRACE] iframe_state', {
+                trackId: track.id, videoId: track.youtubeVideoId,
+                engineGeneration: playerState.video.engineGeneration,
+                state: event.data,
+              });
               try {
               if (event.data === 1) {
+                embedAutoSkipPendingRef.current = false;
+                clearAutoplayRetryTimers();
+                lifecycleResumeGenerationRef.current += 1;
+                if (isNativeAndroid() && singleWebViewYouTube) {
+                  void nativeSetWebViewMediaPlaybackActive(true);
+                  const duration = Math.max(0, Number(event.target.getDuration()) || 0);
+                  const position = Math.max(0, Number(event.target.getCurrentTime()) || 0);
+                  nativeUpdateMediaSession({
+                    title: getMediaPlayerState().video.currentTrack?.title || 'YouTube',
+                    artist: getMediaPlayerState().video.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+                    channel: 'video',
+                    playing: true,
+                    positionMs: Math.round(position * 1000),
+                    durationMs: Math.round(duration * 1000),
+                    hasNext: getMediaPlayerState().video.currentIndex < getMediaPlayerState().video.queue.length - 1,
+                    hasPrevious: getMediaPlayerState().video.currentIndex > 0,
+                  });
+                }
                 pauseRequestedByInterruptRef.current = false;
+                pauseRequestedByUserRef.current = false;
+                pauseRequestedByCommandRef.current = false;
                 const duration = event.target.getDuration();
                 audioTaskManager.notifyMediaPlaybackState(true, false);
                 _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, durationSec: Number.isFinite(duration) && duration > 0 ? duration : undefined, errorMessage: null, endedAtMs: null });
-              } else if (event.data === 3) _updateChannelTelemetry('video', { isLoading: true });
+              } else if (event.data === 3) {
+                embedAutoSkipPendingRef.current = false;
+                _updateChannelTelemetry('video', { isLoading: true, errorMessage: null });
+              }
               else if (event.data === 2) {
+                const pauseGeneration = ++lifecycleResumeGenerationRef.current;
+                const userPaused = pauseRequestedByUserRef.current;
+                const commandPaused = pauseRequestedByCommandRef.current;
                 const interrupted = pauseRequestedByInterruptRef.current;
+                pauseRequestedByUserRef.current = false;
+                pauseRequestedByCommandRef.current = false;
                 pauseRequestedByInterruptRef.current = false;
-                audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
-                _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
+
+                const commitPausedState = () => {
+                  if (isNativeAndroid() && singleWebViewYouTube) {
+                    releaseVideoWebViewMediaLease();
+                    const duration = Math.max(0, Number(event.target.getDuration()) || 0);
+                    const position = Math.max(0, Number(event.target.getCurrentTime()) || 0);
+                    nativeUpdateMediaSession({
+                      title: getMediaPlayerState().video.currentTrack?.title || 'YouTube',
+                      artist: getMediaPlayerState().video.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+                      channel: 'video',
+                      playing: false,
+                      positionMs: Math.round(position * 1000),
+                      durationMs: Math.round(duration * 1000),
+                    });
+                  }
+                  audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
+                  _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
+                };
+
+                if (isNativeAndroid() && singleWebViewYouTube && !userPaused && !commandPaused && !interrupted) {
+                  // YouTube can emit PAUSED just before Android publishes onPause and
+                  // before document.hidden changes. Do not classify that first snapshot
+                  // as a real user pause; confirm the Activity state after a short grace.
+                  const resumeAfterLifecyclePause = () => {
+                    if (cancelled || playerRef.current !== event.target
+                        || lifecycleResumeGenerationRef.current !== pauseGeneration
+                        || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                    void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+                      if (!ready || cancelled || playerRef.current !== event.target
+                          || lifecycleResumeGenerationRef.current !== pauseGeneration
+                          || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                      window.setTimeout(() => {
+                        if (cancelled || playerRef.current !== event.target
+                            || lifecycleResumeGenerationRef.current !== pauseGeneration
+                            || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                        try {
+                          if (event.target.getPlayerState() !== 1) event.target.playVideo();
+                        } catch { /* Best-effort resume of the same iframe after Activity backgrounding. */ }
+                      }, 350);
+                    });
+                  };
+
+                  void nativeIsAppInForeground().then((nativeAppInForeground) => {
+                    if (cancelled || playerRef.current !== event.target
+                        || lifecycleResumeGenerationRef.current !== pauseGeneration
+                        || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                    const backgroundLifecyclePause = document.hidden || nativeAppInForeground === false;
+                    if (backgroundLifecyclePause) {
+                      resumeAfterLifecyclePause();
+                      return;
+                    }
+
+                    // The first native snapshot can still say foreground while Android
+                    // is entering the background. Recheck after onPause/visibilitychange
+                    // have had time to propagate before publishing PAUSED to MediaSession.
+                    window.setTimeout(() => {
+                      if (cancelled || playerRef.current !== event.target
+                          || lifecycleResumeGenerationRef.current !== pauseGeneration
+                          || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                      void nativeIsAppInForeground().then((confirmedForeground) => {
+                        if (cancelled || playerRef.current !== event.target
+                            || lifecycleResumeGenerationRef.current !== pauseGeneration
+                            || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                        if (document.hidden || confirmedForeground === false) {
+                          resumeAfterLifecyclePause();
+                        } else {
+                          commitPausedState();
+                        }
+                      });
+                    }, 450);
+                  });
+                  return;
+                }
+
+                commitPausedState();
               } else if (event.data === 0) {
+                lifecycleResumeGenerationRef.current += 1;
+                pauseRequestedByCommandRef.current = false;
+                if (isNativeAndroid() && singleWebViewYouTube) {
+                  releaseVideoWebViewMediaLease();
+                  nativeClearMediaSession();
+                }
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const current = getMediaPlayerState().video;
-                if (current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
+                if (repeatCurrentVideo && playerRef.current) {
+                  if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(true);
+                  playerRef.current.seekTo(0, true);
+                  playerRef.current.playVideo();
+                  _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, currentTimeSec: 0, endedAtMs: null });
+                } else if (autoPlayNext && current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
                   _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); nextVideoTrack();
                 } else markChannelPlaybackEnded('video');
               }
@@ -401,13 +739,153 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               try { if (Number.isFinite(event.data)) setVideoPlaybackRate(event.data); }
               catch (error) { reportMediaPlaybackError(error, 'useVideoPlayerEngine.onPlaybackRateChange'); }
             },
+            onAutoplayBlocked: (event) => {
+              if (cancelled || playerRef.current !== event.target) return;
+              console.warn('[VL-VIDEO-TRACE] autoplay_blocked', {
+                trackId: track.id, videoId: track.youtubeVideoId,
+                engineGeneration: playerState.video.engineGeneration,
+                playerState: (() => { try { return event.target.getPlayerState(); } catch { return -1; } })(),
+                nativePlaybackLeaseActive,
+              });
+              const current = getMediaPlayerState().video;
+              const blockedTrackId = current.currentTrack?.id;
+              const generation = current.engineGeneration;
+              if (autoplayBlockedRetryGenerationRef.current === generation) {
+                if (nativePlaybackLeaseActive) {
+                  nativePlaybackLeaseActive = false;
+                  releaseVideoWebViewMediaLease();
+                }
+                console.error('[VL-VIDEO-TRACE] autoplay_blocked_after_retry', {
+                  trackId: blockedTrackId, videoId: track.youtubeVideoId, generation,
+                });
+                _updateChannelTelemetry('video', {
+                  isPlaying: false,
+                  isLoading: false,
+                  errorMessage: 'YouTube đã chặn cả lần tự phát thử lại. Anh chạm nút Phát một lần để xác nhận.',
+                });
+                return;
+              }
+              autoplayBlockedRetryGenerationRef.current = generation;
+              if (!isNativeAndroid() || !singleWebViewYouTube) {
+                _updateChannelTelemetry('video', {
+                  isPlaying: false,
+                  isLoading: false,
+                  errorMessage: 'Trình duyệt chặn tự phát có âm thanh. Anh chạm Phát để bắt đầu video.',
+                });
+                return;
+              }
+              void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+                const latest = getMediaPlayerState().video;
+                if (cancelled || !ready || playerRef.current !== event.target
+                    || latest.currentTrack?.id !== blockedTrackId
+                    || latest.engineGeneration !== generation
+                    || pauseRequestedByUserRef.current
+                    || pauseRequestedByCommandRef.current
+                    || pauseRequestedByInterruptRef.current) {
+                  if (!ready && latest.currentTrack?.id === blockedTrackId) {
+                    _updateChannelTelemetry('video', {
+                      isPlaying: false,
+                      isLoading: false,
+                      errorMessage: 'Android chưa mở được quyền tự phát cho WebView video.',
+                    });
+                  }
+                  return;
+                }
+                window.setTimeout(() => {
+                  const stillCurrent = getMediaPlayerState().video;
+                  if (cancelled || playerRef.current !== event.target
+                      || stillCurrent.currentTrack?.id !== blockedTrackId
+                      || stillCurrent.engineGeneration !== generation) return;
+                  try { event.target.playVideo(); }
+                  catch (error) {
+                    reportMediaPlaybackError(error, 'useVideoPlayerEngine.onAutoplayBlocked.retry');
+                    _updateChannelTelemetry('video', {
+                      isPlaying: false,
+                      isLoading: false,
+                      errorMessage: 'Không thể gửi lại lệnh tự phát cho YouTube.',
+                    });
+                  }
+                }, 300);
+              }).catch((error) => {
+                reportMediaPlaybackError(error, 'useVideoPlayerEngine.onAutoplayBlocked');
+                _updateChannelTelemetry('video', {
+                  isPlaying: false,
+                  isLoading: false,
+                  errorMessage: 'Không thiết lập lại được quyền tự phát cho WebView.',
+                });
+              });
+            },
             onError: (event) => {
               if (cancelled) return;
+              const errorCode = Number(event.data);
+              console.error('[VL-VIDEO-TRACE] iframe_error', {
+                trackId: track.id, videoId: track.youtubeVideoId,
+                engineGeneration: playerState.video.engineGeneration,
+                errorCode,
+                queueIndex: getMediaPlayerState().video.currentIndex,
+                queueLength: getMediaPlayerState().video.queue.length,
+              });
+              const current = getMediaPlayerState().video;
+              const currentTrack = current.currentTrack;
+              const currentVideoId = currentTrack?.youtubeVideoId || '';
+              const embedDenied = errorCode === 101 || errorCode === 150;
+
+              // YouTube search results may contain videos whose owner disabled
+              // embedding. Skip those candidates in the already-loaded voice-search
+              // queue and keep the same iframe/foreground session alive.
+              if (embedDenied && currentTrack && currentVideoId
+                  && current.currentIndex < current.queue.length - 1
+                  && !failedEmbedVideoIdsRef.current.has(currentVideoId)
+                  && !embedAutoSkipPendingRef.current) {
+                failedEmbedVideoIdsRef.current.add(currentVideoId);
+                embedAutoSkipPendingRef.current = true;
+                const next = nextVideoTrack();
+                if (next) {
+                  console.warn('[VL-YT-EMBED-REJECTED-SKIP]', {
+                    code: errorCode,
+                    skippedVideoId: currentVideoId,
+                    nextVideoId: next.youtubeVideoId || null,
+                    remaining: Math.max(0, current.queue.length - current.currentIndex - 2),
+                  });
+                  _updateChannelTelemetry('video', {
+                    isPlaying: false,
+                    isLoading: true,
+                    currentTimeSec: 0,
+                    durationSec: next.durationSec ?? undefined,
+                    errorMessage: null,
+                    endedAtMs: null,
+                  });
+                  // Buffering/playing on the next item releases the pending guard.
+                  window.setTimeout(() => { embedAutoSkipPendingRef.current = false; }, 6000);
+                  return;
+                }
+                embedAutoSkipPendingRef.current = false;
+              }
+
+              lifecycleResumeGenerationRef.current += 1;
+              pauseRequestedByCommandRef.current = false;
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
-              const error = new Error('YouTube IFrame playback error code ' + String(event.data));
+              if (nativePlaybackLeaseActive) {
+                nativePlaybackLeaseActive = false;
+                releaseVideoWebViewMediaLease();
+              } else if (isNativeAndroid() && singleWebViewYouTube) {
+                releaseVideoWebViewMediaLease();
+              }
+              const error = new Error('YouTube IFrame playback error code ' + String(errorCode));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
               audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Video này không phát được trong trình phát nội bộ. Anh thử tìm video khác trong tab Web nhé.' });
+              const fallbackMessage = errorCode === 101 || errorCode === 150
+                ? 'Các video tìm được đều bị chủ kênh chặn phát nhúng. Anh chọn video khác hoặc mở bằng ứng dụng YouTube.'
+                : errorCode === 153
+                  ? 'YouTube không nhận được thông tin Referer/nhận diện ứng dụng từ WebView (mã 153). Video này chưa thể phát nhúng trong phiên hiện tại.'
+                  : errorCode === 2
+                    ? 'YouTube từ chối mã video không hợp lệ (mã 2). Anh thử tìm video khác.'
+                    : errorCode === 5
+                      ? 'Trình phát HTML5 của YouTube gặp lỗi giải mã video (mã 5). Anh thử lại hoặc chọn video khác.'
+                      : errorCode === 100
+                        ? 'Video đã bị xóa, đặt riêng tư hoặc không còn khả dụng trên YouTube (mã 100).'
+                        : 'Video này không phát được trong trình phát nội bộ (mã ' + errorCode + '). Anh thử video khác trong tab Web nhé.';
+              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: fallbackMessage });
             },
           },
         });
@@ -418,6 +896,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Trình phát video nội bộ gặp lỗi. Anh có thể thử lại hoặc mở video trong tab Web.' });
       }
       } catch (error) {
+        if (nativePlaybackLeaseActive) {
+          nativePlaybackLeaseActive = false;
+          releaseVideoWebViewMediaLease();
+        }
         if (cancelled) return;
         reportMediaPlaybackError(error, 'useVideoPlayerEngine.mount');
         audioTaskManager.notifyMediaPlaybackState(false, false);
@@ -431,26 +913,110 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (playerRef.current && readyRef.current) {
         try {
           const currentTimeSec = playerRef.current.getCurrentTime();
-          resumeSnapshotRef.current = { trackId: track.id, currentTimeSec: Number.isFinite(currentTimeSec) && currentTimeSec >= 0 ? currentTimeSec : 0, wasPlaying: isPlayingRef.current };
+          resumeSnapshotRef.current = { trackId: track.id, engineGeneration: playerState.video.engineGeneration, currentTimeSec: Number.isFinite(currentTimeSec) && currentTimeSec >= 0 ? currentTimeSec : 0, wasPlaying: isPlayingRef.current };
         } catch {
-          resumeSnapshotRef.current = { trackId: track.id, currentTimeSec: getMediaPlayerState().video.currentTimeSec || 0, wasPlaying: isPlayingRef.current };
+          resumeSnapshotRef.current = { trackId: track.id, engineGeneration: playerState.video.engineGeneration, currentTimeSec: getMediaPlayerState().video.currentTimeSec || 0, wasPlaying: isPlayingRef.current };
         }
       }
       audioTaskManager.unregisterMediaController(controller);
       stopEngine();
     };
-  }, [enabled, singleWebViewYouTube, playerState.video.currentTrack?.id, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
+  }, [enabled, singleWebViewYouTube, playerState.video.engineGeneration, retryVersion]);
+
+
+  // A buffering/ready iframe that never reaches PLAYING must not spin forever.
+  // This guard is scoped to the current track so a late timer cannot stop a new one.
+  useEffect(() => {
+    const track = playerState.video.currentTrack;
+    if (!track?.youtubeVideoId || !playerState.video.isLoading || playerState.video.isPlaying) return;
+    const trackId = track.id;
+    const timer = window.setTimeout(() => {
+      const current = getMediaPlayerState().video;
+      if (current.currentTrack?.id !== trackId || !current.isLoading || current.isPlaying) return;
+      let playerStateCode = -1;
+      try { playerStateCode = playerRef.current?.getPlayerState() ?? -1; } catch { /* Keep unknown state. */ }
+      if (playerStateCode === 1) return;
+      const currentVideoId = current.currentTrack?.youtubeVideoId || '';
+      if (currentVideoId
+          && current.currentIndex < current.queue.length - 1
+          && !failedEmbedVideoIdsRef.current.has(currentVideoId)
+          && !embedAutoSkipPendingRef.current) {
+        failedEmbedVideoIdsRef.current.add(currentVideoId);
+        embedAutoSkipPendingRef.current = true;
+        const next = nextVideoTrack();
+        if (next) {
+          console.warn('[VL-VIDEO-TRACE] playback_watchdog_skip', {
+            trackId, failedVideoId: currentVideoId,
+            nextVideoId: next.youtubeVideoId || null,
+            playerState: playerStateCode,
+            remaining: Math.max(0, current.queue.length - current.currentIndex - 2),
+          });
+          _updateChannelTelemetry('video', {
+            isPlaying: false,
+            isLoading: true,
+            currentTimeSec: 0,
+            durationSec: next.durationSec ?? undefined,
+            errorMessage: null,
+            endedAtMs: null,
+          });
+          // The active iframe and native playback lease stay alive for the next queued candidate.
+          return;
+        }
+        embedAutoSkipPendingRef.current = false;
+      }
+      // A track-scoped autoplay watchdog has confirmed this session never reached
+      // PLAYING and there are no more queued candidates to try. Release Android's
+      // WebView media FGS/gesture lease rather than leaving a foreground wake lock behind.
+      if (isNativeAndroid() && singleWebViewYouTube) {
+        releaseVideoWebViewMediaLease();
+      }
+      console.warn('[VL-VIDEO-TRACE] playback_watchdog_timeout', {
+        trackId, videoId: track.youtubeVideoId,
+        engineGeneration: current.engineGeneration,
+        playerState: playerStateCode,
+        queueIndex: current.currentIndex,
+        queueLength: current.queue.length,
+      });
+      _updateChannelTelemetry('video', {
+        isPlaying: false,
+        isLoading: false,
+        errorMessage: 'Không video nào trong danh sách bắt đầu phát sau nhiều lần thử. Có thể video chặn nhúng hoặc autoplay/WebView bị chặn.',
+      });
+    }, 18000);
+    return () => window.clearTimeout(timer);
+  }, [
+    playerState.video.currentTrack?.id,
+    playerState.video.isLoading,
+    playerState.video.isPlaying,
+    playerState.video.engineGeneration,
+  ]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       const track = activeTrackRef.current;
-      if (!track || !playerRef.current || !readyRef.current) return;
+      const player = playerRef.current;
+      if (!track || !player || !readyRef.current) return;
       try {
-        const currentTimeSec = playerRef.current.getCurrentTime();
-        const durationSec = playerRef.current.getDuration();
-        if (Number.isFinite(currentTimeSec) && currentTimeSec >= 0) _updateChannelTelemetry('video', { currentTimeSec, durationSec: Number.isFinite(durationSec) && durationSec > 0 ? durationSec : undefined });
+        const rawPosition = player.getCurrentTime();
+        const durationSec = player.getDuration();
+        if (!Number.isFinite(rawPosition) || rawPosition < 0) return;
+        // Progress text is displayed as mm:ss. Publish only when that displayed
+        // second changes, rather than forcing the whole TabWeb tree to re-render
+        // 2+ times per second with fractional slider positions.
+        const currentTimeSec = Math.floor(rawPosition);
+        const current = getMediaPlayerState().video;
+        const nextDuration = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : undefined;
+        const positionChanged = Math.floor(Math.max(0, current.currentTimeSec)) !== currentTimeSec;
+        const durationChanged = nextDuration !== undefined
+          && (!current.durationSec || Math.abs(current.durationSec - nextDuration) >= 1);
+        if (positionChanged || durationChanged) {
+          _updateChannelTelemetry('video', {
+            ...(positionChanged ? { currentTimeSec } : {}),
+            ...(durationChanged ? { durationSec: nextDuration } : {}),
+          });
+        }
       } catch { /* Ignore transient polling errors. */ }
-    }, 450);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -462,7 +1028,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       const bridge = getBridge();
       if (!bridge || cancelled) return;
       handle = await bridge.addListener('nativeMediaState', (data: any) => {
-        if (data?.channel !== 'video') return;
+        if (data?.channel !== 'video' || data?.active !== true) return;
+        // Media3 is only authoritative while the current app track is a direct
+        // native stream. Its service keeps publishing snapshots after pause;
+        // those late snapshots must never overwrite an active YouTube iframe.
+        const current = getMediaPlayerState().video;
+        if (!current.currentTrack?.directPlaybackUrl) return;
         _updateChannelTelemetry('video', {
           isPlaying: Boolean(data.playing),
           isLoading: Boolean(data.loading),
@@ -483,10 +1054,42 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (command.target !== 'video') return;
     const track = activeTrackRef.current;
     if (command.type === 'stop') {
+      lifecycleResumeGenerationRef.current += 1;
+      pendingTrackLoadRef.current = null;
       stopEngine();
       if (directNativeVideoRef.current) {
         directNativeVideoRef.current = false;
-        void nativeControlMusicPlayback('stop', { byUser: false });
+        void nativeControlVideoPlayback('stop', { byUser: false });
+      }
+      return;
+    }
+    if (command.type === 'loadTrack') {
+      lifecycleResumeGenerationRef.current += 1;
+      pauseRequestedByCommandRef.current = false;
+      // Each in-place queue switch is a new embed attempt. Release only the
+      // pending-skip latch; keep the failed-ID set so consecutive 101/150
+      // responses can advance through several blocked search results safely.
+      embedAutoSkipPendingRef.current = false;
+      const nextTrack = command.track;
+      if (!nextTrack.youtubeVideoId) return;
+      if (!playerRef.current || !readyRef.current) {
+        pendingTrackLoadRef.current = nextTrack;
+        _updateChannelTelemetry('video', { isPlaying: false, isLoading: true, currentTimeSec: 0, durationSec: nextTrack.durationSec ?? undefined, errorMessage: null });
+        return;
+      }
+      try {
+        const loadVideoById = (playerRef.current as YTPlayerInstance & { loadVideoById?: (id: string) => void }).loadVideoById;
+        if (typeof loadVideoById !== 'function') {
+          const latest = getMediaPlayerState().video;
+          playVideoTrackList(latest.queue, latest.currentIndex);
+          return;
+        }
+        _updateChannelTelemetry('video', { isPlaying: false, isLoading: true, currentTimeSec: 0, durationSec: nextTrack.durationSec ?? undefined, errorMessage: null, endedAtMs: null });
+        applyVolume(audioTaskManager.getEffectiveMediaVolume());
+        loadVideoById.call(playerRef.current, nextTrack.youtubeVideoId);
+      } catch (error) {
+        reportMediaPlaybackError(error, 'useVideoPlayerEngine.loadTrack');
+        _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Không thể chuyển video trong trình phát hiện tại.' });
       }
       return;
     }
@@ -497,9 +1100,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (directNativeVideoRef.current) {
       if (command.type === 'play' || command.type === 'pause') {
         audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
-        void nativeControlMusicPlayback(command.type, { byUser: Boolean(command.byUser) });
+        void nativeControlVideoPlayback(command.type, { byUser: Boolean(command.byUser) });
       } else if (command.type === 'seek') {
-        void nativeControlMusicPlayback('seek', {
+        void nativeControlVideoPlayback('seek', {
           positionMs: Math.max(0, Math.round(command.seconds * 1000)),
           byUser: false,
         });
@@ -507,14 +1110,73 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       return;
     }
     if (command.type === 'play' || command.type === 'pause') {
+      if (command.type === 'pause') clearAutoplayRetryTimers();
       pendingPlaybackCommandRef.current = command.type;
       audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
-      if (!playerRef.current || !readyRef.current) return;
+      if (!playerRef.current || !readyRef.current) {
+        // TabWeb may mount only after a saved video card is tapped. Request
+        // an engine mount on demand instead of dropping the Resume command.
+        if (command.type === 'play' && getMediaPlayerState().activeChannel === 'video'
+            && !playerRef.current) {
+          setRetryVersion((version) => version + 1);
+        }
+        return;
+      }
       pendingPlaybackCommandRef.current = null;
       if (command.type === 'play') {
-        try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
+        const playGeneration = ++lifecycleResumeGenerationRef.current;
+        const player = playerRef.current;
+        pauseRequestedByUserRef.current = false;
+        pauseRequestedByInterruptRef.current = false;
+        pauseRequestedByCommandRef.current = false;
+        const playWhenReady = () => {
+          if (playerRef.current !== player || !readyRef.current
+              || lifecycleResumeGenerationRef.current !== playGeneration
+              || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current
+              || pauseRequestedByCommandRef.current) return;
+          try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); player.playVideo(); }
+          catch (error) { reportMediaPlaybackError(error, 'useVideoPlayerEngine.command.play'); }
+        };
+        if (isNativeAndroid() && singleWebViewYouTube) {
+          void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+            if (ready) playWhenReady();
+            else _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Android chưa sẵn sàng giữ phiên phát video trong nền.' });
+          });
+        } else playWhenReady();
       } else {
-        try { playerRef.current.pauseVideo(); _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); } catch { /* Ignore. */ }
+        lifecycleResumeGenerationRef.current += 1;
+        pauseRequestedByUserRef.current = Boolean(command.byUser);
+        pauseRequestedByCommandRef.current = true;
+        try {
+          playerRef.current.pauseVideo();
+          _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
+          // Do not depend on a second IFrame PAUSED event: after an Android lifecycle
+          // pause the player may already report PAUSED, so an explicit user/interrupt
+          // pause can be deduplicated by YouTube. Publish the commanded pause natively.
+          if (isNativeAndroid() && singleWebViewYouTube) {
+            releaseVideoWebViewMediaLease();
+            const current = getMediaPlayerState().video;
+            let position = current.currentTimeSec || 0;
+            let duration = current.durationSec || 0;
+            try {
+              position = Math.max(0, Number(playerRef.current.getCurrentTime()) || position);
+              duration = Math.max(0, Number(playerRef.current.getDuration()) || duration);
+            } catch { /* Keep the last known player position. */ }
+            void nativeUpdateMediaSession({
+              title: current.currentTrack?.title || 'YouTube',
+              artist: current.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+              channel: 'video',
+              playing: false,
+              positionMs: Math.round(position * 1000),
+              durationMs: Math.round(duration * 1000),
+              hasNext: current.currentIndex < current.queue.length - 1,
+              hasPrevious: current.currentIndex > 0,
+            });
+          }
+        } catch {
+          pauseRequestedByUserRef.current = false;
+          /* Ignore. */
+        }
       }
     } else if (!playerRef.current || !readyRef.current) return;
     else if (command.type === 'seek') {

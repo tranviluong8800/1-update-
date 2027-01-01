@@ -30,12 +30,21 @@ const handler = assistant.slice(handlerStart, handlerEnd);
 assert.ok(handler.includes('try {') && handler.includes('} catch (error)') && handler.includes('} finally {'), 'The full media request must be guarded.');
 assert.ok(handler.includes('[VL-MEDIA-REQUEST-START]') && handler.includes('[VL-MEDIA-REQUEST-ERROR]') && handler.includes('[VL-MEDIA-REQUEST-RESULT]'), 'Media lifecycle diagnostics must record start, error and outcome.');
 assert.ok(handler.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests must use the shared verified video search/playback pipeline.');
-assert.ok(handler.includes("onSetWebMediaPlayerVisible(true)"), 'Movie requests must expose the existing in-app video player surface.');
+assert.ok(handler.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && !handler.includes("onNavigateTab('web'")
+  && !handler.includes('onSetWebMediaPlayerVisible(true)')
+  && handler.includes('target: \'standalone-oneplay-inline\', fullscreen: false'), 'Movie requests must expose independent inline OnePlay without Web navigation or automatic fullscreen.');
 assert.ok(!handler.includes('youtube.com/results?search_query='), 'Movie requests must not stop at a YouTube search page.');
-assert.ok(handler.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant media requests must expose the existing in-app media player surface.');
+assert.ok(handler.includes("onOpenDedicatedMediaPlayer('music')")
+  && handler.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && !handler.includes("onNavigateTab('web'"),
+  'Assistant music and movie commands use separate app-level player routes.');
 assert.ok(!handler.includes('onSetAssistantMediaSafeMode(true)'), 'The request must not tear down the player/WebView tree.');
 
-assert.ok(app.includes("visitedTabs.includes('web') && ("), 'TabWeb must remain mounted to retain Native WebView ownership.');
+assert.ok(app.includes("(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && (")
+  && app.includes("dedicatedPlayerRoute === 'oneplay' ? false : bottomNavAutoHidden")
+  && app.includes("absolute inset-0 z-20 block overflow-y-auto"),
+  'OnePlay engine host must be mounted independently of Web-tab visitation.');
 assert.ok(app.includes('assistantMediaSafeMode={assistantMediaSafeMode}'), 'TabWeb must receive explicit suspension state.');
 assert.ok(web.includes('enabled: !assistantMediaSafeMode'), 'The YouTube iframe engine must suspend separately.');
 assert.ok(engine.includes('if (!enabled) {') && engine.includes('stopEngine();'), 'The iframe engine must release safely while disabled.');

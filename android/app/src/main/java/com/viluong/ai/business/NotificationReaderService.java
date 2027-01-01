@@ -2090,17 +2090,68 @@ public class NotificationReaderService extends NotificationListenerService {
         }
     }
 
+    private static String unansweredBatchStorageKey(String notificationKey) {
+        String key = notificationKey == null ? "" : notificationKey.trim();
+        return "unanswered_batch_" + Integer.toHexString(key.hashCode());
+    }
+
+    /**
+     * Counts distinct notification events in a sender/conversation batch.
+     * The set and count live in the existing private preference store so the
+     * count survives listener/process/device restarts. Notification updates
+     * with the same stable event key are counted only once.
+     */
+    private static int addUnansweredMessageToBatch(
+            Context context, String conversationKey, String notificationEventKey
+    ) {
+        if (context == null || conversationKey == null || conversationKey.trim().isEmpty()) return 1;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String storageKey = unansweredBatchStorageKey(conversationKey);
+        String idsKey = storageKey + "_ids";
+        Set<String> stored = prefs.getStringSet(idsKey, new HashSet<>());
+        Set<String> ids = stored == null ? new HashSet<>() : new HashSet<>(stored);
+        String eventId = sha256NotificationContent("", notificationEventKey == null ? "" : notificationEventKey);
+        if (ids.add(eventId)) {
+            // Bound the dedupe ledger while retaining the durable aggregate count.
+            if (ids.size() > 1000) {
+                Iterator<String> iterator = ids.iterator();
+                while (ids.size() > 800 && iterator.hasNext()) {
+                    iterator.next();
+                    iterator.remove();
+                }
+            }
+            int count = prefs.getInt(storageKey + "_count", 0) + 1;
+            prefs.edit().putStringSet(idsKey, ids).putInt(storageKey + "_count", count).commit();
+            return count;
+        }
+        return Math.max(1, prefs.getInt(storageKey + "_count", ids.size()));
+    }
+
+    public static int getUnansweredMessageBatchCount(Context context, String conversationKey) {
+        if (context == null || conversationKey == null || conversationKey.trim().isEmpty()) return 0;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return Math.max(0, prefs.getInt(unansweredBatchStorageKey(conversationKey) + "_count", 0));
+    }
+
     public static void cancelUnansweredMessageReminder(Context context, String notificationKey) {
         if (context == null || notificationKey == null || notificationKey.trim().isEmpty()) return;
         WorkManager manager = WorkManager.getInstance(context);
         manager.cancelUniqueWork(UnansweredMessageReminderWorker.uniqueWorkName(notificationKey));
         manager.cancelUniqueWork(UnansweredMessageReminderWorker.uniquePeriodicWorkName(notificationKey));
+        String storageKey = unansweredBatchStorageKey(notificationKey);
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .remove(storageKey + "_count")
+                .remove(storageKey + "_ids")
+                .commit();
     }
 
     private boolean isProactiveMessagePackage(String packageName, int profileId, SharedPreferences prefs) {
+        // This is an intake allowlist for Assistant Work notifications, not the
+        // unanswered-message reminder switch. Keep Zalo/Messenger events available
+        // for independent payment/deposit and customer-inquiry classification even
+        // when unanswered-message reminders are disabled. The unanswered-message
+        // feature is gated later by its own group/config before scheduling reminders.
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
-                || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)
-                || !prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
                 || packageName == null) return false;
         Set<String> configured;
         if (!prefs.contains(KEY_PROACTIVE_MESSAGE_PACKAGES)) {
@@ -2836,6 +2887,10 @@ public class NotificationReaderService extends NotificationListenerService {
         if (systemNotificationKey != null && !systemNotificationKey.trim().isEmpty()) {
             prefs.edit().putString("unanswered_repeat_map_" + systemNotificationKey, safeKey).apply();
         }
+        int pendingMessageCount = addUnansweredMessageToBatch(
+                getApplicationContext(), safeKey,
+                notificationKey == null ? systemNotificationKey + "|" + message : notificationKey
+        );
         String workName = UnansweredMessageReminderWorker.uniqueWorkName(safeKey);
         Data input = new Data.Builder()
                 .putString(UnansweredMessageReminderWorker.KEY_NOTIFICATION_KEY, safeKey)
@@ -2844,6 +2899,7 @@ public class NotificationReaderService extends NotificationListenerService {
                 .putString(UnansweredMessageReminderWorker.KEY_APP_NAME, appName)
                 .putString(UnansweredMessageReminderWorker.KEY_SENDER, sender)
                 .putString(UnansweredMessageReminderWorker.KEY_MESSAGE, message)
+                .putInt(UnansweredMessageReminderWorker.KEY_MESSAGE_COUNT, pendingMessageCount)
                 .putBoolean(UnansweredMessageReminderWorker.KEY_START_REPEAT, true)
                 .build();
         androidx.work.OneTimeWorkRequest firstReminder =
@@ -2868,19 +2924,10 @@ public class NotificationReaderService extends NotificationListenerService {
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rankingMap, int reason) {
         super.onNotificationRemoved(sbn, rankingMap, reason);
         if (sbn == null) return;
-        // A tap opens the source conversation; app-side cancellation commonly
-        // follows a read. A swipe/dismissal alone does not stop the repeat cycle.
-        if (reason == REASON_CLICK || reason == REASON_APP_CANCEL
-                || reason == REASON_APP_CANCEL_ALL) {
-            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            String mapKey = "unanswered_repeat_map_" + sbn.getKey();
-            String reminderKey = sbn.getTag();
-            if (reminderKey == null || reminderKey.trim().isEmpty()) {
-                reminderKey = prefs.getString(mapKey, sbn.getKey());
-            }
-            cancelUnansweredMessageReminder(getApplicationContext(), reminderKey);
-            prefs.edit().remove(mapKey).apply();
-        }
+        // Opening/reading a source notification is NOT equivalent to replying.
+        // Keep the 15-minute reminder active until the user explicitly marks the
+        // conversation as handled from History. Dismissals and app-side clears
+        // must never erase the unanswered-message batch either.
     }
 
     // ---------------------------------------------------------------------

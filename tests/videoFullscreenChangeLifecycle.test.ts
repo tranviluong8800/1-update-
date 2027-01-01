@@ -29,15 +29,17 @@ assert.match(tabWeb, /aria-label="Thu nhỏ trình phát video"/,
   'Fullscreen must retain its explicit minimize control.');
 assert.match(tabWeb, /const videoUiOwnsFullscreen = videoFullscreen;/,
   'The floating Popup must not activate Android immersive fullscreen or landscape orientation.');
-assert.doesNotMatch(tabWeb, /const videoUiOwnsFullscreen = videoPopupOpen \|\| videoFullscreen/,
+assert.ok(!tabWeb.includes('const videoUiOwnsFullscreen = videoPopupOpen || videoFullscreen'),
   'Only the explicit fullscreen action may own the native fullscreen lease.');
 
 assert.ok(tabWeb.includes('aria-label="Phóng to video toàn màn hình"')
   && tabWeb.includes('onClick={(event) => enterVideoFullscreen(event)}')
   && tabWeb.includes('title="Phóng to toàn màn hình"'),
   'The normal video control panel must keep a visible fullscreen restore button after the player is minimized.');
-assert.match(tabWeb, /: videoPopupOpen\s*\?\s*'fixed left-1\/2 top-\[46%\][^']*max-h-\[76dvh\]/,
-  'The non-fullscreen popup must be a bounded floating card centered below the status bar, not a full-screen surface.');
+assert.ok(tabWeb.includes("className={videoFullscreen") && tabWeb.includes("aspect-[4/3] w-full max-w-[760px]"),
+  'The normal player must remain a compact inline video frame when not fullscreen.');
+assert.ok(!tabWeb.includes("fixed left-1/2 top-[46%]") && !tabWeb.includes("max-h-[58dvh]"),
+  'The removed large centered popup surface must not return; use the single inline player and compact mini-player.');
 assert.match(tabWeb, /aria-label="Chuyển video sang chế độ tai nghe"/,
   'Fullscreen must retain its explicit exit-to-background control.');
 assert.match(tabWeb, /aria-label="Tắt tiếng video"|aria-label=\{videoMuted/,
@@ -55,28 +57,38 @@ assert.ok(tabWeb.includes("{videoVolumeVisible && (")
   'The volume slider must not remain visible when its five-second display window expires.');
 assert.match(tabWeb, /aria-label="Tua video"/,
   'Fullscreen must retain the seek slider.');
-assert.match(tabWeb, /const isFullscreenTap = Boolean\(gesture && !gesture\.mode && videoFullscreen\)/,
-  'A fullscreen tap must be distinguished from a seek, brightness or volume gesture.');
-assert.match(tabWeb, /if \(isFullscreenTap && controlsWereVisible\)[\s\S]*?setVideoFullscreenControlsVisible\(false\)/,
-  'Tapping the fullscreen video while controls are visible must hide them.');
+assert.match(tabWeb, /const isFullscreenTap = Boolean\(gesture && !gesture\.mode && videoFullscreen && !videoTouchLockedRef\.current\)/,
+  'A fullscreen tap must be distinguished from gestures and ignored while touch lock is enabled.');
+assert.match(tabWeb, /if \(!doubleTapHandled && isFullscreenTap && controlsWereVisible[\s\S]*?setVideoFullscreenControlsVisible\(false\)/,
+  'A single fullscreen edge tap may hide controls, while double-tap actions are handled separately.');
 assert.match(tabWeb, /if \(!isFullscreenTap \|\| !controlsWereVisible\) revealVideoFullscreenControls\(\)/,
   'Tapping again while controls are hidden must reveal them without cancelling swipe gestures.');
 assert.match(tabWeb, /const endVideoControlsInteraction = \(revealControls = true\)/,
   'Ending a touch gesture must not unconditionally reveal controls after the user hides them.');
 assert.match(tabWeb, /aria-label="Tốc độ phát video"/,
   'Fullscreen must retain the playback speed selector.');
-assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(94vw,560px\)\]/,
+assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?max-w-\[calc\(100vw-24px\)\][\s\S]*?videoMiniPlayerWidth/,
   'Minimized video must remain visible as a compact bottom mini-player, not collapse to a hidden node.');
-assert.match(tabWeb, /videoPopupCollapsed && \(\s*<div data-no-tab-swipe="true" className="flex min-w-0 flex-1 items-center gap-2"/,
+assert.ok(tabWeb.includes('className="flex min-w-0 items-center gap-1.5 px-0.5"'),
   'The collapsed player must show the thumbnail, title, channel, play/pause and close controls in one compact row.');
+assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?aspect-video[\s\S]*?videoYtHostRef/,
+  'The collapsed mini-player must keep a real 16:9 video surface instead of a text-only control strip.');
+assert.match(tabWeb, /aria-label="Ẩn hình, tiếp tục phát âm thanh nền"[\s\S]*?enterVideoHeadphoneMode/,
+  'The mini-player must expose a headphone action that switches to background audio without stopping the session.');
+assert.match(tabWeb, /aria-label="Hiển thị video trên ứng dụng khác"[\s\S]*?nativeEnterVideoPictureInPicture/,
+  'The mini-player must expose Android system PiP for displaying the video above other apps.');
 assert.match(tabWeb, /aria-label="Vuốt xuống để thu gọn video"/,
   'The expanded player must expose a dedicated downward-swipe handle without covering YouTube iframe controls.');
 assert.match(tabWeb, /videoPopupCollapsed\s*\?\s*'hidden'\s*:\s*''/,
   'The minimized floating surface must hide only its expanded header controls.');
-assert.match(tabWeb, /onClick=\{\(\) => prevVideoTrack\(\)\}/,
-  'The previous-video button must route to the previous track action.');
-assert.match(tabWeb, /onClick=\{\(\) => nextVideoTrack\(\)\}/,
-  'The next-video button must route to the next track action.');
+assert.match(tabWeb, /onClick=\{handlePreviousVideoTrack\}/,
+  'The previous-video button must use the fullscreen-preserving track-change handler.');
+assert.match(tabWeb, /const handlePreviousVideoTrack = \(\) => \{\s*preserveFullscreenOnTrackChangeRef\.current = videoFullscreen;\s*prevVideoTrack\(\);\s*\}/,
+  'Previous track changes must capture fullscreen ownership before changing the track.');
+assert.match(tabWeb, /onClick=\{handleNextVideoTrack\}/,
+  'The next-video button must use the fullscreen-preserving track-change handler.');
+assert.match(tabWeb, /const handleNextVideoTrack = \(\) => \{\s*preserveFullscreenOnTrackChangeRef\.current = videoFullscreen;\s*nextVideoTrack\(\);\s*\}/,
+  'Next track changes must capture fullscreen ownership before changing the track.');
 assert.match(tabWeb, /onClick=\{\(event\) => \{ event\.preventDefault\(\); event\.stopPropagation\(\); toggleVideoPlayPause\(true\); \}\}/,
   'The video play/pause button must route to the shared playback controller.');
 

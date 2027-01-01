@@ -21,8 +21,10 @@ assert.ok(browser.includes("v.addEventListener(name,function()"),
   'Late muted-autoplay changes are corrected on video startup and volume events.');
 assert.ok(browser.includes('var vlUntil=Date.now()+12000'),
   "Unmute enforcement is limited to startup so the user's later mute action remains available.");
-assert.ok(browser.includes('new MutationObserver(vlUnmute)'),
-  'Dynamically inserted YouTube video elements receive the startup audio correction.');
+assert.ok(browser.includes('new MutationObserver(function(){')
+  && browser.includes('vlObserver.observe(document.documentElement,{childList:true,subtree:true})')
+  && browser.includes('vlLastMutationAt=now;vlUnmute();'),
+  'Dynamically inserted YouTube video elements receive the throttled startup audio correction.');
 const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 assert.ok(mainActivity.includes('setVolumeControlStream(AudioManager.STREAM_MUSIC)'),
   'YouTube playback follows the phone current media-volume stream, not a forced app-wide volume setting.');
@@ -37,9 +39,11 @@ assert.ok(player.includes('ref={ytHostRef}'),
 assert.ok(mediaSearch.includes('YouTube IDs are page/video references, not direct audio streams.')
   && !mediaSearch.includes('YouTube · Phát nhúng trong ứng dụng'),
   'Android music search must not promote YouTube IFrame IDs as in-app playable audio.');
-assert.ok(player.includes('track.youtubeVideoId && isNativeAndroid()')
-  && player.includes('an authorized direct audio URL') && player.includes('only Media3 fullTrackAudioUrl may own background audio'),
-  'Legacy Android YouTube-only music state must not mount an IFrame mini-player.');
+assert.ok(player.includes('Official YouTube IFrame remains the in-app source on Android and web')
+  && player.includes('YouTube IDs are never treated as audio URLs or sent to Media3')
+  && player.includes('nativeSetWebViewMediaPlaybackActive(true)')
+  && player.includes('resumeAfterLifecyclePause()'),
+  'YouTube-only Android music must use its in-app IFrame and recover background lifecycle pauses without faking a direct audio URL.');
 assert.ok(engine.includes('nativeStartYouTubePlayer('),
   'The existing native YouTube video engine remains in place.');
 console.log('YouTube default audio and assistant media routing: 16 assertions passed.');

@@ -76,6 +76,8 @@ public class MainActivity extends BridgeActivity {
     private static final String DEFAULT_NAV_BAR_HEX = "#F0F9FF";
 
     private Float originalVideoWindowBrightness = null;
+    private Boolean originalVideoKeepScreenOn = null;
+    private Integer originalVideoRequestedOrientation = null;
     private boolean videoPictureInPictureRequested = false;
     private boolean videoFullscreenWindowActive = false;
 
@@ -271,19 +273,55 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    /** Lock landscape for fullscreen video controls, or restore sensor orientation. */
+    /** Lock landscape for fullscreen video and restore the exact Activity request afterwards. */
     public void setVideoOrientationMode(String mode, Consumer<Boolean> onSettled) {
         runOnUiThread(() -> {
+            boolean landscape = "landscape".equalsIgnoreCase(mode);
             try {
-                setRequestedOrientation("landscape".equalsIgnoreCase(mode)
-                    ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                if (landscape) {
+                    if (originalVideoRequestedOrientation == null) {
+                        originalVideoRequestedOrientation = getRequestedOrientation();
+                    }
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                } else {
+                    int restoreOrientation = originalVideoRequestedOrientation != null
+                        ? originalVideoRequestedOrientation
+                        : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+                    setRequestedOrientation(restoreOrientation);
+                    originalVideoRequestedOrientation = null;
+                }
             } catch (Throwable error) {
                 android.util.Log.e("ViLuongMainActivity", "Could not request video orientation " + mode, error);
                 if (onSettled != null) onSettled.accept(false);
                 return;
             }
-            runAfterVideoWindowLayoutSettles("landscape".equalsIgnoreCase(mode), onSettled);
+            runAfterVideoWindowLayoutSettles(landscape, onSettled);
+        });
+    }
+
+    /** Keep the display awake only while the active video player requests it. */
+    public void setVideoKeepScreenOn(boolean enabled) {
+        runOnUiThread(() -> {
+            try {
+                Window window = getWindow();
+                if (window == null) return;
+                if (enabled) {
+                    if (originalVideoKeepScreenOn == null) {
+                        originalVideoKeepScreenOn = (window.getAttributes().flags
+                            & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
+                    }
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else if (originalVideoKeepScreenOn != null) {
+                    if (originalVideoKeepScreenOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                    originalVideoKeepScreenOn = null;
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongMainActivity", "Could not update video keep-screen-on flag", error);
+            }
         });
     }
 
@@ -936,6 +974,9 @@ public class MainActivity extends BridgeActivity {
      * is not even scheduled before this handshake.
      */
     public void onWebUiReady() {
+        // If Android launched this Activity from Gallery/Files, hand the URI to
+        // the same React/Media3 player after its WebView bridge becomes available.
+        ViLuongBridgePlugin.storePendingLocalVideo(this, getIntent());
         runOnUiThread(() -> {
             webUiReady = true;
             startDeferredStartupInitialization();
@@ -1196,6 +1237,10 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         activityResumed = true;
+        // Publish foreground state immediately so a delayed YouTube PAUSED callback
+        // cannot mistake a just-resumed Activity for a screen-off transition.
+        ViLuongBridgePlugin.setAppInForeground(true);
+        ViLuongBridgePlugin.onHostActivityResume();
         // Refresh the notification-reader tile after returning from system Settings.
         NotificationReaderTileService.requestTileSync(getApplicationContext());
         try {
@@ -1214,7 +1259,6 @@ public class MainActivity extends BridgeActivity {
         uiHandler.postDelayed(republishCutout, 420L);
         uiHandler.postDelayed(republishCutout, 1200L);
         uiHandler.postDelayed(republishCutout, 2400L);
-        ViLuongBridgePlugin.setAppInForeground(true);
         boolean lockedNow = isKeyguardCurrentlyLocked();
         if (!lockedNow) {
             setLockScreenOverlayActive(false);
@@ -1246,9 +1290,26 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
         }
+        // Keep the normal autoplay gesture gate closed unless a user-started
+        // YouTube session is still active across the Activity transition.
+        applyMainWebViewMediaGesturePolicy(
+            ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive());
         try {
             EmbeddedBrowserManager.getInstance().onActivityResume();
         } catch (Exception ignored) {
+        }
+    }
+
+    private void applyMainWebViewMediaGesturePolicy(boolean allowBackgroundResume) {
+        try {
+            android.webkit.WebView appWebView =
+                getBridge() != null ? getBridge().getWebView() : null;
+            if (appWebView != null && appWebView.getSettings() != null) {
+                appWebView.getSettings().setMediaPlaybackRequiresUserGesture(!allowBackgroundResume);
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("VLWebViewMedia",
+                "Could not update main Capacitor WebView media gesture policy", error);
         }
     }
 
@@ -1256,16 +1317,52 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         activityResumed = false;
         uiHandler.removeCallbacks(pendingStartServiceRunnable);
+        // Publish the native lifecycle transition before WebView/YouTube can emit
+        // a transient PAUSED event. The JS media bridge uses this as the source
+        // of truth instead of racing document.hidden during screen-off/Home.
+        ViLuongBridgePlugin.setAppInForeground(false);
+        // Mark the dedicated native YouTube WebView as backgrounded BEFORE
+        // Activity.super.onPause() can deliver Chromium's transient PAUSED event.
+        // Otherwise that callback can release the keep-alive lease before the
+        // native player has recorded the Activity transition.
+        ViLuongBridgePlugin.onHostActivityPause();
+        super.onPause();
+
+        // TabWeb's YouTube iframe runs in Capacitor's MAIN WebView, not the
+        // separate WebView owned by EmbeddedBrowserManager. Reassert the resumed
+        // state only for that same main WebView while its YouTube session is active;
+        // never use the embedded-browser WebView as a substitute for the player.
+        if (ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive()
+                && !isFinishing() && !isDestroyed()) {
+            try {
+                android.webkit.WebView appWebView =
+                    getBridge() != null ? getBridge().getWebView() : null;
+                if (appWebView != null) {
+                    // The Play gesture occurred in the foreground. Permit only this
+                    // active session to continue when Android suspends the Activity.
+                    applyMainWebViewMediaGesturePolicy(true);
+                    appWebView.onResume();
+                    android.util.Log.i("VLWebViewMedia",
+                        "Activity paused; active YouTube iframe keeps the main Capacitor WebView resumed");
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("VLWebViewMedia",
+                    "Could not keep the main Capacitor WebView resumed for YouTube playback", error);
+            }
+        }
+
+        // EmbeddedBrowserManager owns a different WebView used by the embedded browser surface.
+        // Invoke it after super.onPause() so its keep-playing decision is applied
+        // after Capacitor has delivered the Activity pause to Chromium.
         try {
             EmbeddedBrowserManager.getInstance().onActivityPause(isInPictureInPictureMode());
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            android.util.Log.w("VLWebViewMedia", "Could not hand off Activity pause to browser lifecycle owner", error);
         }
-        ViLuongBridgePlugin.setAppInForeground(false);
         AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
         if (existingCoordinator != null) {
             existingCoordinator.setAppInForeground(false);
         }
-        super.onPause();
     }
 
     /** Launch Android's system document/photo picker for a website file input. */
@@ -1405,6 +1502,12 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        String action = intent != null ? intent.getAction() : null;
+        if (Intent.ACTION_VIEW.equals(action) || Intent.ACTION_SEND.equals(action)
+                || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ViLuongBridgePlugin.storePendingLocalVideo(this, intent);
+            return;
+        }
         if (startupConfigReady) {
             handleWakeIntent(intent);
         } else {
@@ -1425,7 +1528,7 @@ public class MainActivity extends BridgeActivity {
                             .setMessage("Bạn có muốn đóng trình duyệt và quay lại tab Web không?")
                             .setNegativeButton("Ở lại", (dialog, which) -> dialog.dismiss())
                             .setPositiveButton("Đóng trình duyệt", (dialog, which) -> {
-                                browser.hideForSystemBack();
+                                browser.hideForSystemBack(MainActivity.this);
                                 try {
                                     android.webkit.WebView appWebView = getBridge() != null ? getBridge().getWebView() : null;
                                     if (appWebView != null) {

@@ -7,7 +7,8 @@ const native = readFileSync('android/app/src/main/java/com/viluong/ai/business/V
 const standaloneJpg = readFileSync('src/utils/invoiceCanvas.ts', 'utf8');
 
 assert.ok(invoice.includes('captureSheetCacheKey'), 'Invoice raster cache must be keyed by order and print settings.');
-assert.ok(invoice.includes('void captureSheetCanvas().catch(() => undefined)'), 'Invoice canvas must be pre-rendered before the user taps Save.');
+assert.doesNotMatch(invoice, /setTimeout\(\(\) => \{\s*if \(!cancelled\) void captureSheetCanvas\(\)\.catch\(\(\) => undefined\)/, 'Invoice preview must not rasterize the entire sheet in the background while the user is trying to close it.');
+assert.match(invoice, /const handleSavePdf = async \(\) => \{[\s\S]*?captureSheetCanvas\(\)/, 'PDF capture must still run when the user explicitly saves the file.');
 assert.ok(invoice.includes('collection: \'downloads\''), 'PDF must use the direct native Downloads writer.');
 assert.ok(invoice.includes('collection: \'images\''), 'JPG must use the direct native gallery writer.');
 assert.ok(invoice.includes('gallerySave.saved'), 'JPG must use the direct gallery result before compatibility fallback.');

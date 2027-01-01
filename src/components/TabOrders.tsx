@@ -338,6 +338,48 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const aiParseFeedbackSpokenRef = useRef(false);
   const [aiError, setAiError] = useState('');
   const [isListeningVoice, setIsListeningVoice] = useState(false);
+  // Keep the order microphone session separate and alive across short SpeechRecognition segments.
+  const voiceOrderRecognitionRef = useRef<any>(null);
+  const voiceOrderTranscriptRef = useRef('');
+  const voiceOrderPendingInterimRef = useRef('');
+  const voiceOrderSilenceTimerRef = useRef<number | null>(null);
+  const voiceOrderRestartTimerRef = useRef<number | null>(null);
+  const voiceOrderSessionActiveRef = useRef(false);
+  const voiceOrderSessionIdRef = useRef(0);
+  const voiceOrderSpeechActiveRef = useRef(false);
+  const voiceOrderFinalizingRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      const wasActive = voiceOrderSessionActiveRef.current;
+      voiceOrderSessionActiveRef.current = false;
+      voiceOrderSessionIdRef.current += 1;
+      voiceOrderFinalizingRef.current = true;
+      if (voiceOrderSilenceTimerRef.current !== null) {
+        window.clearTimeout(voiceOrderSilenceTimerRef.current);
+        voiceOrderSilenceTimerRef.current = null;
+      }
+      if (voiceOrderRestartTimerRef.current !== null) {
+        window.clearTimeout(voiceOrderRestartTimerRef.current);
+        voiceOrderRestartTimerRef.current = null;
+      }
+      const recognition = voiceOrderRecognitionRef.current;
+      voiceOrderRecognitionRef.current = null;
+      if (recognition) {
+        try {
+          recognition.onresult = null;
+          recognition.onerror = null;
+          recognition.onend = null;
+          recognition.onspeechstart = null;
+          recognition.onspeechend = null;
+          recognition.stop();
+        } catch {
+          // The recognition service may already be stopped during unmount.
+        }
+      }
+      if (wasActive) audioTaskManager.endListening();
+    };
+  }, []);
 
   const [showNameSug, setShowNameSug] = useState(false);
   const [showAddressSug, setShowAddressSug] = useState(false);
@@ -927,6 +969,20 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     ])
   ).filter((a) => address.trim().length > 0 && a.toLowerCase().includes(address.toLowerCase()));
 
+  const hasUsableParsedOrder = (parsed: Record<string, unknown> | null | undefined): boolean => {
+    if (!parsed) return false;
+    return Boolean(
+      (typeof parsed.customerName === 'string' && parsed.customerName.trim()) ||
+      (typeof parsed.phone === 'string' && parsed.phone.trim()) ||
+      (typeof parsed.address === 'string' && parsed.address.trim()) ||
+      (typeof parsed.productName === 'string' && parsed.productName.trim()) ||
+      (typeof parsed.totalPrice === 'number' && parsed.totalPrice > 0) ||
+      (typeof parsed.shippingFee === 'number' && parsed.shippingFee > 0) ||
+      (typeof parsed.depositAmount === 'number' && parsed.depositAmount > 0) ||
+      (typeof parsed.notes === 'string' && parsed.notes.trim())
+    );
+  };
+
   const applyAiParsedOrder = (parsed: Record<string, unknown>) => {
     if (typeof parsed.customerName === 'string' && parsed.customerName) setCustomerName(parsed.customerName);
     if (typeof parsed.phone === 'string' && parsed.phone) setPhone(parsed.phone);
@@ -985,7 +1041,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       applyAiParsedOrder({
         customerName: matchedCust?.name || draft.customerName || '',
         phone: phoneHit || matchedCust?.phone || draft.phone || '',
-        address: matchedCust?.address || draft.address || '',
+        address: draft.address || matchedCust?.address || '',
         productName: draft.productName || '',
         totalPrice: draft.totalPrice || 0,
         depositAmount: draft.depositAmount || 0,
@@ -1008,7 +1064,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
 
     const connected = await isNetworkConnected();
     if (!connected) {
-      tryParseOrderLocally(content);
+      if (!tryParseOrderLocally(content)) {
+        setAiError('Đã nhận giọng nói nhưng chưa trích xuất được thông tin đơn hàng. Anh kiểm tra nội dung rồi thử lại nhé.');
+      }
       onReportAppError?.('wifi_offline');
       aiParseLockRef.current = false;
       return;
@@ -1025,7 +1083,12 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       if (hasConfiguredClientSlots()) {
         try {
           const unified = await executeUnifiedOrderParse({ text: content });
-          applyAiParsedOrder(unified.order || {});
+          const parsedOrder = unified.order || {};
+          if (hasUsableParsedOrder(parsedOrder)) {
+            applyAiParsedOrder(parsedOrder);
+          } else if (!tryParseOrderLocally(content)) {
+            setAiError('Đã nhận giọng nói nhưng chưa trích xuất được thông tin đơn hàng. Anh kiểm tra nội dung rồi thử lại nhé.');
+          }
           return;
         } catch (err: unknown) {
           if (err instanceof AllApiKeysExhaustedError) {
@@ -1059,7 +1122,12 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
           tryParseOrderLocally(content);
           return;
         }
-        applyAiParsedOrder(data.order || {});
+        const parsedOrder = data.order || {};
+        if (hasUsableParsedOrder(parsedOrder)) {
+          applyAiParsedOrder(parsedOrder);
+        } else if (!tryParseOrderLocally(content)) {
+          setAiError('Đã nhận giọng nói nhưng chưa trích xuất được thông tin đơn hàng. Anh kiểm tra nội dung rồi thử lại nhé.');
+        }
       } finally {
         window.clearTimeout(timer);
       }
@@ -1139,49 +1207,228 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleVoiceOrder = () => {
-    const SpeechRec = createUnifiedSpeechRecCtor();
+  const clearVoiceOrderSilenceTimeout = () => {
+    if (voiceOrderSilenceTimerRef.current !== null) {
+      window.clearTimeout(voiceOrderSilenceTimerRef.current);
+      voiceOrderSilenceTimerRef.current = null;
+    }
+  };
 
+  const finishVoiceOrderCapture = (sessionId = voiceOrderSessionIdRef.current) => {
+    if (
+      sessionId !== voiceOrderSessionIdRef.current ||
+      !voiceOrderSessionActiveRef.current ||
+      voiceOrderFinalizingRef.current
+    ) return;
+
+    voiceOrderFinalizingRef.current = true;
+    voiceOrderSessionActiveRef.current = false;
+    voiceOrderSessionIdRef.current += 1;
+    clearVoiceOrderSilenceTimeout();
+    if (voiceOrderRestartTimerRef.current !== null) {
+      window.clearTimeout(voiceOrderRestartTimerRef.current);
+      voiceOrderRestartTimerRef.current = null;
+    }
+
+    const recognition = voiceOrderRecognitionRef.current;
+    voiceOrderRecognitionRef.current = null;
+    try { recognition?.stop(); } catch { /* Recognition may already have ended. */ }
+
+    const finalized = voiceOrderTranscriptRef.current.trim();
+    const pending = voiceOrderPendingInterimRef.current.trim();
+    const transcript = pending && !finalized.toLowerCase().endsWith(pending.toLowerCase())
+      ? [finalized, pending].filter(Boolean).join(' ').trim()
+      : finalized;
+
+    voiceOrderPendingInterimRef.current = '';
+    voiceOrderSpeechActiveRef.current = false;
+    setIsListeningVoice(false);
+    audioTaskManager.endListening();
+
+    if (transcript) {
+      setAiPasteText(transcript);
+      void handleAiParseText(transcript);
+    } else {
+      setAiError('Chưa nhận được nội dung đơn hàng. Anh bấm mic và nói lại giúp em nhé.');
+    }
+  };
+
+  const armVoiceOrderSilenceTimeout = (sessionId: number) => {
+    if (
+      sessionId !== voiceOrderSessionIdRef.current ||
+      !voiceOrderSessionActiveRef.current ||
+      voiceOrderSpeechActiveRef.current
+    ) return;
+    clearVoiceOrderSilenceTimeout();
+    // The ten-second countdown starts after the last detected speech, never when the mic is first opened.
+    voiceOrderSilenceTimerRef.current = window.setTimeout(
+      () => finishVoiceOrderCapture(sessionId),
+      10_000
+    );
+  };
+
+  const handleVoiceOrder = () => {
+    if (voiceOrderSessionActiveRef.current) {
+      finishVoiceOrderCapture(voiceOrderSessionIdRef.current);
+      return;
+    }
+
+    const SpeechRec = createUnifiedSpeechRecCtor();
     if (!SpeechRec) {
       setAiError('Trình duyệt này chưa hỗ trợ thu âm trực tiếp. Anh hãy dán chữ hoặc dùng trên Android APK.');
       return;
     }
 
-    const recognition = new SpeechRec();
-    recognition.lang = 'vi-VN';
-    recognition.interimResults = false;
+    if (voiceOrderSilenceTimerRef.current !== null) {
+      window.clearTimeout(voiceOrderSilenceTimerRef.current);
+      voiceOrderSilenceTimerRef.current = null;
+    }
+    if (voiceOrderRestartTimerRef.current !== null) {
+      window.clearTimeout(voiceOrderRestartTimerRef.current);
+      voiceOrderRestartTimerRef.current = null;
+    }
+
+    voiceOrderTranscriptRef.current = '';
+    voiceOrderPendingInterimRef.current = '';
+    voiceOrderSpeechActiveRef.current = false;
+    voiceOrderFinalizingRef.current = false;
+    voiceOrderSessionActiveRef.current = true;
+    const sessionId = ++voiceOrderSessionIdRef.current;
+
     setIsListeningVoice(true);
     setAiError('');
+    setAiPasteText('');
     audioTaskManager.beginListening(true);
-    onSpeakAction('Đang nghe anh đọc thông tin đơn hàng');
+    onSpeakAction('Đang nghe anh đọc thông tin đơn hàng. Anh cứ nói hết nội dung, em chỉ phân tích sau khi anh im lặng đủ 10 giây.');
 
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || '';
-      if (transcript) {
-        setAiPasteText(transcript);
-        handleAiParseText(transcript);
+    const sessionIsCurrent = () =>
+      voiceOrderSessionActiveRef.current &&
+      !voiceOrderFinalizingRef.current &&
+      sessionId === voiceOrderSessionIdRef.current;
+
+    const scheduleRecognitionRestart = (delayMs: number) => {
+      if (!sessionIsCurrent()) return;
+      if (voiceOrderRestartTimerRef.current !== null) {
+        window.clearTimeout(voiceOrderRestartTimerRef.current);
+      }
+      voiceOrderRestartTimerRef.current = window.setTimeout(() => {
+        voiceOrderRestartTimerRef.current = null;
+        if (sessionIsCurrent()) startRecognition();
+      }, delayMs);
+    };
+
+    const appendFinalTranscript = (text: string) => {
+      const value = text.trim();
+      if (!value) return;
+      const current = voiceOrderTranscriptRef.current.trim();
+      if (
+        current === value ||
+        current.toLowerCase().endsWith((' ' + value).toLowerCase())
+      ) return;
+      voiceOrderTranscriptRef.current = current ? current + ' ' + value : value;
+    };
+
+    const startRecognition = () => {
+      if (!sessionIsCurrent()) return;
+      const recognition: any = new SpeechRec();
+      voiceOrderRecognitionRef.current = recognition;
+      recognition.lang = 'vi-VN';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      recognition.onspeechstart = () => {
+        if (!sessionIsCurrent()) return;
+        voiceOrderSpeechActiveRef.current = true;
+        clearVoiceOrderSilenceTimeout();
+      };
+
+      recognition.onspeechend = () => {
+        if (!sessionIsCurrent()) return;
+        voiceOrderSpeechActiveRef.current = false;
+        armVoiceOrderSilenceTimeout(sessionId);
+      };
+
+      recognition.onresult = (event: any) => {
+        if (!sessionIsCurrent()) return;
+        let heardSpeech = false;
+        const interimParts: string[] = [];
+
+        for (let i = event.resultIndex ?? 0; i < (event.results?.length ?? 0); i++) {
+          const result = event.results[i];
+          const text = result?.[0]?.transcript?.trim();
+          if (!text) continue;
+          heardSpeech = true;
+          if (result.isFinal) {
+            appendFinalTranscript(text);
+            voiceOrderPendingInterimRef.current = '';
+          } else {
+            interimParts.push(text);
+          }
+        }
+
+        if (interimParts.length) {
+          voiceOrderPendingInterimRef.current = interimParts.join(' ').trim();
+        }
+
+        if (heardSpeech) {
+          if (voiceOrderSpeechActiveRef.current) clearVoiceOrderSilenceTimeout();
+          else armVoiceOrderSilenceTimeout(sessionId);
+        }
+
+        const finalText = voiceOrderTranscriptRef.current.trim();
+        const interimText = voiceOrderPendingInterimRef.current.trim();
+        const preview = [finalText, interimText].filter(Boolean).join(' ').trim();
+        if (preview) setAiPasteText(preview);
+      };
+
+      recognition.onerror = (ev: any) => {
+        if (!sessionIsCurrent()) return;
+        if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+          voiceOrderSessionActiveRef.current = false;
+          voiceOrderSessionIdRef.current += 1;
+          voiceOrderFinalizingRef.current = true;
+          clearVoiceOrderSilenceTimeout();
+          if (voiceOrderRestartTimerRef.current !== null) {
+            window.clearTimeout(voiceOrderRestartTimerRef.current);
+            voiceOrderRestartTimerRef.current = null;
+          }
+          const failedRecognition = voiceOrderRecognitionRef.current;
+          voiceOrderRecognitionRef.current = null;
+          try { failedRecognition?.stop(); } catch { /* Ignore permission shutdown errors. */ }
+          setIsListeningVoice(false);
+          audioTaskManager.endListening();
+          onReportAppError?.('mic_permission');
+        } else if (ev?.error !== 'no-speech' && ev?.error !== 'aborted') {
+          setAiError('Micro bị gián đoạn. Em đang tiếp tục nghe đơn hàng...');
+        }
+      };
+
+      recognition.onend = () => {
+        if (!sessionIsCurrent()) return;
+        if (voiceOrderRecognitionRef.current === recognition) {
+          voiceOrderRecognitionRef.current = null;
+        }
+        // Some Android speech services end a segment after one phrase. Keep the same
+        // order session alive and restart recognition without finalizing the order.
+        if (voiceOrderSpeechActiveRef.current) {
+          voiceOrderSpeechActiveRef.current = false;
+          armVoiceOrderSilenceTimeout(sessionId);
+        }
+        scheduleRecognitionRestart(180);
+      };
+
+      try {
+        recognition.start();
+      } catch {
+        if (voiceOrderRecognitionRef.current === recognition) {
+          voiceOrderRecognitionRef.current = null;
+        }
+        scheduleRecognitionRestart(350);
       }
     };
-    recognition.onerror = (ev) => {
-      setIsListeningVoice(false);
-      audioTaskManager.endListening();
-      if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
-        onReportAppError?.('mic_permission');
-      } else {
-        setAiError('Không nhận được giọng nói. Anh chạm mic nói lại giúp em nhé.');
-        onSpeakUrgent('Em chưa nghe rõ giọng nói, anh bấm thử lại giùm em nhé');
-      }
-    };
-    recognition.onend = () => {
-      setIsListeningVoice(false);
-      audioTaskManager.endListening();
-    };
-    try {
-      recognition.start();
-    } catch {
-      setIsListeningVoice(false);
-      audioTaskManager.endListening();
-    }
+
+    startRecognition();
   };
 
   const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

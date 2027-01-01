@@ -29,6 +29,8 @@ assert.ok(commandBusy > bridgeBusy && commandBusy < createRecognizer,
   'Concurrent tab/bubble command sessions must be rejected');
 assert.ok(waitWake > commandBusy && waitWake < createRecognizer,
   'Command recognition must wait while the service AudioRecord or its capture worker is active');
+assert.ok(source.includes('private static final int MAX_WAKE_MIC_RELEASE_RETRIES = 100;'),
+  'Slow vendor AudioRecord shutdown must get a bounded 6-second handoff window without opening a competing mic engine');
 assert.ok(body.indexOf('WAKE_MIC_RELEASE_RETRY_MS', waitWake) < createRecognizer,
   'Wake mic release retries must be delayed instead of opening a second engine');
 assert.ok(timeoutWake > waitWake && timeoutWake < createRecognizer,

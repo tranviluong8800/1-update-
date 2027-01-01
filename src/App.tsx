@@ -38,7 +38,7 @@ import { FloatingToastBubble } from './components/FloatingToastBubble';
 import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
 import { MediaPlaybackErrorBoundary } from './components/MediaPlaybackErrorBoundary';
 import { audioTaskManager } from './services/audioTaskManager';
-import { handleNativeMediaSessionAction } from './services/mediaPlayerStore';
+import { handleNativeMediaSessionAction, setMediaViewMode } from './services/mediaPlayerStore';
 import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
 import { isMediaPlaybackError, reportMediaPlaybackError } from './services/mediaCrashDiagnostics';
 import { hasOpenBackModal } from './utils/backNavigation';
@@ -191,16 +191,21 @@ import {
 import { registerBackModalHandler, tryHandleTopModalBack } from './utils/backNavigation';
 import { osmReverseGeocode } from './utils/osmRouting';
 import { Icon3D, Icon3DName } from './components/Icon3D';
-import { TabOverview } from './components/TabOverview';
-import { OrderPrefill, TabOrders } from './components/TabOrders';
-import { TabInventory } from './components/TabInventory';
-import { TabCustomers } from './components/TabCustomers';
-import { TabAssistant } from './components/TabAssistant';
 import { AssistantMiniBrowserHandle } from './components/AssistantMiniBrowser';
-import { ActiveEmbedState, TabWeb } from './components/TabWeb';
-import { TabNotifications } from './components/TabNotifications';
-import { TabHistory } from './components/TabHistory';
-import { TabSettings } from './components/TabSettings';
+import type { OrderPrefill } from './components/TabOrders';
+import type { ActiveEmbedState } from './components/TabWeb';
+
+// Split heavyweight tab screens into on-demand chunks. Each tab remains mounted
+// after its first visit, preserving its local state and existing service lifecycle.
+const TabOverview = React.lazy(() => import('./components/TabOverview').then((m) => ({ default: m.TabOverview })));
+const TabOrders = React.lazy(() => import('./components/TabOrders').then((m) => ({ default: m.TabOrders })));
+const TabInventory = React.lazy(() => import('./components/TabInventory').then((m) => ({ default: m.TabInventory })));
+const TabCustomers = React.lazy(() => import('./components/TabCustomers').then((m) => ({ default: m.TabCustomers })));
+const TabAssistant = React.lazy(() => import('./components/TabAssistant').then((m) => ({ default: m.TabAssistant })));
+const TabWeb = React.lazy(() => import('./components/TabWeb').then((m) => ({ default: m.TabWeb })));
+const TabNotifications = React.lazy(() => import('./components/TabNotifications').then((m) => ({ default: m.TabNotifications })));
+const TabHistory = React.lazy(() => import('./components/TabHistory').then((m) => ({ default: m.TabHistory })));
+const TabSettings = React.lazy(() => import('./components/TabSettings').then((m) => ({ default: m.TabSettings })));
 import { InvoiceModal } from './components/InvoiceModal';
 import { VLAssistantLogo } from './components/VLAssistantLogo';
 import { DynamicWeatherIsland } from './components/DynamicWeatherIsland';
@@ -490,6 +495,7 @@ export default function App() {
         trigger: 'nav_hold',
         remainder: '',
       }).then((result) => {
+        if (result?.sessionId) setActiveNativeBubbleSession(result.sessionId);
         if (!result?.shown) assistantNavHoldTriggeredRef.current = false;
       }).catch(() => {
         assistantNavHoldTriggeredRef.current = false;
@@ -507,6 +513,7 @@ export default function App() {
   const [salesSection, setSalesSection] = useState<'create' | 'customers' | 'inventory'>('create');
 
   const [showMiniBrowser, setShowMiniBrowser] = useState(true);
+  const [dedicatedPlayerRoute, setDedicatedPlayerRoute] = useState<'music' | 'oneplay' | null>(null);
   const [showWebMediaPlayer, setShowWebMediaPlayer] = useState(false);
   // Diagnostic isolation switch: disconnect both Assistant music and movie commands from all in-app player trees.
   const [assistantMediaSafeMode, setAssistantMediaSafeMode] = useState(false);
@@ -1119,6 +1126,7 @@ export default function App() {
   activeTabRef.current = activeTab;
   // Assistant-launched movie navigation is a scoped session, not a generic browser-history entry.
   const assistantMovieSessionRef = useRef<{ sourceTab: TabId; startedAt: number } | null>(null);
+  const [assistantMovieSessionRevision, setAssistantMovieSessionRevision] = useState(0);
   const tabHistoryRef = useRef<TabId[]>([]);
   const lastBackPressTimeRef = useRef<number>(0);
   const backStateRef = useRef({
@@ -1162,9 +1170,9 @@ export default function App() {
 
 
   // Require a deliberate, clearly horizontal gesture before switching tabs.
-  const TAB_SWIPE_THRESHOLD_PX = 96;
-  const TAB_SWIPE_DIRECTION_RATIO = 1.6;
-  const TAB_SWIPE_LOCK_DISTANCE_PX = 18;
+  const TAB_SWIPE_THRESHOLD_PX = 64;
+  const TAB_SWIPE_DIRECTION_RATIO = 1.25;
+  const TAB_SWIPE_LOCK_DISTANCE_PX = 12;
   const SYSTEM_EDGE_GUARD_PX = 28;
 
   const [assistantVolumeHydrated, setAssistantVolumeHydrated] = useState(false);
@@ -1303,8 +1311,11 @@ export default function App() {
     s.lastX = touch.clientX;
   };
 
-  const handleMainTouchEnd = () => {
+  const handleMainTouchEnd = (e?: React.TouchEvent<HTMLElement>) => {
     const s = swipeTouchRef.current;
+    // Keep the final finger coordinate even when WebView coalesces the last move event.
+    const finalTouch = e?.changedTouches?.[0];
+    if (finalTouch && s.locked === 'x') s.lastX = finalTouch.clientX;
     const wasActive = s.active;
     const wasLockedX = s.locked === 'x';
     const alreadyHandled = s.handled;
@@ -1459,6 +1470,7 @@ export default function App() {
     const session = assistantMovieSessionRef.current;
     if (!session) return false;
     assistantMovieSessionRef.current = null;
+    setAssistantMovieSessionRevision((revision) => revision + 1);
     // Tear down every Web-tab surface that can leave an invisible hit target behind.
     setActiveEmbed(null);
     setShowMiniBrowser(false);
@@ -1467,10 +1479,36 @@ export default function App() {
     return true;
   };
 
+  const openDedicatedMediaPlayer = (kind: 'music' | 'oneplay') => {
+    setAssistantMediaSafeMode(false);
+    if (kind === 'oneplay') showBottomNavTemporarily();
+    // Hide the native browser surface before bringing a player route to the foreground.
+    setShowMiniBrowser(false);
+    if (kind === 'oneplay') {
+      // TabWeb owns the existing shared video engine, but OnePlay is mounted as
+      // an app route; do not toggle the normal Web-tab player visibility flag.
+      setVisitedTabs((prev) => (prev.includes('web') ? prev : [...prev, 'web']));
+    } else {
+      setShowWebMediaPlayer(false);
+    }
+    setDedicatedPlayerRoute(kind);
+  };
+
+  const closeDedicatedMediaPlayer = (kind: 'music' | 'oneplay') => {
+    setDedicatedPlayerRoute((current) => current === kind ? null : current);
+    if (kind === 'music') setMediaViewMode('hidden');
+    if (kind === 'oneplay') setShowWebMediaPlayer(false);
+  };
+
   const handleSelectTab = (
     tabId: TabId,
     options?: { assistantMovieSession?: boolean }
   ) => {
+    if (dedicatedPlayerRoute && tabId !== activeTabRef.current) {
+      setDedicatedPlayerRoute(null);
+      if (dedicatedPlayerRoute === 'music') setMediaViewMode('hidden');
+      if (dedicatedPlayerRoute === 'oneplay') setShowWebMediaPlayer(false);
+    }
     // Explicitly opening the Web tab restores the normal Web/player surfaces.
     if (tabId === 'web') setAssistantMediaSafeMode(false);
     if (tabId === 'customers') { setSalesSection('customers'); tabId = 'orders'; }
@@ -1479,10 +1517,17 @@ export default function App() {
     setSessionTabRestored(true);
     showBottomNavTemporarily();
     const prevTab = activeTabRef.current;
-    if (options?.assistantMovieSession && prevTab === 'assistant' && tabId === 'web') {
-      assistantMovieSessionRef.current = { sourceTab: prevTab, startedAt: Date.now() };
-    } else if (tabId !== 'web') {
+    if (options?.assistantMovieSession && tabId === 'web') {
+      // Mount the Web tab in the same render as an Assistant movie hand-off so
+      // the inline player host exists before the queued Play command is sent.
+      setVisitedTabs((previous) => previous.includes('web') ? previous : [...previous, 'web']);
+      // The assistant can be invoked from its floating bubble while any tab is active.
+      const sourceTab = assistantMovieSessionRef.current?.sourceTab || prevTab;
+      assistantMovieSessionRef.current = { sourceTab, startedAt: Date.now() };
+      setAssistantMovieSessionRevision((revision) => revision + 1);
+    } else if (tabId !== 'web' && assistantMovieSessionRef.current) {
       assistantMovieSessionRef.current = null;
+      setAssistantMovieSessionRevision((revision) => revision + 1);
     }
     if (tabId !== prevTab) {
       // A movie launched from the Assistant owns a dedicated return path.
@@ -2501,9 +2546,10 @@ export default function App() {
   useEffect(() => {
     if (!appReady || pendingPaymentPromptShownRef.current) return;
     pendingPaymentPromptShownRef.current = true;
+    // Only new, unhandled prompts may reopen. Deferred prompts stay in History.
     const pending = proactiveSuggestionsRef.current.find((item) =>
       (item.group === 'bank_transfer' || item.group === 'deposit_debt') &&
-      (item.status === 'pending' || item.status === 'deferred')
+      item.status === 'pending'
     );
     if (pending) setActiveProactiveBanner(pending);
   }, [appReady]);
@@ -2723,6 +2769,7 @@ export default function App() {
     if (!bridge?.addListener) return;
     let wakeHandle: { remove: () => Promise<void> } | null = null;
     let voiceCmdHandle: { remove: () => Promise<void> } | null = null;
+    let nativeAssistantReplyHandle: { remove: () => Promise<void> } | null = null;
     let bubbleStateHandle: { remove: () => Promise<void> } | null = null;
     let permsHandle: { remove: () => Promise<void> } | null = null;
     let lockStateHandle: { remove: () => Promise<void> } | null = null;
@@ -2885,6 +2932,53 @@ export default function App() {
       .catch(() => {});
 
     bridge
+      .addListener('nativeAssistantLocalReply', (payload) => {
+        const userText = typeof payload?.userText === 'string' ? payload.userText.trim() : '';
+        const replyText = typeof payload?.replyText === 'string' ? payload.replyText.trim() : '';
+        if (!userText || !replyText) return;
+        const sessionId = Number(payload?.sessionId || 0);
+        if (sessionId > 0) {
+          nativeAcknowledgeVoiceCommand(sessionId);
+          setActiveNativeBubbleSession(sessionId);
+        }
+        const timestamp = new Date().toISOString();
+        const messageId = Date.now();
+        setMessages((previous) => [
+          ...previous,
+          {
+            id: `msg-${messageId}-native-user`,
+            role: 'user',
+            text: userText,
+            timestamp,
+          },
+          {
+            id: `msg-${messageId}-native-reply`,
+            role: 'assistant',
+            text: replyText,
+            timestamp,
+            actionSummary: 'Trả lời trực tiếp từ Trợ lý Native',
+          },
+        ]);
+        const currentSettings = settingsRef.current;
+        if (currentSettings.assistantReadAloud && currentSettings.assistantEnabled) {
+          speakVietnamese(replyText, {
+            volume: currentSettings.assistantVolume,
+            persona: currentSettings.voicePersona,
+            enabled: true,
+            interrupt: false,
+            channel: 'assistant',
+          });
+        } else if (sessionId > 0) {
+          nativeUpdateFloatingBubbleState('idle', '', sessionId);
+          setActiveNativeBubbleSession(null);
+        }
+      })
+      .then((h) => {
+        nativeAssistantReplyHandle = h;
+      })
+      .catch(() => {});
+
+    bridge
       .addListener('nativeVoiceCommand', (payload) => {
         const cmd = typeof payload?.text === 'string' ? payload.text.trim() : '';
         const sessionId = Number(payload?.sessionId || 0);
@@ -2897,6 +2991,9 @@ export default function App() {
           nativeUpdateFloatingBubbleState('thinking', locked ? 'Đang xử lý lệnh...' : String(cmd || '').slice(0, 78), sessionId);
         }
         setIsScreenLocked(locked);
+        // The Native engine owns supported foreground queries; this event only
+        // acknowledges the microphone session and updates the existing bubble UI.
+        if (payload?.nativeProcessing === true) return;
 
         if (locked) {
           // Route the requested device controls and non-sending UI actions to the
@@ -2956,6 +3053,9 @@ export default function App() {
     bridge
       .addListener('floatingBubbleState', (payload) => {
         const st = String(payload?.state || '').toLowerCase();
+        window.dispatchEvent(new CustomEvent('vl-assistant-nav-listening-state', {
+          detail: { listening: st === 'listening' },
+        }));
         if (st === 'overlay_permission_required') {
           showCapsuleNotice({
             severity: 'warning',
@@ -3107,6 +3207,7 @@ export default function App() {
       unsubBgState();
       wakeHandle?.remove().catch(() => {});
       voiceCmdHandle?.remove().catch(() => {});
+      nativeAssistantReplyHandle?.remove().catch(() => {});
       bubbleStateHandle?.remove().catch(() => {});
       permsHandle?.remove().catch(() => {});
       lockStateHandle?.remove().catch(() => {});
@@ -5836,6 +5937,12 @@ export default function App() {
     'history:saveReminderFromSuggestion': (payload) => {
       if (payload && typeof payload === 'object') handleSaveCustomerReminderFromSuggestion(payload as ProactiveNotifSuggestion);
     },
+    'history:markSuggestionReplied': (payload) => {
+      if (payload && typeof payload === 'object') {
+        const id = String((payload as { id?: unknown }).id || '');
+        if (id) handleMarkProactiveMessageReplied(id);
+      }
+    },
     'history:deferSuggestion': (payload) => {
       if (payload && typeof payload === 'object') {
         const id = String((payload as { id?: unknown }).id || '');
@@ -7310,16 +7417,17 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`app-main-scroll-region flex-1 min-h-0 ${bottomNavAutoHidden ? 'vl-bottom-nav-reclaimed' : ''} ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
-          activeTab === 'web'
+        className={`app-main-scroll-region relative isolate flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+          activeTab === 'web' || dedicatedPlayerRoute === 'oneplay'
             ? 'pt-0'
             : settings.weatherAlertEnabled
               ? 'pt-[max(40px,calc(env(safe-area-inset-top)+34px))]'
               : activeTab === 'assistant'
                 ? 'pt-2 sm:pt-3'
                 : 'pt-2.5 sm:pt-3.5'
-        } ${activeTab === 'web' ? 'lg:py-0' : 'lg:py-7'} ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
+        } ${(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') ? 'lg:py-0' : 'lg:py-7'} ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
       >
+        <React.Suspense fallback={<div className="min-h-[45vh] flex items-center justify-center text-xs font-semibold text-slate-500" role="status">Đang mở màn hình…</div>}>
         {/* Part 2: Non-intrusive Top Customer Habit Suggestion */}
         {activeTab === 'overview' &&
           !dismissedTopCustomerTip &&
@@ -7732,6 +7840,7 @@ export default function App() {
               onSetWebMediaPlayerVisible={setShowWebMediaPlayer}
               assistantMediaSafeMode={assistantMediaSafeMode}
               onSetAssistantMediaSafeMode={setAssistantMediaSafeMode}
+              onOpenDedicatedMediaPlayer={openDedicatedMediaPlayer}
               onAddMessage={(msg) => setMessages((prev) => [...prev, msg])}
               onClearChat={() => setMessages([])}
               onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
@@ -7766,11 +7875,16 @@ export default function App() {
           </div>
         )}
 
-        {visitedTabs.includes('web') && (
-          <div className={activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'} aria-hidden={activeTab !== 'web' || assistantMediaSafeMode}>
+        {(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && (
+          <div
+            className={dedicatedPlayerRoute === 'oneplay'
+              ? (!assistantMediaSafeMode ? 'absolute inset-0 z-20 block overflow-y-auto overscroll-y-contain bg-gradient-to-b from-sky-50 via-white to-blue-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950' : 'hidden')
+              : (activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden')}
+            aria-hidden={(activeTab !== 'web' && dedicatedPlayerRoute !== 'oneplay') || assistantMediaSafeMode}
+          >
             <MediaPlaybackErrorBoundary>
             <TabWeb
-              isTabActive={activeTab === 'web'}
+              isTabActive={activeTab === 'web' || dedicatedPlayerRoute === 'oneplay'}
               assistantMediaSafeMode={assistantMediaSafeMode}
               showMiniBrowser={showMiniBrowser}
               onOpenMiniBrowser={(q) => {
@@ -7789,12 +7903,16 @@ export default function App() {
                 }
               }}
               onCloseMiniBrowser={() => setShowMiniBrowser(false)}
+              onHideMediaPlayer={() => setShowWebMediaPlayer(false)}
               miniBrowserRef={miniBrowserRef}
               activeEmbed={activeEmbed}
               onSetActiveEmbed={setActiveEmbed}
-              showMediaPlayer={showWebMediaPlayer}
-              bottomNavHidden={bottomNavAutoHidden}
-              assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
+              showMediaPlayer={dedicatedPlayerRoute === 'oneplay' || (activeTab === 'web' && showWebMediaPlayer)}
+              standalonePlayerMode={dedicatedPlayerRoute === 'oneplay'}
+              onCloseStandalonePlayer={() => closeDedicatedMediaPlayer('oneplay')}
+              bottomNavHidden={dedicatedPlayerRoute === 'oneplay' ? false : bottomNavAutoHidden}
+              assistantMovieSessionActive={assistantMovieSessionRevision >= 0 && Boolean(assistantMovieSessionRef.current)}
+              assistantMovieSessionRevision={assistantMovieSessionRevision}
               onUserScroll={handleBottomNavContentScroll}
               onContentSwipe={handleBottomNavVerticalSwipe}
               onBrowserFullScreenChange={setWebBrowserFullScreen}
@@ -7950,13 +8068,14 @@ export default function App() {
             />
           </div>
         )}
+        </React.Suspense>
         {/* Bottom navigation now participates in the app flex layout; no overlay spacer is needed. */}
         <div className="lg:hidden h-0 shrink-0 pointer-events-none" aria-hidden="true" />
       </main>
 
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
-        className={`vl-bottom-nav lg:hidden z-40 ${webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
+        className={`vl-bottom-nav lg:hidden z-40 ${webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           // The mobile bar is fixed to the viewport; app-main-scroll-region reserves
           // its exact safe-area-aware height so no tab content or buttons sit underneath it.
@@ -7970,16 +8089,16 @@ export default function App() {
           // height/padding here resized the main scroll viewport during touch scroll,
           // which can produce intermittent frame drops on Android WebView.
           overflow: 'visible',
-          transform: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden
+          transform: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay')
             ? 'translate3d(0, 100%, 0)'
             : 'translate3d(0, 0, 0)',
-          opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
-          visibility: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
+          opacity: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 0 : 1,
+          visibility: webBrowserFullScreen || keyboardOffset > 100 ? 'hidden' : 'visible',
           transition: 'transform 180ms ease-out, opacity 120ms ease-out',
           willChange: 'transform, opacity',
-          pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
+          pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 'none' : 'auto',
         }}
-        aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden || undefined}
+        aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') || undefined}
       >
         <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
@@ -8490,7 +8609,7 @@ export default function App() {
 
       {activeProactiveBanner &&
         (activeProactiveBanner.group === 'bank_transfer' || activeProactiveBanner.group === 'deposit_debt') && (
-        <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+12px)] z-[95] flex justify-center pointer-events-none">
+        <div className="fixed inset-x-3 top-[12%] z-[95] flex justify-center pointer-events-none">
           <section
             role="dialog"
             aria-label="Thông báo thanh toán máy đang chờ xử lý"
@@ -8567,8 +8686,8 @@ export default function App() {
       >
         <MediaPlaybackErrorBoundary>
           <LiquidMediaPlayer
-            activeTab={activeTab}
-            onNavigateToTab={handleSelectTab}
+            musicScreenOpen={dedicatedPlayerRoute === 'music'}
+            onCloseMusicScreen={() => closeDedicatedMediaPlayer('music')}
           />
         </MediaPlaybackErrorBoundary>
       </div>

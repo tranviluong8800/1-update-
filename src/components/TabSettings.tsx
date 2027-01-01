@@ -106,11 +106,15 @@ import {
 } from '../utils/bluetoothPrinter';
 import {
   AdaptiveVoiceDiagnosticsSnapshot,
+  CommunicationFeatureDiagnosticsSnapshot,
   BackgroundAssistantStatusSnapshot,
   DefaultAssistantStatus,
   getBridge,
   isNativeAndroid,
   nativeGetAdaptiveVoiceDiagnostics,
+  nativeGetBrowserBackgroundMediaEnabled,
+  nativeSetBrowserBackgroundMediaEnabled,
+  nativeGetCommunicationFeatureDiagnostics,
   nativeGetCurrentGps,
   nativeGetDefaultAssistantStatus,
   nativeGetFirebaseAuthDiagnostics,
@@ -228,6 +232,38 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   onRefreshAdaptiveVoiceDiagnostics,
 }) => {
   const [aiHealth, setAiHealth] = useState<LiveAiStatusSnapshot>(() => getLastLiveAiStatus());
+  const [browserBackgroundMediaEnabled, setBrowserBackgroundMediaEnabled] = useState(true);
+  const [savingBrowserBackgroundMedia, setSavingBrowserBackgroundMedia] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    void nativeGetBrowserBackgroundMediaEnabled().then((enabled) => {
+      if (mounted && enabled !== null) setBrowserBackgroundMediaEnabled(enabled);
+    });
+    return () => { mounted = false; };
+  }, []);
+  const handleBrowserBackgroundMediaToggle = async () => {
+    if (savingBrowserBackgroundMedia) return;
+    const next = !browserBackgroundMediaEnabled;
+    setSavingBrowserBackgroundMedia(true);
+    const saved = await nativeSetBrowserBackgroundMediaEnabled(next);
+    if (saved) {
+      setBrowserBackgroundMediaEnabled(next);
+      showCapsuleNotice({
+        severity: 'success',
+        title: next ? 'Đã bật phát nền' : 'Đã tắt phát nền',
+        message: next
+          ? 'Nhạc và video trong tab Web được phép tiếp tục phát khi chuyển ứng dụng hoặc khóa màn hình.'
+          : 'Nhạc và video trong tab Web sẽ tạm dừng khi ứng dụng xuống nền.',
+      });
+    } else {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Chưa lưu được cài đặt',
+        message: 'Không thể cập nhật quyền phát nền trên thiết bị này.',
+      });
+    }
+    setSavingBrowserBackgroundMedia(false);
+  };
   const [knowledgeLibraryOpen, setKnowledgeLibraryOpen] = useState(false);
   const [knowledgeInstalled, setKnowledgeInstalled] = useState<Record<string, number>>({});
   const [knowledgeBusy, setKnowledgeBusy] = useState<string | null>(null);
@@ -665,6 +701,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   const [localVoiceDiag, setLocalVoiceDiag] =
     useState<AdaptiveVoiceDiagnosticsSnapshot | null>(null);
   const [refreshingVoiceDiag, setRefreshingVoiceDiag] = useState(false);
+  const [communicationDiag, setCommunicationDiag] = useState<CommunicationFeatureDiagnosticsSnapshot | null>(null);
   const [testingMic, setTestingMic] = useState(false);
   const [micTestStatus, setMicTestStatus] = useState('');
   const [voiceDiagCopyStatus, setVoiceDiagCopyStatus] = useState('');
@@ -720,10 +757,14 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     if (refreshingVoiceDiag) return;
     setRefreshingVoiceDiag(true);
     try {
-      const next = onRefreshAdaptiveVoiceDiagnostics
-        ? await onRefreshAdaptiveVoiceDiagnostics()
-        : await nativeGetAdaptiveVoiceDiagnostics();
+      const [next, communication] = await Promise.all([
+        onRefreshAdaptiveVoiceDiagnostics
+          ? onRefreshAdaptiveVoiceDiagnostics()
+          : nativeGetAdaptiveVoiceDiagnostics(),
+        nativeGetCommunicationFeatureDiagnostics(),
+      ]);
       if (next) setLocalVoiceDiag(next);
+      if (communication) setCommunicationDiag(communication);
     } catch (error) {
       console.warn('[Diagnostics] Không tải được snapshot an toàn:', error);
       setVoiceDiagCopyStatus('Không tải được chẩn đoán; lịch sử lỗi vẫn hoạt động độc lập.');
@@ -928,6 +969,20 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       '',
       '=== LỊCH SỬ LỖI / CẢNH BÁO ===',
       formatErrorHistoryForCopy(errorHistory),
+      '',
+      '=== CHẨN ĐOÁN ĐỌC TIN / NHẮC LỊCH SỬ / TRỢ LÝ CHỐT ĐƠN ===',
+      communicationDiag ? [
+        `Quyền Notification Listener: ${communicationDiag.notificationAccessGranted ? 'Đã cấp' : 'Chưa cấp'}`,
+        `Notification Listener đang kết nối: ${communicationDiag.notificationListenerConnected ? 'Có' : 'Không'}`,
+        `Đọc tin: ${communicationDiag.notificationReaderEnabled ? 'Bật' : 'Tắt'}; TTS: ${communicationDiag.notificationTtsEnabled ? 'Bật' : 'Tắt'}; chế độ: ${communicationDiag.notificationReadMode || 'Không rõ'}`,
+        `Notification TTS: ${communicationDiag.notificationTtsInitialized ? 'READY' : communicationDiag.notificationTtsInitializing ? 'INITIALIZING' : 'NOT_READY'}; đang đọc: ${communicationDiag.notificationTtsSpeaking ? 'Có' : 'Không'}; hàng đợi: ${communicationDiag.notificationTtsQueueSize ?? 0}`,
+        `Nhắc tin: ${communicationDiag.unansweredReminderEnabled ? 'Bật' : 'Tắt'}; nhóm tin nhắn: ${communicationDiag.unansweredMessageEnabled ? 'Bật' : 'Tắt'}; lặp: ${communicationDiag.repeatReminderEnabled ? 'Bật' : 'Tắt'}; tôn trọng DND: ${communicationDiag.respectDeviceDnd ? 'Có' : 'Không'}`,
+        `WorkManager: ${(communicationDiag.unansweredReminderWork || []).map((w) => `${w.state}(lần ${w.attempt})`).join(', ') || 'Không có tác vụ đang lưu'}`,
+        `Micro được cấp quyền: ${communicationDiag.microphonePermissionGranted ? 'Có' : 'Không'}; AudioCoordinator: ${communicationDiag.audioCoordinatorCreated ? 'Đã tạo' : 'Chưa tạo'}; Mic mode: ${communicationDiag.assistantMicMode || 'Không rõ'}; command busy: ${communicationDiag.assistantCommandMicBusy ? 'Có' : 'Không'}`,
+        `Assistant TTS ready: ${communicationDiag.assistantNativeTtsReady ? 'Có' : 'Không'}; lỗi: ${communicationDiag.assistantTtsError || 'Không có'}`,
+        `Mic lifecycle gần nhất:\n${(communicationDiag.recentMicEvents || []).join('\n') || 'Chưa có sự kiện mic được ghi nhận'}`,
+        `Lỗi truy vấn WorkManager: ${communicationDiag.workManagerQueryError || 'Không có'}; lỗi snapshot voice: ${communicationDiag.voiceDiagnosticsError || 'Không có'}`,
+      ].join('\\n') : 'Chưa tải dữ liệu chẩn đoán ba phân hệ.',
       '',
       '=== CHẨN ĐOÁN GIỌNG NÓI / KWS ===',
       effectiveVoiceDiag ? [
@@ -3279,6 +3334,32 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   </div>
                 </div>
 
+                {communicationDiag && (
+                  <div className="rounded-xl border border-cyan-300/60 bg-cyan-500/5 p-3 space-y-2">
+                    <p className="text-xs font-extrabold">Chẩn đoán 3 phân hệ · chỉ đọc, không mở micro</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 p-2 space-y-1">
+                        <p className="font-extrabold">Đọc thông báo</p>
+                        <p>Listener: <strong>{communicationDiag.notificationListenerConnected ? 'Đang kết nối' : 'Mất kết nối'}</strong> · Quyền: <strong>{communicationDiag.notificationAccessGranted ? 'Đã cấp' : 'Thiếu'}</strong></p>
+                        <p>Reader: <strong>{communicationDiag.notificationReaderEnabled ? 'Bật' : 'Tắt'}</strong> · TTS: <strong>{communicationDiag.notificationTtsInitialized ? 'READY' : communicationDiag.notificationTtsInitializing ? 'Đang khởi tạo' : 'Chưa sẵn sàng'}</strong></p>
+                        <p>Đang đọc: {communicationDiag.notificationTtsSpeaking ? 'Có' : 'Không'} · Hàng đợi: {communicationDiag.notificationTtsQueueSize ?? 0}</p>
+                      </div>
+                      <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 p-2 space-y-1">
+                        <p className="font-extrabold">Lịch sử nhắc tin</p>
+                        <p>Nhắc: <strong>{communicationDiag.unansweredReminderEnabled ? 'Bật' : 'Tắt'}</strong> · Nhóm tin: <strong>{communicationDiag.unansweredMessageEnabled ? 'Bật' : 'Tắt'}</strong></p>
+                        <p>WorkManager: {(communicationDiag.unansweredReminderWork || []).map((w) => w.state).join(', ') || 'Không có tác vụ'}</p>
+                        {communicationDiag.workManagerQueryError && <p className="text-amber-700 break-words">Lỗi: {communicationDiag.workManagerQueryError}</p>}
+                      </div>
+                      <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 p-2 space-y-1 sm:col-span-2">
+                        <p className="font-extrabold">Trợ lý giọng nói / chốt đơn</p>
+                        <p>Quyền mic: <strong>{communicationDiag.microphonePermissionGranted ? 'Đã cấp' : 'Chưa cấp'}</strong> · Mic: <strong>{communicationDiag.assistantMicMode || 'Chưa xác định'}</strong> · Đang bận: <strong>{communicationDiag.assistantCommandMicBusy ? 'Có' : 'Không'}</strong></p>
+                        <p>Assistant TTS: {communicationDiag.assistantNativeTtsReady ? 'READY' : 'Chưa sẵn sàng'} · {communicationDiag.assistantTtsError || 'Không có lỗi TTS được ghi nhận'}</p>
+                      </div>
+                    </div>
+                    {!communicationDiag.ok && <p className="text-rose-700 break-words">{communicationDiag.error || 'Không đọc được trạng thái.'}</p>}
+                  </div>
+                )}
+
                 {effectiveVoiceDiag.summaryNote && (
                   <p className="p-2.5 rounded-xl bg-white/55 dark:bg-white/10 border border-white/60 font-semibold leading-relaxed">
                     {effectiveVoiceDiag.summaryNote}
@@ -3447,6 +3528,24 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               Đồng bộ trực tiếp hai chiều với thanh âm lượng trong Trình phát nhạc/phim (không bị ghi đè khi tự giảm nhỏ lúc trợ lý nói).
             </p>
           </div>
+          {isNativeAndroid() && (
+            <div className="app-card-muted px-4 py-3 flex items-center gap-3">
+              <Icon3D name="music" size={28} />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-extrabold">Cho phép phát nhạc và video dưới nền</div>
+                <p className="mt-1 text-[10px] font-medium opacity-75">
+                  Tiếp tục phát khi chuyển ứng dụng hoặc khóa màn hình. Áp dụng cho trình duyệt trong tab Web.
+                </p>
+              </div>
+              <div className={savingBrowserBackgroundMedia ? 'pointer-events-none opacity-50' : ''}>
+                <LiquidToggle
+                  checked={browserBackgroundMediaEnabled}
+                  onChange={() => { void handleBrowserBackgroundMediaToggle(); }}
+                  ariaLabel="Cho phép phát nhạc và video dưới nền"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Speech Rate Slider */}

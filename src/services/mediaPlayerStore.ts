@@ -61,7 +61,8 @@ export type MediaPlayerCommand =
   | { target: 'music' | 'video'; type: 'play'; byUser: boolean }
   | { target: 'music' | 'video'; type: 'pause'; byUser: boolean }
   | { target: 'music' | 'video'; type: 'seek'; seconds: number }
-  | { target: 'music' | 'video'; type: 'stop'; byUser?: boolean };
+  | { target: 'music' | 'video'; type: 'stop'; byUser?: boolean }
+  | { target: 'video'; type: 'loadTrack'; track: MediaTrackItem };
 
 /**
  * Shared native fullscreen lease. Video popup/fullscreen and the music player
@@ -170,11 +171,17 @@ function isCurrentMediaRequest(requestId: number): boolean {
 }
 
 /** Stop both in-app players and detach the old Android media-session projection. */
+function pauseCurrentMediaEngines(): void {
+  // Switching between music and video pauses the previous channel but keeps its
+  // queue and last position available for the Assistant's resume cards.
+  emitCommand({ target: 'music', type: 'pause', byUser: false });
+  emitCommand({ target: 'video', type: 'pause', byUser: false });
+  nativePauseEmbeddedBrowserMedia();
+}
+
 function stopCurrentMediaEngines(): void {
-  // LiquidMediaPlayer is the single owner of NativeMusicPlaybackService. Its
-  // command subscriber sends STOP only when a native queue is active or pending.
-  // Calling the bridge here as well duplicates STOP; even a video-only request
-  // used to start an otherwise idle foreground service just to stop it.
+  // Explicit Stop/close and navigation away from in-app media still clear both
+  // engines. Starting another in-app channel uses pauseCurrentMediaEngines().
   emitCommand({ target: 'music', type: 'stop' });
   emitCommand({ target: 'video', type: 'stop' });
   nativePauseEmbeddedBrowserMedia();
@@ -301,6 +308,7 @@ export function _updateMediaTelemetry(
 
 export function _applyNativeMusicState(payload: {
   active?: boolean;
+  channel?: string;
   trackId?: string;
   title?: string;
   artist?: string;
@@ -313,7 +321,7 @@ export function _applyNativeMusicState(payload: {
   queueJson?: string;
   error?: string;
 }): void {
-  if (!payload?.active) return;
+  if (!payload?.active || payload.channel === 'video') return;
   let nativeQueue: MediaTrackItem[] = state.music.queue;
   if (state.music.queue.length === 0 && typeof payload.queueJson === 'string' && payload.queueJson.trim()) {
     try {
@@ -336,6 +344,7 @@ export function _applyNativeMusicState(payload: {
             playableInApp: isDirectNativeTrack,
             isSearchOnly: !isDirectNativeTrack,
             ...(isDirectNativeTrack ? { fullTrackAudioUrl: directAudioUrl } : {}),
+            thumbnailUrl: String(item.thumbnailUrl || '') || undefined,
             mediaMimeType: String(item.mediaMimeType || ''),
             durationSec: typeof item.durationSec === 'number' ? item.durationSec : undefined,
             externalUrl: String(item.externalUrl || `https://music.youtube.com/search?q=${encodeURIComponent(`${title} ${artist}`)}`),
@@ -497,8 +506,8 @@ export function playMusicTrackList(
   const safeIdx = Math.max(0, Math.min(playable.length - 1, startIndex));
   const track: MediaTrackItem = { ...playable[safeIdx], kind: 'music' };
 
-  // Replace the previous media session atomically before mounting the new track.
-  stopCurrentMediaEngines();
+  // Pause the other channel without deleting its queue or resume position.
+  pauseCurrentMediaEngines();
 
   const nextMusic: MediaChannelState = {
     queue: playable.map((p) => ({ ...p, kind: 'music' })),
@@ -513,9 +522,7 @@ export function playMusicTrackList(
     endedAtMs: null,
     engineGeneration: state.music.engineGeneration + 1,
   };
-  // Do not retain a paused video track: it leaves a stale video card/frame visible
-  // while the replacement music track is loading.
-  const nextVideo: MediaChannelState = emptyChannel();
+  const nextVideo: MediaChannelState = state.video;
 
   setGlobalSelfAudioState({
     isMusicPlaying: false,
@@ -546,12 +553,10 @@ export function playVideoTrackList(
   const safeIdx = Math.max(0, Math.min(playable.length - 1, startIndex));
   const track: MediaTrackItem = { ...playable[safeIdx], kind: 'movie' };
 
-  // Replace the previous media session atomically before mounting the new track.
-  stopCurrentMediaEngines();
+  // Pause the other channel without deleting its queue or resume position.
+  pauseCurrentMediaEngines();
 
-  // Clear the previous music queue/track so its mini-player cannot reappear
-  // over the new video session after a tab or app-state transition.
-  const nextMusic: MediaChannelState = emptyChannel();
+  const nextMusic: MediaChannelState = state.music;
   const nextVideo: MediaChannelState = {
     queue: playable.map((p) => ({ ...p, kind: 'movie' })),
     currentIndex: safeIdx,
@@ -784,7 +789,7 @@ export function resumeMusic(byUser = true): boolean {
     _updateChannelTelemetry('music', { endedAtMs: null });
   }
   if (state.video.isPlaying) {
-    emitCommand({ target: 'video', type: 'stop' });
+    emitCommand({ target: 'video', type: 'pause', byUser: false });
     state = withProjection(
       state.music,
       { ...state.video, isPlaying: false, isLoading: false },
@@ -873,7 +878,7 @@ export function resumeVideo(byUser = true): boolean {
     _updateChannelTelemetry('video', { endedAtMs: null });
   }
   if (state.music.isPlaying) {
-    emitCommand({ target: 'music', type: 'stop' });
+    emitCommand({ target: 'music', type: 'pause', byUser: false });
     state = withProjection(
       { ...state.music, isPlaying: false, isLoading: false },
       state.video,
@@ -891,16 +896,67 @@ export function resumeVideo(byUser = true): boolean {
   return true;
 }
 
+function switchVideoTrackInPlace(nextIndex: number): MediaTrackItem | null {
+  const current = state.video.currentTrack;
+  const next = state.video.queue[nextIndex];
+  if (!current || !next) return null;
+  // Replacing the media session emits STOP and destroys the iframe. For YouTube
+  // tracks, update the queue state and load the new ID into the existing player.
+  if (!current.youtubeVideoId || !next.youtubeVideoId || current.directPlaybackUrl || next.directPlaybackUrl) {
+    return playVideoTrackList(state.video.queue, nextIndex);
+  }
+  beginMediaRequest();
+  const track: MediaTrackItem = { ...next, kind: 'movie' };
+  const nextVideo: MediaChannelState = {
+    ...state.video, currentIndex: nextIndex, currentTrack: track,
+    isPlaying: false, isLoading: true, currentTimeSec: 0,
+    durationSec: typeof track.durationSec === 'number' && track.durationSec > 0 ? track.durationSec : null,
+    errorMessage: null, searchNotice: null, endedAtMs: null,
+    // Preserve engineGeneration so the existing player and fullscreen host stay mounted.
+  };
+  state = withProjection(state.music, nextVideo, 'video', state.musicViewMode, state.videoExpanded);
+  setGlobalSelfAudioState({ isMusicPlaying: false, songTitle: track.title, songArtist: track.artist });
+  emitState();
+  emitCommand({ target: 'video', type: 'loadTrack', track });
+  return track;
+}
+
+/** Append more related video results without restarting the currently playing track. */
+export function appendVideoQueue(items: MediaTrackItem[]): number {
+  const existingIds = new Set(state.video.queue.map((item) => item.id));
+  const existingYoutubeIds = new Set(
+    state.video.queue.map((item) => item.youtubeVideoId).filter((id): id is string => Boolean(id))
+  );
+  const additions: MediaTrackItem[] = [];
+  for (const item of items) {
+    if (!item.playableInApp || item.isSearchOnly || !item.id) continue;
+    if (existingIds.has(item.id)) continue;
+    if (item.youtubeVideoId && existingYoutubeIds.has(item.youtubeVideoId)) continue;
+
+    // Update the sets immediately so duplicates inside the same response page
+    // are rejected as well as duplicates already present in the queue.
+    existingIds.add(item.id);
+    if (item.youtubeVideoId) existingYoutubeIds.add(item.youtubeVideoId);
+    additions.push({ ...item, kind: 'movie' });
+  }
+  if (additions.length === 0) return 0;
+  const nextVideo: MediaChannelState = {
+    ...state.video,
+    queue: [...state.video.queue, ...additions],
+  };
+  state = withProjection(state.music, nextVideo, 'video', state.musicViewMode, state.videoExpanded);
+  emitState();
+  return additions.length;
+}
+
 export function nextVideoTrack(): MediaTrackItem | null {
   if (state.video.queue.length <= 1) return null;
-  const nextIdx = (state.video.currentIndex + 1) % state.video.queue.length;
-  return playVideoTrackList(state.video.queue, nextIdx);
+  return switchVideoTrackInPlace((state.video.currentIndex + 1) % state.video.queue.length);
 }
 
 export function prevVideoTrack(): MediaTrackItem | null {
   if (state.video.queue.length <= 1) return null;
-  const prevIdx = (state.video.currentIndex - 1 + state.video.queue.length) % state.video.queue.length;
-  return playVideoTrackList(state.video.queue, prevIdx);
+  return switchVideoTrackInPlace((state.video.currentIndex - 1 + state.video.queue.length) % state.video.queue.length);
 }
 
 export function seekVideoTo(seconds: number): void {

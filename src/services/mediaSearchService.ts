@@ -4,6 +4,7 @@ import {
   nativeOpenExternalUrl,
   nativeOpenYouTubeMedia,
   nativeResolveYouTubeTrack,
+  nativeResolveYouTubeRelatedPage,
 } from '../utils/capacitorBridge';
 import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
 import { loadServiceApiKeys } from './serviceKeys';
@@ -37,7 +38,7 @@ export interface MediaTrackItem {
   audioPreviewUrl?: string;
   /** Authorized full-length audio stream URL; never an Apple/iTunes preview. */
   fullTrackAudioUrl?: string;
-  /** Verified direct HTTP(S) stream URL (MP4, HLS or DASH); never a YouTube watch page. */
+  /** Direct HTTP(S) stream or Android content:// / file:// video URI; never a YouTube watch page. */
   directPlaybackUrl?: string;
   /** Optional source MIME type used by Media3 for direct streams. */
   mediaMimeType?: string;
@@ -203,7 +204,7 @@ async function searchYouTubeDataApi(
         thumbnails?: { high?: { url?: string }; medium?: { url?: string }; default?: { url?: string } };
       };
     }>;
-  }>(url, 10000);
+  }>(url, kind === 'movie' ? 6500 : 10000);
 
   if (!data?.items?.length) return [];
 
@@ -235,6 +236,113 @@ async function searchYouTubeDataApi(
   return results;
 }
 
+export interface YouTubeRelatedPage {
+  items: MediaTrackItem[];
+  nextPageToken: string | null;
+  error?: string;
+}
+
+/** Fetch the next real YouTube search page for the current movie/topic. */
+export async function searchYouTubeRelatedPage(
+  query: string,
+  pageToken?: string | null,
+  limit = 20
+): Promise<YouTubeRelatedPage> {
+  const cleanQuery = String(query || '').trim();
+  if (!cleanQuery) return { items: [], nextPageToken: null };
+
+  // Related videos must follow the current title/channel literally. Do not
+  // append "phim": the current item can be music, OST, documentary or any video.
+  // Android uses YouTube's real InnerTube continuation state, never a fake page number.
+  const relatedQuery = cleanQuery;
+
+  if (isNativeAndroid() && (!pageToken || pageToken.trim().startsWith('{'))) {
+    const nativePage = await nativeResolveYouTubeRelatedPage(relatedQuery, pageToken, limit);
+    const nativeItems: MediaTrackItem[] = nativePage.items
+      .filter((item) => Boolean(item.videoId && VALID_YT_ID.test(item.videoId)))
+      .map((item) => {
+        const videoId = item.videoId.trim();
+        const title = decodeHtmlEntities(item.title || cleanQuery);
+        const artist = decodeHtmlEntities(item.artist || 'YouTube');
+        return {
+          id: `yt-${videoId}`,
+          kind: 'movie' as const,
+          title,
+          artist,
+          sourceId: 'youtube' as const,
+          sourceLabel: 'YouTube (Trực tiếp)',
+          thumbnailUrl: item.thumbnailUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          playableInApp: true,
+          isSearchOnly: false,
+          youtubeVideoId: videoId,
+          externalUrl: item.externalUrl || `https://www.youtube.com/watch?v=${videoId}`,
+          externalOptions: buildOfficialExternalOptions(title, 'movie', videoId),
+        };
+      });
+    if (nativeItems.length > 0 || nativePage.nextPageToken) {
+      return {
+        items: nativeItems,
+        nextPageToken: nativePage.nextPageToken,
+        error: nativePage.error,
+      };
+    }
+
+    // Keep the official Data API as a fallback for deployments that configured
+    // its key. A native opaque state is not a Data API pageToken, so don't pass
+    // that state to Google's v3 endpoint.
+    if (!loadServiceApiKeys().youtube.trim()) {
+      if (nativePage.error) throw new Error(nativePage.error);
+      return { items: [], nextPageToken: null };
+    }
+  }
+
+  const ytKey = loadServiceApiKeys().youtube.trim();
+  if (!ytKey) return { items: [], nextPageToken: null };
+  const isNativeContinuationState = Boolean(pageToken && pageToken.trim().startsWith('{'));
+  const tokenParam = pageToken && !isNativeContinuationState
+    ? `&pageToken=${encodeURIComponent(pageToken)}`
+    : '';
+  const url =
+    `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${Math.max(1, Math.min(25, limit))}` +
+    `${tokenParam}&q=${encodeURIComponent(relatedQuery)}&key=${encodeURIComponent(ytKey)}`;
+  const data = await fetchJsonWithTimeout<{
+    nextPageToken?: string;
+    items?: Array<{
+      id?: { videoId?: string };
+      snippet?: {
+        title?: string;
+        channelTitle?: string;
+        thumbnails?: { high?: { url?: string }; medium?: { url?: string }; default?: { url?: string } };
+      };
+    }>;
+  }>(url, 10000);
+  const items: MediaTrackItem[] = [];
+  for (const item of data?.items || []) {
+    const videoId = item.id?.videoId?.trim() || '';
+    if (!VALID_YT_ID.test(videoId)) continue;
+    const title = decodeHtmlEntities(item.snippet?.title || cleanQuery);
+    const artist = decodeHtmlEntities(item.snippet?.channelTitle || 'YouTube');
+    const thumbnailUrl = item.snippet?.thumbnails?.high?.url
+      || item.snippet?.thumbnails?.medium?.url
+      || item.snippet?.thumbnails?.default?.url;
+    items.push({
+      id: `yt-${videoId}`,
+      kind: 'movie',
+      title,
+      artist,
+      sourceId: 'youtube',
+      sourceLabel: 'YouTube (Chính thức)',
+      thumbnailUrl,
+      playableInApp: true,
+      isSearchOnly: false,
+      youtubeVideoId: videoId,
+      externalUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      externalOptions: buildOfficialExternalOptions(title, 'movie', videoId),
+    });
+  }
+  return { items, nextPageToken: data?.nextPageToken || null };
+}
+
 async function searchYouTubeFirst(
   rawQuery: string,
   kind: MediaItemKind,
@@ -244,10 +352,23 @@ async function searchYouTubeFirst(
     ? `${rawQuery} phim`
     : rawQuery;
 
-  // On Android, prefer the existing native YouTube resolver, then use the
-  // official YouTube Data API as a fallback. Both return verified video IDs
-  // for the existing in-app YouTube IFrame player; no second player is created.
+  // On Android, prefer the official Data API whenever a key is configured:
+  // videoEmbeddable=true excludes many search hits which can only show a thumbnail
+  // and an "Xem trên YouTube" button inside an IFrame. The native InnerTube resolver
+  // remains the fallback when the Data API is unavailable, so no feature is removed.
   if (isNativeAndroid()) {
+    const youtubeKeyConfigured = Boolean(loadServiceApiKeys().youtube.trim());
+    if (youtubeKeyConfigured) {
+      try {
+        const embeddableTracks = await searchYouTubeDataApi(query, kind, limit);
+        if (embeddableTracks.length > 0) return embeddableTracks;
+        // A successful empty embeddable search is not permission to fall back to
+        // unfiltered native results; continue with the other legal media providers.
+        return [];
+      } catch (error) {
+        console.warn('[VL-YT-SEARCH] official embeddable search failed; trying native resolver', error);
+      }
+    }
     const nativeYt = await nativeResolveYouTubeTrack(query, limit);
     if (nativeYt.ok && nativeYt.items.length > 0) {
       const nativeTracks = nativeYt.items
@@ -540,9 +661,27 @@ export async function searchLegalMedia(
       items = await searchYouTubeDataApi(query, kind, limit);
     }
 
-    // 3. Music legal preview fallback via iTunes Search API
-    if (items.length === 0 && kind === 'music') {
-      items = await searchItunesMusicPreviews(query, limit);
+    // iTunes 30-second previews are forbidden for this app's music playback.
+    // Never query or enqueue preview URLs as a fallback.
+  }
+
+  // Android music fallback: search the official, embeddable YouTube catalogue
+  // when no authorized direct full-track stream was found. Keep these results
+  // search-only: a YouTube video ID is NOT an audio URL and must never be sent
+  // to NativeMusicPlaybackService. The user can open the verified YouTube item
+  // in the existing in-app Web player (foreground playback, not background).
+  let androidYouTubeMusicFallback: MediaTrackItem[] = [];
+  if (isNativeAndroid() && kind === 'music' && items.length === 0) {
+    androidYouTubeMusicFallback = await searchYouTubeFirst(query, 'music', limit);
+    // Verified YouTube IDs can play through the official visible IFrame inside
+    // LiquidMediaPlayer. They are never passed to NativeMusicPlaybackService/Media3
+    // and are not advertised as unrestricted background audio.
+    if (androidYouTubeMusicFallback.length > 0) {
+      items = androidYouTubeMusicFallback.map((track) => ({
+        ...track,
+        playableInApp: true,
+        isSearchOnly: false,
+      }));
     }
   }
 
@@ -569,6 +708,13 @@ export async function searchLegalMedia(
     };
   }
 
+  // When a verified YouTube result exists, expose its exact official watch URL
+  // instead of a generic search URL. It is deliberately not an audio stream.
+  const youtubeFallback = androidYouTubeMusicFallback[0];
+  const fallbackOptions = youtubeFallback
+    ? buildOfficialExternalOptions(youtubeFallback.title, 'music', youtubeFallback.youtubeVideoId)
+    : externalOptions;
+
   // Honest search-only fallback — NEVER mark playableInApp = true!
   const searchOnlyItem: MediaTrackItem = {
     id: `search-${Date.now()}`,
@@ -579,8 +725,8 @@ export async function searchLegalMedia(
     sourceLabel: 'Chỉ liên kết tìm kiếm (YouTube)',
     playableInApp: false,
     isSearchOnly: true,
-    externalUrl: fallbackSearchUrl,
-    externalOptions,
+    externalUrl: fallbackOptions[0]?.url || fallbackSearchUrl,
+    externalOptions: fallbackOptions,
   };
 
   return {
@@ -589,10 +735,12 @@ export async function searchLegalMedia(
     kind,
     items: [searchOnlyItem],
     playableItems: [],
-    fallbackSearchUrl,
-    externalOptions,
+    fallbackSearchUrl: fallbackOptions[0]?.url || fallbackSearchUrl,
+    externalOptions: fallbackOptions,
     note: isNativeAndroid() && kind === 'music'
-      ? `Chưa tìm thấy luồng âm thanh được phép phát trực tiếp trong ứng dụng cho "${query}". Em không tự chuyển sang YouTube Music; anh có thể chọn nguồn ngoài nếu muốn.`
+      ? youtubeFallback
+        ? `Đã tìm thấy "${youtubeFallback.title}". Bài hát sẽ phát trong trình phát nhạc tích hợp khi ứng dụng đang mở; phát nền phụ thuộc giới hạn của YouTube.`
+        : `Chưa tìm thấy luồng âm thanh được phép phát trực tiếp trong ứng dụng cho "${query}". Em không tự chuyển sang YouTube Music; anh có thể chọn nguồn ngoài nếu muốn.`
       : `Chưa lấy được nguồn phát trực tiếp trong app cho "${query}". Có thể mở kết quả tìm kiếm trên YouTube / trình duyệt chính thức.`,
   };
 }

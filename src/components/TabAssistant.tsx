@@ -63,6 +63,7 @@ import {
   nativeGetSystemVolume,
   nativeSetSystemVolume,
   nativeResolveAssistantBrowserCommand,
+  nativeSetWebViewMediaPlaybackActive,
 } from '../utils/capacitorBridge';
 import { formatVND } from '../utils/format';
 import {
@@ -86,7 +87,7 @@ import {
   matchCustomersByName,
   updateCustomerInquiryStatus,
 } from '../utils/customerInquiryStore';
-import { Globe, Trash2, X } from 'lucide-react';
+import { Film, Globe, Music2, PlayCircle, Trash2, X } from 'lucide-react';
 import { AssistantMiniBrowserHandle } from './AssistantMiniBrowser';
 import { ActiveEmbedState } from './TabWeb';
 import {
@@ -119,6 +120,9 @@ import {
 } from '../services/audioTaskManager';
 import {
   closeAndStopMedia,
+  getMediaPlayerState,
+  resumeMusic,
+  resumeVideo,
   nextTrack,
   openCurrentInExternal,
   pauseMedia,
@@ -127,6 +131,8 @@ import {
   setMediaViewMode,
   subscribeMediaPlayerState,
   playOrSearchMedia,
+  playVideoTrackList,
+  playMusicTrackList,
 } from '../services/mediaPlayerStore';
 import {
   lookupLotteryPublic,
@@ -196,6 +202,7 @@ interface TabAssistantProps {
   onSetWebMediaPlayerVisible: (visible: boolean) => void;
   assistantMediaSafeMode: boolean;
   onSetAssistantMediaSafeMode: (active: boolean) => void;
+  onOpenDedicatedMediaPlayer: (kind: 'music' | 'oneplay') => void;
 }
 
 interface BrowserSpeechRecognition {
@@ -350,6 +357,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   onSetWebMediaPlayerVisible,
   assistantMediaSafeMode,
   onSetAssistantMediaSafeMode,
+  onOpenDedicatedMediaPlayer,
 }) => {
   const [input, setInput] = useState('');
   useEffect(() => {
@@ -363,6 +371,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     return () => window.removeEventListener('vl-web-text-to-assistant', handleWebSelectedText);
   }, []);
   const [loading, setLoading] = useState(false);
+  // Ignore repeated voice/text submissions of the same command for a short
+  // window. The in-flight lock below still protects the full async operation.
+  const recentSendRef = useRef<{ signature: string; at: number } | null>(null);
   const [listening, setListening] = useState(false);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('vl-assistant-nav-listening-state', { detail: { listening } }));
@@ -420,6 +431,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     videoId?: string;
   } | null>(null);
   const [musicPlaying, setMusicPlaying] = useState(false);
+  const [mediaSnapshot, setMediaSnapshot] = useState(() => getMediaPlayerState());
   const [dismissedActions, setDismissedActions] = useState<Record<string, boolean>>({});
   const pendingDeleteNoticeIdsRef = useRef<Set<string>>(new Set());
   const [activeOrderDraft, setActiveOrderDraft] = useState<VoiceOrderDraft | null>(null);
@@ -440,6 +452,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const isAppForegroundRef = useRef<boolean>(
     typeof document !== 'undefined' ? !document.hidden : true
   );
+  const wasListeningBeforeInterruptionRef = useRef(false);
+  const lastResumeRecoveryAtRef = useRef(0);
+  const resumeRecoveryTimerRef = useRef<number | null>(null);
 
   const hasPlayedStartTingRef = useRef(false);
   const isActivelyListeningRef = useRef(false);
@@ -508,7 +523,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     const frame = window.requestAnimationFrame(() => {
       const pane = chatScrollContainerRef.current;
       if (!pane) return;
-      pane.scrollTop = pane.scrollHeight;
+      pane.scrollTop = 0;
     });
     return () => window.cancelAnimationFrame(frame);
   }, [messages, loading]);
@@ -543,6 +558,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
   useEffect(() => {
     return subscribeMediaPlayerState((snap) => {
+      setMediaSnapshot(snap);
       setMusicPlaying(snap.isPlaying);
       const nextTrack = snap.currentTrack
         ? {
@@ -611,33 +627,76 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
     syncBackgroundAnimationState(document.hidden);
 
-    const handleVisibility = () => {
-      const backgrounded = document.hidden;
-      syncBackgroundAnimationState(backgrounded);
-      if (backgrounded) {
-        isAppForegroundRef.current = false;
-        forceStopMicOnly();
-      } else {
-        isAppForegroundRef.current = true;
+    const markInterrupted = () => {
+      if (isActivelyListeningRef.current && !userManuallyStoppedMicRef.current) {
+        wasListeningBeforeInterruptionRef.current = true;
       }
-    };
-
-    const handlePageHide = () => {
-      syncBackgroundAnimationState(true);
       isAppForegroundRef.current = false;
       forceStopMicOnly();
     };
 
+    const recoverAfterInterruption = () => {
+      if (document.hidden) return;
+      isAppForegroundRef.current = true;
+      const now = Date.now();
+      if (now - lastResumeRecoveryAtRef.current < 1800) return;
+      lastResumeRecoveryAtRef.current = now;
+
+      // Re-check the live endpoint after a phone call / Android activity interruption.
+      // This refreshes the AI online/offline state instead of leaving a stale offline badge.
+      window.setTimeout(() => {
+        if (!document.hidden) {
+          void probeOnlineAiConnectivity({ forceLiveTest: true });
+        }
+      }, 650);
+
+      if (resumeRecoveryTimerRef.current !== null) {
+        window.clearTimeout(resumeRecoveryTimerRef.current);
+      }
+      if (wasListeningBeforeInterruptionRef.current) {
+        resumeRecoveryTimerRef.current = window.setTimeout(() => {
+          resumeRecoveryTimerRef.current = null;
+          const shouldRestoreMic =
+            wasListeningBeforeInterruptionRef.current &&
+            !userManuallyStoppedMicRef.current &&
+            assistantEnabledRef.current &&
+            !micPausedRef.current &&
+            !pocketPausedRef.current &&
+            isTabActiveRef.current &&
+            !document.hidden;
+          wasListeningBeforeInterruptionRef.current = false;
+          if (shouldRestoreMic && !isActivelyListeningRef.current) {
+            void startListeningWithAnimation({ fromWakeWord: true });
+          }
+        }, 950);
+      }
+    };
+
+    const handleVisibility = () => {
+      const backgrounded = document.hidden;
+      syncBackgroundAnimationState(backgrounded);
+      if (backgrounded) markInterrupted();
+      else recoverAfterInterruption();
+    };
+
+    const handlePageHide = () => {
+      syncBackgroundAnimationState(true);
+      markInterrupted();
+    };
+
+    const handlePageShow = () => {
+      recoverAfterInterruption();
+    };
+
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
 
     let appHandle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener('appStateChange', ({ isActive }) => {
       syncBackgroundAnimationState(!isActive);
-      isAppForegroundRef.current = isActive;
-      if (!isActive) {
-        forceStopMicOnly();
-      }
+      if (isActive) recoverAfterInterruption();
+      else markInterrupted();
     })
       .then((h) => {
         appHandle = h;
@@ -647,7 +706,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
       void appHandle?.remove().catch(() => {});
+      if (resumeRecoveryTimerRef.current !== null) {
+        window.clearTimeout(resumeRecoveryTimerRef.current);
+        resumeRecoveryTimerRef.current = null;
+      }
+      wasListeningBeforeInterruptionRef.current = false;
       document.documentElement.classList.remove('vl-app-backgrounded');
       forceStopMicOnly();
     };
@@ -1030,17 +1095,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   ]);
 
   const openMovieInApp = (query: string, url?: string): void => {
-    const cleanQuery = query.trim() || 'video';
-    setShowMiniBrowser(true);
-    onSetWebMediaPlayerVisible(false);
-    onNavigateTab('web');
-    window.setTimeout(() => {
-      const action = url
-        ? { type: 'open_url' as const, url, label: cleanQuery, speechReply: '', actionLabel: `Mở trong trình duyệt nội bộ: ${cleanQuery}` }
-        : { type: 'search' as const, query: cleanQuery, source: 'youtube' as const, speechReply: '', actionLabel: `Tìm video trong ứng dụng: ${cleanQuery}` };
-      const result = miniBrowserRef.current?.dispatchAction(action);
-      if (!result?.ok) showCapsuleNotice({ severity: 'warning', title: 'Chưa mở được trình duyệt nội bộ', message: 'Anh vào tab Web và mở lại kết quả video giúp em.' });
-    }, 120);
+    const cleanQuery = String(query || '').trim() || 'video';
+    // Movie recommendations use the same Web-tab inline route as voice commands.
+    // Only a verified direct media file URL is passed as the lookup request;
+    // ordinary watch/search URLs are resolved from the movie title instead.
+    const directMediaUrl = String(url || '').trim();
+    const directFile = /\.(mp4|m4v|mov|webm|m3u8|mpd)(?:[?#]|$)/i.test(directMediaUrl);
+    void runAssistantMediaRequest('movie', directFile ? directMediaUrl : cleanQuery, '', 'ai-action');
   };
 
   const runAssistantMediaRequest = async (
@@ -1053,54 +1114,82 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       || (kind === 'movie' ? 'video đang thịnh hành' : 'nhạc Việt đang thịnh hành');
     const context = 'kind=' + kind + '; source=' + source + '; query=' + query;
 
-    // Song requests must use the existing search + in-app player pipeline.
-    // Opening YouTube search results is navigation, not playback.
+    // Voice music requests stay on the current tab and use the global LiquidMediaPlayer.
+    // The YouTube IFrame is mounted inside that player; no Web-tab navigation occurs.
     if (kind === 'music') {
       try {
         console.info('[VL-MEDIA-REQUEST-START]', context);
         setLoading(true);
         onSetAssistantMediaSafeMode(false);
-        stopMusicCompletely();
         setActiveEmbed(null);
-        setShowMiniBrowser(true);
-        onSetWebMediaPlayerVisible(true);
-        onNavigateTab('web');
-
+        // Assistant commands are app-authorized playback requests, not browser clicks.
+        // Open Android WebView's media gesture gate BEFORE the YouTube iframe mounts;
+        // otherwise Chromium blocks the first play and the player waits for a manual tap.
+        const webViewPlaybackReady = await nativeSetWebViewMediaPlaybackActive(true);
+        console.info('[VL-MUSIC-AUTOPLAY] webview_media_gate', { ready: webViewPlaybackReady, nativeAndroid: isNativeAndroid() });
         const outcome = await playOrSearchMedia(query, 'music', {
           openSearchAutomatically: false,
           openFull: true,
         });
         const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
-        const fallbackOptions = started
-          ? []
-          : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
-              id: 'assistant-media-' + Date.now() + '-' + index,
-              label: 'Mở ' + option.label,
-              url: option.url,
-            }));
+        if (started) {
+          onOpenDedicatedMediaPlayer('music');
+          setShowMiniBrowser(false);
+          onSetWebMediaPlayerVisible(false);
+          // Mirror the OnePlay hand-off: wait for the Music route to become visible,
+          // then issue an explicit Play command. The Music player queues it if the
+          // YouTube IFrame has not reported onReady yet.
+          await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+          // Preserve the verified #3947 hand-off: after the dedicated Music
+          // surface is mounted, always send Play to the active music controller.
+          // For a native full-track source this reinforces ACTION_START and keeps
+          // the same MediaSession/Media3 service as the lock-screen owner.
+          const playRequested = resumeMusic(false);
+          console.info('[VL-MUSIC-AUTOPLAY]', {
+            query, trackId: outcome.track?.id,
+            sourceId: outcome.track?.sourceId,
+            youtubeVideoId: outcome.track?.youtubeVideoId || null,
+            playRequested,
+          });
+        }
         const reply = started
           ? outcome.spokenReply
-          : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.')
-            + (fallbackOptions.length ? ' Anh có thể chọn nguồn nghe bên dưới.' : '');
+          : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.');
 
         console.info('[VL-MEDIA-REQUEST-RESULT]', {
           kind, source, query, status: outcome.status, trackId: outcome.track?.id || null,
+          sourceId: outcome.track?.sourceId || null,
+          sourceLabel: outcome.track?.sourceLabel || null,
+          hasFullTrackAudioUrl: Boolean(outcome.track?.fullTrackAudioUrl),
+          hasYoutubeVideoId: Boolean(outcome.track?.youtubeVideoId),
+          hasAudioPreviewUrl: Boolean(outcome.track?.audioPreviewUrl),
+          playableItemCount: outcome.searchResult.playableItems.length,
+          externalOptionIds: outcome.searchResult.externalOptions.map((option) => option.id),
         });
         onAddMessage({
           id: 'msg-' + Date.now() + '-media-' + kind,
           role: 'assistant',
           text: reply,
           timestamp: new Date().toISOString(),
-          ...(fallbackOptions.length ? { mediaOptions: fallbackOptions } : {}),
           actionSummary: started
             ? 'Phát nhạc: ' + (outcome.track?.title || query)
-            : 'Tìm nguồn phát: ' + query,
+            : 'Không tìm được nguồn phát: ' + query,
+          ...(started && outcome.track
+            ? {
+                mediaPlayback: {
+                  kind: 'music' as const,
+                  track: outcome.track,
+                  queue: outcome.searchResult.playableItems,
+                  currentIndex: Math.max(0, outcome.searchResult.playableItems.findIndex((item) => item.id === outcome.track?.id)),
+                },
+              }
+            : {}),
         });
         if (!started) {
           showCapsuleNotice({
             severity: 'warning',
-            title: 'Chưa có nguồn phát trực tiếp',
-            message: 'Không tự mở trang tìm kiếm rồi coi như đã phát. Anh có thể chọn nguồn nghe trong tin nhắn.',
+            title: 'Chưa tìm được nguồn phát',
+            message: 'Ứng dụng không tự chuyển sang tab Web hoặc mở trang tìm kiếm thay thế.',
           });
         }
         if (settings.assistantReadAloud) speakAndGlow(reply, false);
@@ -1126,24 +1215,31 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       return;
     }
 
-    // Movie requests use the same verified search/playback router as every other
-    // media request. A YouTube search URL is not a playable video and must never
-    // be reported as a successful "open movie" action.
+    // Movie requests open the app-owned OnePlay route, not the Web tab.
+    // OnePlay is a portrait app screen with an inline 16:9 player, transport
+    // controls, related videos and the persistent bottom navigation.
+    // Fullscreen remains an explicit user action on the expand control.
     try {
       console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
       onSetAssistantMediaSafeMode(false);
-      stopMusicCompletely();
       setActiveEmbed(null);
-      setShowMiniBrowser(false);
-      onSetWebMediaPlayerVisible(true);
-      onNavigateTab('web', { assistantMovieSession: true });
 
       const outcome = await playOrSearchMedia(query, 'movie', {
         openSearchAutomatically: false,
         openFull: true,
       });
       const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
+      if (started) {
+        onOpenDedicatedMediaPlayer('oneplay');
+        setShowMiniBrowser(false);
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+        const playRequested = resumeVideo(false);
+        console.info('[VL-MOVIE-AUTOPLAY]', {
+          query, trackId: outcome.track?.id, playRequested,
+          target: 'standalone-oneplay-inline', fullscreen: false,
+        });
+      }
       const fallbackOptions = started
         ? []
         : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
@@ -1168,6 +1264,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         actionSummary: started
           ? 'Phát phim: ' + (outcome.track?.title || query)
           : 'Tìm nguồn video: ' + query,
+        ...(started && outcome.track ? { mediaPlayback: { kind: 'movie' as const, track: outcome.track } } : {}),
       });
       if (!started) {
         showCapsuleNotice({
@@ -1479,8 +1576,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   ) => {
     const text = (overrideText ?? input).trim();
     if (!text || loading || !settings.assistantEnabled) return;
-    const dedupeSig = stripAccentsLower(text);
+    const dedupeSig = stripAccentsLower(text).replace(/\\s+/g, ' ').trim();
     if (inFlightSendKeyRef.current === dedupeSig) return;
+    const now = Date.now();
+    const recentSend = recentSendRef.current;
+    if (recentSend?.signature === dedupeSig && now - recentSend.at < 4500) {
+      console.info('[VL-ASSISTANT-DUPLICATE-SUPPRESSED]', { source: sendOpts?.source || 'text' });
+      return;
+    }
+    recentSendRef.current = { signature: dedupeSig, at: now };
     inFlightSendKeyRef.current = dedupeSig;
     clearFollowUpTimer();
     lastUserTranscriptRef.current = text;
@@ -3473,6 +3577,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     fromWakeWord?: boolean;
     continuousFollowUp?: boolean;
   }) => {
+    // A long-press, wake-word callback, and follow-up timer can arrive close
+    // together. Never create a second native SpeechRecognizer session while
+    // this tab already owns an active command-recognition session.
+    if (isActivelyListeningRef.current || recognitionRef.current) return;
     clearFollowUpTimer();
     if (!opts?.continuousFollowUp) {
       userManuallyStoppedMicRef.current = false;
@@ -4193,6 +4301,48 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             <span>Xóa khung chat</span>
           </button>
         </div>
+        {(mediaSnapshot.video.currentTrack || mediaSnapshot.music.currentTrack) && (
+          <div className="space-y-2 rounded-2xl border border-white/70 bg-white/35 p-2.5 shadow-sm dark:border-white/10 dark:bg-slate-900/25">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[10px] font-extrabold tracking-wide app-text-muted">NỘI DUNG ĐÃ PHÁT · CHẠM ĐỂ MỞ LẠI</span>
+            </div>
+            {mediaSnapshot.video.currentTrack && (
+              <button type="button" onClick={() => {
+                  onSetAssistantMediaSafeMode(false);
+                  onSetWebMediaPlayerVisible(true);
+                  setShowMiniBrowser(false);
+                  onNavigateTab('web', { assistantMovieSession: true });
+                  resumeVideo(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl border border-white/70 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:border-white/10 dark:bg-slate-800/55">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-700 text-white shadow-md"><Film className="h-5 w-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-extrabold">{mediaSnapshot.video.currentTrack.title}</span>
+                  <span className="mt-0.5 block truncate text-[10px] app-text-muted">Phim · {Math.floor(mediaSnapshot.video.currentTimeSec / 60)}:{String(Math.floor(mediaSnapshot.video.currentTimeSec % 60)).padStart(2, '0')} · {mediaSnapshot.video.isPlaying ? 'Đang phát' : 'Đã tạm dừng'}</span>
+                </span>
+                <PlayCircle className="h-6 w-6 shrink-0 text-violet-600" />
+              </button>
+            )}
+            {mediaSnapshot.music.currentTrack && (
+              <button type="button" onClick={() => {
+                  onSetAssistantMediaSafeMode(false);
+                  onSetWebMediaPlayerVisible(true);
+                  setShowMiniBrowser(true);
+                  onNavigateTab('web');
+                  setMediaViewMode('mini');
+                  resumeMusic(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl border border-white/70 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:border-white/10 dark:bg-slate-800/55">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-md"><Music2 className="h-5 w-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-extrabold">{mediaSnapshot.music.currentTrack.title}</span>
+                  <span className="mt-0.5 block truncate text-[10px] app-text-muted">Nhạc · {Math.floor(mediaSnapshot.music.currentTimeSec / 60)}:{String(Math.floor(mediaSnapshot.music.currentTimeSec % 60)).padStart(2, '0')} · {mediaSnapshot.music.isPlaying ? 'Đang phát' : 'Đã tạm dừng'}</span>
+                </span>
+                <PlayCircle className="h-6 w-6 shrink-0 text-violet-600" />
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {quickPrompts.map((prompt) => (
             <button
@@ -4210,12 +4360,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           ref={chatScrollContainerRef}
           onScroll={(event) => {
             const pane = event.currentTarget;
-            shouldAutoScrollChatRef.current =
-              pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 72;
+            shouldAutoScrollChatRef.current = pane.scrollTop <= 72;
           }}
           className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 pb-2"
         >
-          {messages.map((msg) => (
+          {[...messages].reverse().map((msg) => (
             <div
               key={msg.id}
               className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -4226,6 +4375,65 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                 }`}
               >
                 <p className="leading-relaxed whitespace-pre-line">{msg.text}</p>
+
+                {msg.mediaPlayback?.kind === 'music' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const saved = msg.mediaPlayback!;
+                      const current = getMediaPlayerState().music;
+                      const sameTrack = current.currentTrack?.id === saved.track.id;
+                      onSetAssistantMediaSafeMode(false);
+                      setActiveEmbed(null);
+                      setShowMiniBrowser(false);
+                      onSetWebMediaPlayerVisible(false);
+                      if (!sameTrack) {
+                        const queue = saved.queue?.length ? saved.queue : [saved.track];
+                        const restored = playMusicTrackList(queue, saved.currentIndex ?? 0, { viewMode: 'full' });
+                        if (!restored) return;
+                      } else {
+                        setMediaViewMode('full');
+                      }
+                      onOpenDedicatedMediaPlayer('music');
+                      if (!sameTrack) {
+                        void new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+                          .then(() => { resumeMusic(false); });
+                      }
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl border border-violet-300/50 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:bg-slate-800/55"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-700 text-white"><Music2 className="h-5 w-5" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-extrabold">{msg.mediaPlayback.track.title}</span>
+                      <span className="block truncate text-[10px] app-text-muted">Nhạc đã lưu · Chạm để mở trình phát</span>
+                    </span>
+                    <PlayCircle className="h-6 w-6 shrink-0 text-violet-600" />
+                  </button>
+                )}
+
+                {msg.mediaPlayback?.kind === 'movie' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSetAssistantMediaSafeMode(false);
+                      closeAndStopMedia();
+                      setActiveEmbed(null);
+                      setShowMiniBrowser(false);
+                      onSetWebMediaPlayerVisible(true);
+                      onNavigateTab('web', { assistantMovieSession: true });
+                      const restored = playVideoTrackList([msg.mediaPlayback!.track], 0);
+                      if (restored) resumeVideo(true);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl border border-violet-300/50 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:bg-slate-800/55"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-700 text-white"><Film className="h-5 w-5" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-extrabold">{msg.mediaPlayback.track.title}</span>
+                      <span className="block truncate text-[10px] app-text-muted">Phim đã lưu · Chạm để phát lại ngay</span>
+                    </span>
+                    <PlayCircle className="h-6 w-6 shrink-0 text-violet-600" />
+                  </button>
+                )}
 
                 {msg.actionSummary && (
                   <p className="text-xs font-bold opacity-90 flex items-center gap-2 pt-1.5 border-t border-white/30">

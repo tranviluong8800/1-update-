@@ -60,7 +60,7 @@ assert.ok(audioCoordinator.includes('params.putInt(TextToSpeech.Engine.KEY_PARAM
   'Assistant and legacy notification TTS must share the same explicit Android output stream and configured gain.');
 assert.ok(audioManager.includes('const DUCK_MULTIPLIER = 0.2')
   && audioManager.includes('getEffectiveMediaVolume()')
-  && audioManager.includes('controller?.applyEffectiveVolume(this.getEffectiveMediaVolume())'),
+  && audioManager.includes("this.controllers.get(this.activeMediaKind || 'music')?.applyEffectiveVolume(this.getEffectiveMediaVolume())"),
   'The 20% duck multiplier must affect only registered app media playback, not the native TTS gain.');
 assert.ok(app.includes('volume: settings.assistantVolume')
   && app.includes('nativeSyncNotificationTtsConfig'),
@@ -77,6 +77,10 @@ const plugin = readFileSync(
 );
 const media3 = readFileSync(
   resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java'),
+  'utf8',
+);
+const videoMedia3 = readFileSync(
+  resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java'),
   'utf8',
 );
 const historyUi = readFileSync(resolve(process.cwd(), 'src/components/TabHistory.tsx'), 'utf8');
@@ -120,8 +124,7 @@ assert.ok(appTypes.includes('unansweredReplyReminderPackages?: string[]')
   && appTypes.includes('unanswered_message?: boolean'),
   'The reminder allowlist and group toggle must be persisted in application settings.');
 assert.ok(historyUi.includes('onMarkSuggestionReplied')
-  && historyUi.includes('Đã trả lời')
-  && historyUi.includes('Đã xác nhận trả lời'),
+  && historyUi.includes('Đã xử lý'),
   'History must let the user confirm a message has been answered without guessing from notification dismissal.');
 assert.ok(app.includes("status: 'replied' as const")
   && app.includes('Người dùng xác nhận đã trả lời'),
@@ -133,8 +136,10 @@ assert.ok(audioCoordinator.includes('NotificationTtsQueue.isSpeakingOrEchoCooldo
 assert.ok(notificationTts.includes('coordinator.isAssistantSpeechActive()')
   && notificationTts.includes('coordinator.isCommandMicBusy()'),
   'Notification Reader TTS must wait for active Assistant speech and command listening.');
-assert.ok(media3.includes('coordinator.setMediaPlayingState(mediaIsPlaying)')
-  && media3.includes('coordinator.setMediaPlayingState(false)'),
+assert.ok(media3.includes('coordinator.setMediaPlayingState(mediaIsPlaying || isOtherMediaServicePlaying())')
+  && videoMedia3.includes('coordinator.setMediaPlayingState(mediaIsPlaying || isOtherMediaServicePlaying())')
+  && media3.includes('coordinator.setMediaPlayingState(isOtherMediaServicePlaying())')
+  && videoMedia3.includes('coordinator.setMediaPlayingState(isOtherMediaServicePlaying())'),
   'Media3 playback and service teardown must update the shared assistant audio coordinator.');
 assert.ok(listenerNative.includes('markRecentNotificationAssistantWorkBackgroundHandled')
   && listenerNative.includes('"assistantWorkBackgroundHandled"'),
@@ -185,10 +190,11 @@ assert.ok(repeatWorker.includes('PERIODIC_WORK_TAG')
   && listenerNative.includes('cancelAllWorkByTag(UnansweredMessageReminderWorker.PERIODIC_WORK_TAG)'),
   'Disabling repeats must cancel periodic work without cancelling the pending 10-minute first reminder.');
 assert.ok(repeatWorker.includes('manager.notify(notificationKey, notificationId')
-  && listenerNative.includes('reason == REASON_CLICK')
+  && listenerNative.includes('Opening/reading a source notification is NOT equivalent to replying.')
+  && !listenerNative.includes('cancelUnansweredMessageReminder(getApplicationContext(), reminderKey)')
   && app.includes('cancelUnansweredMessageReminder?.({ notificationKey: conversationKey })')
   && app.includes('const conversationKey = senderKey'),
-  'Opening a reminder or explicitly confirming the reply must stop that message repeat cycle.');
+  'Opening or reading a source message must keep reminders active; only explicit confirmation must stop the conversation repeat cycle.');
 assert.ok(historyUi.includes('installedApps')
   && historyUi.includes('profileLabel')
   && historyUi.includes('isClone')

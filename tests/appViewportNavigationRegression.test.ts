@@ -15,7 +15,7 @@ const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf
 const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 
-assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
+assert.ok(app.includes('app-main-scroll-region relative isolate flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
 assert.ok(!app.includes('app-main-scroll-region-nav-hidden'),
   'Hiding the bottom navigation must not resize the shared scroll viewport during a gesture.');
@@ -47,9 +47,22 @@ assert.ok(!css.includes('app-main-scroll-region-nav-hidden'),
   'The hidden navigation must not trigger a max-height layout change in the shared viewport.');
 assert.ok(css.includes('position: fixed !important') && css.includes('bottom: 0 !important'),
   'The nav positioning must be immune to conflicting normal-flow styles.');
-assert.ok(css.includes('.app-canvas > main.app-main-scroll-region.vl-bottom-nav-reclaimed')
-  && css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px)) !important'),
-  'Auto-hidden 7-tab navigation must reclaim only its reserved bottom strip while preserving the safe-top inset.');
+assert.ok(!app.includes("bottomNavAutoHidden ? 'vl-bottom-nav-reclaimed' : ''"),
+  'Hiding the 7-tab dock must not change the shared main viewport class.');
+assert.ok(!css.includes('.app-canvas > main.app-main-scroll-region.vl-bottom-nav-reclaimed'),
+  'Hiding the 7-tab dock must never expand or resize the shared main viewport.');
+assert.ok(
+  miniBrowser.includes("fullScreenMode\n          ? 'h-[calc(100dvh-var(--content-safe-top,44px)-var(--vl-bottom-nav-height,110px))] min-h-0'\n          : expanded"),
+  'The native browser viewport must keep the same nav-reserved height while the dock hides or shows.');
+assert.ok(
+  miniBrowser.includes("hideBottomActions ? 'invisible pointer-events-none' : ''")
+    && !miniBrowser.includes('{!hideBottomActions && <div className="vl-web-bottom-actions'),
+  'Hiding browser action buttons must retain their layout slot and never resize the native WebView viewport.');
+assert.match(app,
+  /if \(direction === 'up'\) hideBottomNav\(\);\s*else showBottomNav\(\);/,
+  'Upward swipe must still hide the dock and downward swipe must still reveal it.');
+assert.match(app, /onContentSwipe=\{handleBottomNavVerticalSwipe\}/,
+  'Native WebView vertical-swipe events must remain connected to the dock visibility handler.');
 assert.ok(css.includes('max-height: 100dvh !important'),
   'Web video fullscreen must reclaim the viewport height reserved for the hidden nav.');
 assert.ok(css.includes('bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;'),

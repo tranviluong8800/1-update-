@@ -106,9 +106,9 @@ const directNativeCommandEnd = videoEngine.indexOf('\n    if (command.type === \
 assert.ok(directNativeCommandStart >= 0 && directNativeCommandEnd > directNativeCommandStart,
   'Direct Media3 playback must have its own command-routing branch before the iframe-only handler.');
 const directNativeCommandBlock = videoEngine.slice(directNativeCommandStart, directNativeCommandEnd);
-assert.ok(directNativeCommandBlock.includes('nativeControlMusicPlayback(command.type'),
+assert.ok(directNativeCommandBlock.includes('nativeControlVideoPlayback(command.type'),
   'React play/pause controls must reach the shared Media3 session for direct video.');
-assert.ok(directNativeCommandBlock.includes("nativeControlMusicPlayback('seek'") &&
+assert.ok(directNativeCommandBlock.includes("nativeControlVideoPlayback('seek'") &&
   directNativeCommandBlock.includes('positionMs: Math.max(0, Math.round(command.seconds * 1000))'),
   'React seek controls must reach the shared Media3 session for direct video.');
 assert.ok(directNativeCommandBlock.includes('audioTaskManager.notifyMediaPlaybackState'),
@@ -132,8 +132,12 @@ assert.ok(assistantMedia.includes("playOrSearchMedia(query, 'music'"),
   'Assistant music requests must use the shared media search/playback pipeline.');
 assert.ok(!assistantMedia.includes('youtube.com/results?search_query='),
   'Assistant requests must not stop at a YouTube search page.');
-assert.ok(assistantMedia.includes("kind === 'movie'") && assistantMedia.includes("onSetWebMediaPlayerVisible(true)"),
-  'Assistant movie requests must expose the existing in-app player UI.');
+assert.ok(assistantMedia.includes("kind === 'movie'")
+  && assistantMedia.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && !assistantMedia.includes("onNavigateTab('web'")
+  && !assistantMedia.includes('onSetWebMediaPlayerVisible(true)')
+  && assistantMedia.includes('target: \'standalone-oneplay-inline\', fullscreen: false'),
+  'Assistant movie requests must open independent inline OnePlay without selecting Web or entering fullscreen.');
 
 const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const playSearchStart = mediaStore.indexOf('export async function playOrSearchMedia(');
@@ -148,9 +152,11 @@ const musicEngine = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8')
 assert.ok(musicEngine.includes('if (isNativeAndroid() && track.fullTrackAudioUrl)') &&
   musicEngine.includes('nativeStartMusicPlayback({'),
   'Android assistant music with a verified full audio stream must enter Native Media3.');
-assert.ok(musicEngine.includes('track.youtubeVideoId && isNativeAndroid()') &&
-  musicEngine.includes('an authorized direct audio URL') && musicEngine.includes('only Media3 fullTrackAudioUrl may own background audio'),
-  'YouTube-only music must not be mislabeled as native background audio or mounted in an Android IFrame.');
+assert.ok(musicEngine.includes('Official YouTube IFrame remains the in-app source on Android and web') &&
+  musicEngine.includes('YouTube IDs are never treated as audio URLs or sent to Media3') &&
+  musicEngine.includes('nativeSetWebViewMediaPlaybackActive(true)') &&
+  musicEngine.includes('nativeIsAppInForeground()'),
+  'YouTube-only Android music must remain inside the app while using the native background media lease and lifecycle recovery.');
 
 const assistantVideoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 assert.ok(assistantVideoEngine.includes('if (isNativeAndroid() && track.directPlaybackUrl)') &&
@@ -160,10 +166,13 @@ assert.ok(assistantVideoEngine.includes('if (!track.youtubeVideoId)') &&
   assistantVideoEngine.includes('loadYouTubeIframeApi()'),
   'YouTube-only video must use the official IFrame fallback and not claim Native Media3 playback.');
 
-const nativeMedia = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
-assert.ok(nativeMedia.includes('ACTION_START_VIDEO') && nativeMedia.includes('startDirectVideo(intent)'),
-  'Direct video must be accepted by the shared Native Media3 service.');
-assert.ok(nativeMedia.includes('startMusicQueue(intent)') &&
-  nativeMedia.includes('replaceQueue(accepted, mediaItems, queueIndex, "music", true)'),
-  'Authorized full music tracks must be started by the shared Native Media3 service.');
+const nativeMedia = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java', 'utf8');
+const nativeMusicMedia = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+assert.ok(nativeMedia.includes('ACTION_START_VIDEO') && nativeMedia.includes('startDirectVideo(intent)')
+  && nativeMedia.includes('vl_native_video_state'),
+  'Direct video must be accepted and persisted by its dedicated Native Media3 service.');
+assert.ok(nativeMusicMedia.includes('startMusicQueue(intent)') &&
+  nativeMusicMedia.includes('replaceQueue(accepted, mediaItems, queueIndex, "music", true, requestedPositionMs)')
+  && !nativeMusicMedia.includes('ACTION_START_VIDEO'),
+  'Authorized full music tracks must be started by the independent music-only Media3 service and restore their saved position.');
 console.log('Assistant music/video to Media3 routing: 8 assertions passed.');

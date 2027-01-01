@@ -54,6 +54,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.media:media:$androidxMediaVersion"
+    // Modern WebView APIs for document-start media tracking across embedded frames.
+    implementation "androidx.webkit:webkit:1.18.0"
 
     // One Media3 player shared by music and direct video streams.
     def media3Version = "1.11.2"

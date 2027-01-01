@@ -24,8 +24,8 @@ assert.match(app, /window\.removeEventListener\('touchcancel', onTouchCancel, tr
   'Touch listeners must all be removed when the active tab changes or the component unmounts.');
 assert.match(app, /setSessionTabRestored\(true\);\s*showBottomNavTemporarily\(\);/,
   'Selecting a tab must reveal the navigation and restart its 3-second idle timer.');
-assert.match(app, /keyboardOffset > 100 \|\| bottomNavAutoHidden/,
-  'The existing keyboard-hide behavior must remain intact.');
+assert.match(app, /keyboardOffset > 100 \|\| \(bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay'\)/,
+  'The keyboard still hides the dock; OnePlay keeps the dock visible while related videos scroll.');
 assert.match(app, /className=\{\`vl-bottom-nav lg:hidden z-40/,
   'The existing 7-tab mobile Liquid Glass navigation markup must be retained.');
 
@@ -33,7 +33,7 @@ assert.doesNotMatch(app, /main\.style\.(?:transform|willChange)|requestAnimation
   'Horizontal tab swipe must not transform the entire heavy main/WebView scroll container.');
 assert.doesNotMatch(app, /tabSlideDir|tab-slide-left|tab-slide-right/,
   'Tab changes must not animate the entire main scroll viewport.');
-assert.match(app, /const TAB_SWIPE_THRESHOLD_PX = 96[\s\S]*?const handleMainTouchEnd/,
+assert.match(app, /const TAB_SWIPE_THRESHOLD_PX = 64[\s\S]*?const handleMainTouchEnd/,
   'Horizontal swipe recognition and its deliberate threshold must remain active.');
 assert.doesNotMatch(app, /vl-bottom-nav-reserved-hidden/,
   'Hiding the dock must not resize the shared content viewport and trigger layout reflow.');

@@ -73,12 +73,12 @@ const PROACTIVE_GROUP_ORDER: ProactiveNotifGroup[] = [
 ];
 
 const STATUS_LABELS: Record<ProactiveNotifStatus, string> = {
-  pending: 'Chờ xác nhận',
-  deferred: 'Hẹn nhắc lại sau',
+  pending: 'Chưa xử lý',
+  deferred: 'Chờ xử lý',
   ordered: 'Đã mở tạo đơn',
   reminded: 'Đã lưu khách & nhắc lịch',
   dismissed: 'Đã bỏ qua',
-  replied: 'Đã xác nhận trả lời',
+  replied: 'Đã xử lý',
 };
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => h);
@@ -933,7 +933,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                           className="btn-glass-secondary min-h-[42px] px-3 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                         >
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
-                          Đã trả lời
+                          Đã xử lý
                         </button>
                       )}
 
@@ -943,7 +943,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                           onClick={() => onDeferSuggestion(sug.id)}
                           className="btn-glass-secondary min-h-[42px] px-3 text-xs font-bold cursor-pointer"
                         >
-                          Để em nhắc lại sau
+                          Chờ xử lý
                         </button>
                       )}
 

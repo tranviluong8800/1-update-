@@ -34,17 +34,20 @@ assert.ok(stageMatch[1].includes('position: absolute !important;')
   'Generic fullscreen stage must retain its original black backing.');
 assert.ok(tabWeb.includes('vl-video-fullscreen-shell'),
   'TabWeb must continue to apply the fullscreen shell to the active player');
-const popupClass = tabWeb.match(/: videoPopupOpen\s*\?\s*'([^']+)'/);
-assert.ok(popupClass, 'The Popup button must have a dedicated floating-player layout.');
-assert.ok(popupClass[1].includes('fixed left-1/2 top-[46%]')
-  && popupClass[1].includes('w-[min(92vw,440px)]')
-  && popupClass[1].includes('max-h-[76dvh]')
-  && popupClass[1].includes('rounded-[24px]'),
-  'Popup must open as a bounded floating mini-player, not a full-screen panel.');
-assert.doesNotMatch(popupClass[1], /inset-0|w-screen|h-\[100dvh\]/,
-  'Popup must never occupy the full app viewport.');
-assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px))'),
-  'The floating popup must remain draggable while preserving its centered anchor.');
+const popupClassStart = tabWeb.indexOf("videoPopupCollapsed\n                ? 'fixed bottom-24");
+assert.ok(popupClassStart >= 0, 'The collapsed Popup state must have a dedicated floating-player layout.');
+const popupClass = tabWeb.slice(popupClassStart, tabWeb.indexOf("\n                : (standalonePlayerMode", popupClassStart));
+assert.ok(popupClass.includes('fixed bottom-24')
+  && popupClass.includes('max-w-[calc(100vw-24px)]')
+  && popupClass.includes('rounded-[16px]')
+  && tabWeb.includes('width: ${videoMiniPlayerWidth}px')
+  && tabWeb.includes('Math.min(460, window.innerWidth - 24)'),
+  'Collapsed Popup must use a responsive viewport bound and a live, user-adjustable mini-player width.');
+assert.doesNotMatch(popupClass, /inset-0|w-screen|h-\[100dvh\]/,
+  'Collapsed Popup must never occupy the full app viewport.');
+assert.ok(tabWeb.includes("'translate(calc(-50% + ' + d.x + 'px), calc(-50% + ' + d.y + 'px))'")
+  && tabWeb.includes("'translate(calc(-50% + ' + d.x + 'px), ' + d.y + 'px)'"),
+  'The floating popup must remain draggable on both axes in collapsed and centered modes.');
 
 
 assert.doesNotMatch(tabWeb, /if\s*\(videoFullscreen\s*&&\s*videoFullscreenControlsVisible\)/,
@@ -56,8 +59,11 @@ assert.ok(mainActivity.includes('setImmersiveVideoMode(boolean enabled'),
   'Android must still own immersive bars and orientation for fullscreen video.');
 const videoSurfaceSource = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
 assert.ok(videoSurfaceSource.includes('nativeSetImmersiveVideoMode(true)')
-  && videoSurfaceSource.includes('nativeSetVideoOrientation(\'landscape\')'),
-  'The single app-WebView player must retain native immersive fullscreen and landscape rotation.');
+  && videoSurfaceSource.includes("nativeSetVideoOrientation(lockLandscape ? 'landscape' : 'auto')")
+  && videoSurfaceSource.includes('nativeSetVideoKeepScreenOn(keepScreenOn)')
+  && tabWeb.includes('lockLandscape={videoLockLandscape}')
+  && tabWeb.includes('keepScreenOn={videoKeepScreenOn}'),
+  'The single app-WebView player must retain immersive fullscreen and synchronize the user-selected landscape and keep-awake settings.');
 assert.doesNotMatch(videoSurfaceSource, /vl-native-youtube-underlay-active|nativeYouTubeFullscreen/,
   'Fullscreen must not make the app WebView transparent to reveal a second YouTube WebView.');
 assert.ok(tabWeb.includes('singleWebViewYouTube: isNativeAndroid()')
@@ -77,8 +83,13 @@ for (const [mode, label] of [
   ['stretch', 'Kéo giãn'],
   ['original', 'Nguyên tỷ lệ'],
 ] as const) {
-  assert.ok(tabWeb.includes(`<option value="${mode}"`),
+  assert.ok(tabWeb.includes(`['${mode}', '${label}']`),
     `Fullscreen display menu must offer ${label}.`);
+  assert.ok(tabWeb.includes('data-video-display-option={mode}')
+    && tabWeb.includes('role="menuitemradio"')
+    && tabWeb.includes('setVideoDisplayMode(mode)')
+    && tabWeb.includes("localStorage.setItem('vl_video_display_mode', mode)"),
+    `Fullscreen ${label} option must be an accessible choice that updates and persists the actual display mode.`);
   assert.ok(css.includes(`data-video-display="${mode}"`),
     `Fullscreen ${label} mode must have an actual iframe sizing rule.`);
 }

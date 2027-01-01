@@ -34,13 +34,20 @@ assert.ok(
   browser.includes('className="flex flex-col flex-1 min-h-0 overflow-y-auto relative bg-white/35 dark:bg-slate-950/35"'),
   'The browser content viewport must be a flex column so the native WebView slot expands to the available page height.',
 );
+const mediaRequestStart = assistant.indexOf('const runAssistantMediaRequest = async');
+const mediaRequestEnd = assistant.indexOf('const speakAndGlow =', mediaRequestStart);
+const mediaRequest = assistant.slice(mediaRequestStart, mediaRequestEnd);
+const musicRequestStart = mediaRequest.indexOf("if (kind === 'music') {");
+const movieRequestStart = mediaRequest.indexOf('// Movie requests open the app-owned OnePlay route', musicRequestStart);
+const musicRequest = mediaRequest.slice(musicRequestStart, movieRequestStart);
 assert.ok(
-  assistant.includes("await playOrSearchMedia(query, 'music', {")
-    && assistant.includes('openSearchAutomatically: false')
-    && assistant.includes('openFull: true')
-    && assistant.includes('onSetWebMediaPlayerVisible(true)')
-    && assistant.includes('setShowMiniBrowser(true)'),
-  'Voice song requests must use the existing in-app player instead of only navigating to YouTube search results.',
+  mediaRequestStart >= 0 && musicRequestStart >= 0 && movieRequestStart > musicRequestStart
+    && musicRequest.includes("await playOrSearchMedia(query, 'music', {")
+    && musicRequest.includes('openSearchAutomatically: false')
+    && musicRequest.includes('openFull: true')
+    && musicRequest.includes("onOpenDedicatedMediaPlayer('music')")
+    && !musicRequest.includes("onNavigateTab('web'"),
+  'Voice song requests must use the dedicated Music player without navigating to the Web tab.',
 );
 assert.ok(
   mediaPlayer.includes('autoplay: 1') && mediaPlayer.includes('e.target.playVideo()'),
@@ -66,14 +73,14 @@ assert.ok(
 
 
 assert.ok(
-  app.includes("transform: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden")
-    && app.includes("opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1")
-    && app.includes("visibility: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible'")
-    && app.includes("pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto'"),
-  'All inline styles must hide the 7-tab bar and disable its hit area during browser fullscreen; CSS class alone is overridden by inline styles.',
+  app.includes("transform: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay')")
+    && app.includes("opacity: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 0 : 1")
+    && app.includes("visibility: webBrowserFullScreen || keyboardOffset > 100 ? 'hidden' : 'visible'")
+    && app.includes("pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 'none' : 'auto"),
+  'Fullscreen and keyboard hide the dock; swipe auto-hide uses transform/opacity so its exit animation is not cut off.',
 );
 assert.ok(
-  app.includes("aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden || undefined}"),
+  app.includes("aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') || undefined}"),
   'The 7-tab bar must be removed from accessibility interaction while browser fullscreen is active.',
 );
 assert.ok(
