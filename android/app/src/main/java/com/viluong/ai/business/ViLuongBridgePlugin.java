@@ -2357,6 +2357,10 @@ public class ViLuongBridgePlugin extends Plugin {
             boolean active = track != null;
             ret.put("channel", channel);
             ret.put("active", active);
+            // "active" means a persisted queue item exists; it does not prove the
+            // MediaSessionService process is alive. JS must not reuse a stale queue
+            // after Android has destroyed the foreground service.
+            ret.put("serviceRunning", NativeMusicPlaybackService.isServiceRunning());
             ret.put("trackId", active ? track.optString("id", "") : "");
             ret.put("title", active ? track.optString("title", "") : "");
             ret.put("artist", active ? track.optString("artist", "") : "");
