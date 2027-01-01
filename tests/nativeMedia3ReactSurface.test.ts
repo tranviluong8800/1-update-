@@ -9,9 +9,11 @@ const bridgeHelper = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const nativeActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 
 const openStart = plugin.indexOf('public void openNativeVideoPlayer(PluginCall call)');
+const pickerStart = plugin.indexOf('public void pickLocalVideoFromStorage(PluginCall call)');
 const boundsStart = plugin.indexOf('public void updateNativeVideoSurfaceBounds(PluginCall call)');
-assert.ok(openStart >= 0 && boundsStart > openStart);
-const openMethod = plugin.slice(openStart, boundsStart);
+const openMethodEnd = pickerStart > openStart ? pickerStart : boundsStart;
+assert.ok(openStart >= 0 && openMethodEnd > openStart && boundsStart > openMethodEnd);
+const openMethod = plugin.slice(openStart, openMethodEnd);
 assert.ok(openMethod.includes('NativeMusicPlaybackService'));
 assert.ok(openMethod.includes('NativeMusicPlaybackService.ACTION_START_VIDEO'));
 assert.ok(!openMethod.includes('NativeVideoPlayerActivity'));
