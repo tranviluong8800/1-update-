@@ -25,6 +25,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -74,6 +75,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     private TextView gestureHint;
     private TextView speedBadge;
     private SeekBar seekBar;
+    private View settingsOverlay;
 
     private MediaController controller;
     private ListenableFuture<MediaController> controllerFuture;
@@ -967,39 +969,164 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private void showPlayerSettings() {
+        if (settingsOverlay != null) {
+            settingsOverlay.setVisibility(View.VISIBLE);
+            return;
+        }
         final android.content.SharedPreferences prefs =
             getSharedPreferences("vl_native_player_settings", MODE_PRIVATE);
-        final String[] options = {
-            "Tự ẩn thanh điều khiển sau 3,5 giây",
-            "Giữ màn hình sáng khi xem",
-            "Bật điều khiển bằng cử chỉ",
-            "Tự động phát lại video hiện tại"
+
+        FrameLayout scrim = new FrameLayout(this);
+        scrim.setBackgroundColor(0x66030A18);
+        scrim.setClickable(true);
+        scrim.setOnClickListener(v -> closePlayerSettings());
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(18), dp(16));
+        GradientDrawable glass = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0xF02B4770, 0xE91B244B, 0xF00C172B}
+        );
+        glass.setCornerRadius(dp(26));
+        glass.setStroke(dp(1), 0x99A8D8FF);
+        panel.setBackground(glass);
+        panel.setElevation(dp(24));
+        panel.setOnClickListener(v -> {});
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView gear = label("⚙", 27);
+        gear.setTextColor(0xFFFF496B);
+        header.addView(gear, new LinearLayout.LayoutParams(dp(42), dp(44)));
+        TextView heading = label("CÀI ĐẶT TRÌNH PHÁT", 16);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView close = button("✕");
+        close.setBackground(rubySettingsBackground());
+        close.setOnClickListener(v -> closePlayerSettings());
+        header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        panel.addView(header);
+
+        TextView sub = label("LIQUID GLASS  ·  RUBY EDITION", 10);
+        sub.setTextColor(0xFFB9C9E8);
+        sub.setPadding(dp(4), dp(2), 0, dp(12));
+        panel.addView(sub);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(0, dp(4), 0, dp(8));
+        addSettingsSection(content, "PHÁT VIDEO");
+        addRubySetting(content, prefs, "Tự ẩn thanh điều khiển", "auto_hide_controls", true,
+            enabled -> { if (enabled) scheduleHideControls(); else handler.removeCallbacks(hideControls); });
+        addRubySetting(content, prefs, "Giữ màn hình sáng", "keep_screen_on", true,
+            enabled -> { if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
+        addRubySetting(content, prefs, "Tự động phát lại video", "repeat_video", false, null);
+        addSettingsSection(content, "ĐIỀU KHIỂN");
+        addRubySetting(content, prefs, "Điều khiển bằng cử chỉ", "gesture_controls", true, null);
+        addSettingsSection(content, "TIỆN ÍCH");
+        addSettingsAction(content, "Hẹn giờ tắt phát", "Chọn thời gian  ›", this::showSleepTimerMenu);
+        addSettingsAction(content, "Âm thanh và phụ đề", "Thiết lập  ›", this::showAudioSubtitleMenu);
+        addSettingsAction(content, "Thông tin video", "Xem chi tiết  ›", this::showVideoInfo);
+        scroll.addView(content);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+            Math.min(dp(430), Math.round(getResources().getDisplayMetrics().widthPixels * 0.43f)),
+            -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        panelParams.setMargins(0, dp(8), dp(8), dp(8));
+        scrim.addView(panel, panelParams);
+        settingsOverlay = scrim;
+        root.addView(settingsOverlay, new FrameLayout.LayoutParams(-1, -1));
+        handler.removeCallbacks(hideControls);
+    }
+
+    private interface SettingChanged { void onChanged(boolean enabled); }
+
+    private void addSettingsSection(LinearLayout parent, String title) {
+        TextView section = label(title, 11);
+        section.setTextColor(0xFF9DC5FF);
+        section.setTypeface(null, android.graphics.Typeface.BOLD);
+        section.setPadding(dp(4), dp(14), 0, dp(5));
+        parent.addView(section);
+    }
+
+    private void addRubySetting(LinearLayout parent,
+            android.content.SharedPreferences prefs, String title, String key,
+            boolean defaultValue, @Nullable SettingChanged callback) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(8), dp(8), dp(8));
+        GradientDrawable rowBg = new GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{0x553D6594, 0x33222D50});
+        rowBg.setCornerRadius(dp(14));
+        rowBg.setStroke(dp(1), 0x447FB6F5);
+        row.setBackground(rowBg);
+        TextView name = label(title, 13);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView toggle = button("");
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(dp(66), dp(34));
+        toggleParams.setMargins(dp(8), 0, 0, 0);
+        row.addView(toggle, toggleParams);
+        Runnable render = () -> {
+            boolean enabled = prefs.getBoolean(key, defaultValue);
+            toggle.setText(enabled ? "BẬT" : "TẮT");
+            toggle.setTextColor(Color.WHITE);
+            toggle.setBackground(enabled ? rubySettingsBackground() : inactiveToggleBackground());
         };
-        final String[] keys = {
-            "auto_hide_controls", "keep_screen_on", "gesture_controls", "repeat_video"
-        };
-        boolean[] checked = new boolean[] {
-            prefs.getBoolean(keys[0], true),
-            prefs.getBoolean(keys[1], true),
-            prefs.getBoolean(keys[2], true),
-            prefs.getBoolean(keys[3], false)
-        };
-        AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle("⚙  CÀI ĐẶT TRÌNH PHÁT")
-            .setMultiChoiceItems(options, checked, (d, which, isChecked) -> {
-                prefs.edit().putBoolean(keys[which], isChecked).apply();
-                if (which == 0) {
-                    if (isChecked) scheduleHideControls();
-                    else handler.removeCallbacks(hideControls);
-                } else if (which == 1) {
-                    if (isChecked) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                }
-            })
-            .setPositiveButton("Tính năng khác", (d, which) -> showMorePlayerSettings())
-            .setNegativeButton("Đóng", null)
-            .create();
-        dialog.show();
+        toggle.setOnClickListener(v -> {
+            boolean enabled = !prefs.getBoolean(key, defaultValue);
+            prefs.edit().putBoolean(key, enabled).apply();
+            render.run();
+            if (callback != null) callback.onChanged(enabled);
+        });
+        render.run();
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = dp(6);
+        parent.addView(row, rowParams);
+    }
+
+    private void addSettingsAction(LinearLayout parent, String title, String value, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(12), dp(10), dp(12));
+        GradientDrawable bg = new GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{0x553D6594, 0x33222D50});
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), 0x447FB6F5);
+        row.setBackground(bg);
+        TextView name = label(title, 13);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView detail = label(value, 11);
+        detail.setTextColor(0xFFB8D1FF);
+        row.addView(detail);
+        row.setClickable(true);
+        row.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(6);
+        parent.addView(row, params);
+    }
+
+    private void closePlayerSettings() {
+        if (settingsOverlay != null) {
+            root.removeView(settingsOverlay);
+            settingsOverlay = null;
+        }
+        setControlsVisible(true);
+    }
+
+    private GradientDrawable inactiveToggleBackground() {
+        GradientDrawable shape = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFF50627A, 0xFF253449}
+        );
+        shape.setCornerRadius(dp(12));
+        shape.setStroke(dp(1), 0xFF91A8C4);
+        return shape;
     }
 
     private void showMorePlayerSettings() {
