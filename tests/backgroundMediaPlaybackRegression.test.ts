@@ -16,7 +16,7 @@ for (const permission of [
 }
 
 for (const serviceName of ['NativeMusicPlaybackService', 'NativeVideoPlaybackService', 'WebViewMediaKeepAliveService']) {
-  const start = manifest.indexOf(`android:name=".\${serviceName}"`);
+  const start = manifest.indexOf(`android:name=".${serviceName}"`);
   assert.ok(start >= 0, `${serviceName} must be declared in AndroidManifest.xml`);
   const end = manifest.indexOf('/>', start);
   const block = manifest.slice(start, end >= 0 ? end : start + 1600);
