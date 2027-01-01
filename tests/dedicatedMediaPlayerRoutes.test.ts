@@ -22,6 +22,8 @@ assert.ok(musicRequest.includes("playOrSearchMedia(query, 'music'"), 'Music must
 assert.ok(musicRequest.includes("onOpenDedicatedMediaPlayer('music')"), 'Resolved songs must open the dedicated Music screen.');
 assert.ok(musicRequest.includes('resumeMusic(false)'), 'Assistant music requests must issue an explicit Play after the dedicated screen is shown.');
 assert.ok(musicRequest.includes('requestAnimationFrame'), 'Assistant music Play must wait for the dedicated screen hand-off.');
+assert.ok(assistant.includes('nativeSetWebViewMediaPlaybackActive') && musicRequest.includes('await nativeSetWebViewMediaPlaybackActive(true)'), 'Android WebView autoplay permission must be enabled before the assistant mounts the YouTube music iframe.');
+assert.ok(musicRequest.indexOf('await nativeSetWebViewMediaPlaybackActive(true)') < musicRequest.indexOf("playOrSearchMedia(query, 'music'"), 'The Android media gesture gate must open before music search results mount the player.');
 assert.ok(!musicRequest.includes("onNavigateTab('web')"), 'A music command must never navigate to Web.');
 assert.ok(movieRequest.includes("playOrSearchMedia(query, 'movie'"), 'Movie must use the shared video resolver.');
 assert.ok(movieRequest.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Resolved movies must open the dedicated OnePlay screen.');
