@@ -11,8 +11,8 @@ const nativeBridge = readFileSync(
 // Chat auto-scroll must stay inside its own scroll pane; scrollIntoView can move
 // ancestor WebView/tab viewports and cause the whole Assistant screen to jump.
 assert.match(tab, /const chatScrollContainerRef = useRef<HTMLDivElement>\(null\)/);
-assert.match(tab, /shouldAutoScrollChatRef\.current =\s*pane\.scrollHeight - pane\.scrollTop - pane\.clientHeight <= 72/);
-assert.match(tab, /pane\.scrollTop = pane\.scrollHeight/);
+assert.match(tab, /shouldAutoScrollChatRef\.current = pane\.scrollTop <= 72/);
+assert.match(tab, /pane\.scrollTop = 0/);
 assert.doesNotMatch(tab, /chatEndRef\.current\?\.scrollIntoView/);
 assert.doesNotMatch(tab, /scrollIntoView\(\{ behavior: 'smooth' \}\)/);
 
