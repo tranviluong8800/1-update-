@@ -288,12 +288,15 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             target.getCurrentPosition() > beforeHome);
 
         long beforeScreenOff = target.getCurrentPosition();
-        runShellCommand("input keyevent 223");
-        Thread.sleep(1_200L);
-        assertTrue(label + " must keep playing with the screen off", target.isPlaying());
-        assertTrue(label + " position must advance while the screen is off",
-            target.getCurrentPosition() > beforeScreenOff);
-        runShellCommand("input keyevent 224");
+        try {
+            runShellCommand("input keyevent 223");
+            Thread.sleep(1_200L);
+            assertTrue(label + " must keep playing with the screen off", target.isPlaying());
+            assertTrue(label + " position must advance while the screen is off",
+                target.getCurrentPosition() > beforeScreenOff);
+        } finally {
+            runShellCommand("input keyevent 224");
+        }
     }
 
     private void runShellCommand(String command) throws Exception {
@@ -314,7 +317,7 @@ public final class NativeMedia3PlaybackInstrumentedTest {
         video.putExtra("artist", "Vĩ Lương Test");
         video.putExtra("mimeType", "video/mp4");
         context.startForegroundService(video);
-        awaitPlaying(null, 20_000L);
+        awaitPlaying(videoController, null, 20_000L);
 
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             AtomicReference<PlayerView> playerViewRef = new AtomicReference<>();
