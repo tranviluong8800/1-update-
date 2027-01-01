@@ -775,10 +775,11 @@ public final class NativeVideoPlayerActivity extends Activity {
 
     private void scheduleHideControls() {
         handler.removeCallbacks(hideControls);
-        if (controlsVisible && !scrubbing
-                && getSharedPreferences("vl_native_player_settings", MODE_PRIVATE)
+        if (controlsVisible && !scrubbing) {
+            if (getSharedPreferences("vl_native_player_settings", MODE_PRIVATE)
                     .getBoolean("auto_hide_controls", true)) {
-            handler.postDelayed(hideControls, CONTROLS_HIDE_MS);
+                handler.postDelayed(hideControls, CONTROLS_HIDE_MS);
+            }
         }
     }
 
