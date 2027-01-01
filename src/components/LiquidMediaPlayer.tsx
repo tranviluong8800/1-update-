@@ -339,7 +339,16 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     musicPauseRequestedByInterruptRef.current = false;
     if (nativeMusicYoutubeLeaseRef.current) {
       nativeMusicYoutubeLeaseRef.current = false;
-      if (isNativeAndroid()) void nativeSetWebViewMediaPlaybackActive(false);
+      const activeMedia = getMediaPlayerState();
+      const videoOwnsMainWebViewLease = activeMedia.activeChannel === 'video'
+        && Boolean(activeMedia.video.currentTrack?.youtubeVideoId)
+        && (activeMedia.video.isPlaying || activeMedia.video.isLoading);
+      // Music and YouTube video share one main-WebView lease. When video has
+      // already taken ownership, cleaning up the previous music IFrame must not
+      // clear the video session's foreground flag or schedule its keep-alive stop.
+      if (isNativeAndroid() && !videoOwnsMainWebViewLease) {
+        void nativeSetWebViewMediaPlaybackActive(false);
+      }
     }
     const nativeSessionMayExist = Boolean(nativeMusicTrackIdRef.current);
     if (!preserveNativeTrack && isNativeAndroid() && (forceNativeStop || nativeSessionMayExist)) {
