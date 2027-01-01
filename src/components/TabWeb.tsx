@@ -1604,18 +1604,25 @@ export const TabWeb: React.FC<TabWebProps> = ({
             >
               {videoFullscreen && (
                 <>
+                  <span aria-label="ONE PLAY" className="mr-auto inline-flex h-9 items-center rounded-full border border-white/35 bg-white/10 px-3 text-[10px] font-black tracking-[0.16em] text-white shadow-lg backdrop-blur-xl">ONE PLAY</span>
                   <div className="relative vl-video-menu-anchor">
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRateMenuOpen(false); setVideoRatioMenuOpen((open) => !open); }} aria-label="Chọn tỷ lệ khung hình" aria-expanded={videoRatioMenuOpen} title="Tỷ lệ" className="vl-video-3d-control vl-video-3d-ratio flex h-12 w-12 flex-col items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRateMenuOpen(false); setVideoRatioMenuOpen((open) => !open); }} aria-label="Chọn tỷ lệ khung hình" aria-expanded={videoRatioMenuOpen} title="Tỷ lệ" className="vl-video-3d-control vl-video-3d-ratio bg-white/10 flex h-12 w-12 flex-col items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                       <Maximize2 className="h-5 w-5 drop-shadow-[0_2px_3px_rgba(0,0,0,.4)]" />
                       <span className="text-[8px] font-black leading-none">Tỷ lệ</span>
                     </button>
                     {videoRatioMenuOpen && (
                       <div role="menu" aria-label="Tùy chọn tỷ lệ video" className="vl-video-glass-menu absolute right-0 top-[calc(100%+9px)] z-[90] w-[min(220px,calc(100vw-28px))] p-1.5">
                         {([
-                          ['ratio16', '16:9'], ['ratio4', '4:3'], ['fit', 'Vừa khung'],
-                          ['fill', 'Cắt vừa khung'], ['stretch', 'Kéo giãn'], ['original', 'Nguyên tỷ lệ'],
-                        ] as [VideoDisplayMode, string][]).map(([mode, label]) => (
-                          <button key={mode} type="button" role="menuitemradio" aria-checked={videoDisplayMode === mode} onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoDisplayMode(mode); try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ } setVideoRatioMenuOpen(false); }} className={`vl-video-glass-menu-item ${videoDisplayMode === mode ? 'is-selected' : ''}`}>
+                          ['fit', 'Vừa màn hình'],
+                          ['fill', 'Lấp đầy'],
+                          ['stretch', 'Kéo giãn'],
+                          ['original', 'Nguyên tỷ lệ'],
+                        ] as const).map(([mode, label]) => (
+                          <button key={mode} type="button" role="menuitemradio" aria-checked={videoDisplayMode === mode} data-video-display-option={mode} onPointerDown={(event) => event.stopPropagation()} onClick={() => {
+                            setVideoDisplayMode(mode);
+                            try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ }
+                            setVideoRatioMenuOpen(false);
+                          }} className={`vl-video-glass-menu-item ${videoDisplayMode === mode ? 'is-selected' : ''}`}>
                             <span>{label}</span><span className="vl-video-glass-menu-check">{videoDisplayMode === mode ? '✓' : ''}</span>
                           </button>
                         ))}
@@ -1624,7 +1631,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   </div>
                   {videoTrack?.youtubeVideoId && (
                     <div className="relative vl-video-menu-anchor">
-                      <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen(false); setVideoQualityMenuOpen((open) => !open); }} aria-label="Chọn chất lượng video" aria-expanded={videoQualityMenuOpen} title={videoQualityNote || 'Chọn chất lượng video'} className="vl-video-3d-control vl-video-3d-quality flex h-12 min-w-12 flex-col items-center justify-center rounded-[15px] border border-cyan-200/80 px-1.5 text-white shadow-[0_7px_18px_rgba(0,130,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                      <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen(false); setVideoQualityMenuOpen((open) => !open); }} aria-label="Chọn chất lượng video" aria-expanded={videoQualityMenuOpen} title={videoQualityNote || 'Chọn chất lượng video'} data-vl-video-quality="true" className="vl-video-3d-control vl-video-3d-quality bg-white/10 flex h-12 min-w-12 flex-col items-center justify-center rounded-[15px] border border-cyan-200/80 px-1.5 text-white shadow-[0_7px_18px_rgba(0,130,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                         <MonitorPlay className="h-5 w-5 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                         <span className="max-w-[54px] truncate text-[8px] font-black leading-none">{(() => { const reported = videoYtPlayerRef.current?.getPlaybackQuality?.(); return reported && reported !== 'auto' ? qualityLabel(reported).replace(' (4K)', '') : videoQuality === 'auto-max' ? 'Auto' : qualityLabel(youtubeQualityForMode(videoQuality)).replace(' (4K)', ''); })()}</span>
                       </button>
@@ -1659,11 +1666,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     // Headphone mode must remove the in-app mini-player surface.
                     // Keep the native MediaSession / WebView playback service alive above.
                     closeVideoPopup(true);
-                  }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="vl-video-3d-control vl-video-3d-headphones flex h-12 w-12 items-center justify-center rounded-[15px] border border-fuchsia-200/80 text-white shadow-[0_7px_18px_rgba(150,30,230,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                  }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="vl-video-3d-control vl-video-3d-headphones bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-fuchsia-200/80 text-white shadow-[0_7px_18px_rgba(150,30,230,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                     <Headphones className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                   </button>
-                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="vl-video-3d-control vl-video-3d-minimize flex h-12 w-12 items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="vl-video-3d-control vl-video-3d-minimize bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                     <Minimize2 className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
+                  </button>
+                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => closeVideoPopup(true)} aria-label="Đóng cửa sổ trình phát" title="Đóng cửa sổ trình phát" className="vl-video-3d-control vl-video-3d-close bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-rose-200/80 text-white shadow-[0_7px_18px_rgba(220,40,80,.38),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                    <X className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                   </button>
                 </>
               )}
@@ -1682,7 +1692,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   : 'absolute inset-0 h-full w-full overflow-hidden bg-transparent'}
               />
               {!videoFullscreen && (
-                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Toàn màn hình" className="absolute top-2 right-2 z-[120] flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-slate-950/55 text-white shadow-lg backdrop-blur-xl">
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Phóng to toàn màn hình" className="absolute top-2 right-2 z-[120] flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-slate-950/55 text-white shadow-lg backdrop-blur-xl">
                   <Maximize2 className="h-4 w-4" />
                 </button>
               )}
@@ -1925,30 +1935,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   </>
                 )}
                 <div className="flex items-center gap-1.5 text-[10px]">
-                  {videoFullscreen && (
-                    <>
-                      <div className="relative vl-video-menu-anchor">
-                        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRateMenuOpen(false); setVideoQualityMenuOpen(false); setVideoRatioMenuOpen((open) => !open); }} aria-label="Chọn kiểu hiển thị video" aria-expanded={videoRatioMenuOpen} title="Khung hình" className="flex h-8 items-center justify-center gap-1 rounded-full border border-white/35 bg-slate-950/75 px-2.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-xl">
-                          Khung hình <span aria-hidden="true">⌄</span>
-                        </button>
-                        {videoRatioMenuOpen && (
-                          <div role="menu" aria-label="Kiểu hiển thị video toàn màn hình" className="vl-video-glass-menu absolute bottom-[calc(100%+9px)] right-0 z-[95] w-[156px] p-1.5">
-                            {([
-                              ['fit', 'Vừa màn hình'],
-                              ['fill', 'Lấp đầy'],
-                              ['stretch', 'Kéo giãn'],
-                              ['original', 'Nguyên tỷ lệ'],
-                            ] as const).map(([mode, label]) => (
-                              <button key={mode} type="button" role="menuitemradio" aria-checked={videoDisplayMode === mode} data-video-display-option={mode} onPointerDown={(event) => event.stopPropagation()} onClick={() => {
-                                setVideoDisplayMode(mode);
-                                try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ }
-                                setVideoRatioMenuOpen(false);
-                              }} className={`vl-video-glass-menu-item ${videoDisplayMode === mode ? 'is-selected' : ''}`}>
-                                <span>{label}</span><span className="vl-video-glass-menu-check">{videoDisplayMode === mode ? '✓' : ''}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
+
                       </div>
                     </>
                   )}
