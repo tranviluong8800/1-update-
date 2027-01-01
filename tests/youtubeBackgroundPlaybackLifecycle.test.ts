@@ -101,10 +101,12 @@ assert.ok(mainActivity.includes('ViLuongBridgePlugin.isMainWebViewMediaPlaybackA
   'The Activity pause branch must use the native main-WebView playback ownership flag');
 
 const readyPlayStart = source.indexOf("else if (pendingPlaybackCommand === 'play' || resumeSnapshot?.wasPlaying || forcePlayAfterRetry || !resumeSnapshot)");
-const readyPlayEnd = source.indexOf("event.target.playVideo();", readyPlayStart);
+const readyPlayEnd = source.indexOf("if (resumeSnapshot?.trackId === track.id) resumeSnapshotRef.current = null;", readyPlayStart);
 const readyPlay = source.slice(readyPlayStart, readyPlayEnd);
-assert.ok(readyPlayStart >= 0 && readyPlay.includes('nativeSetWebViewMediaPlaybackActive(true)'),
-  'The initial user-started iframe playback must request the native keep-alive before calling playVideo');
+assert.ok(readyPlayStart >= 0
+  && readyPlay.includes('nativeSetWebViewMediaPlaybackActive(true)')
+  && readyPlay.indexOf('nativeSetWebViewMediaPlaybackActive(true)') < readyPlay.indexOf('startPlayback();'),
+  'The initial iframe playback must wait for the native keep-alive result before starting playback');
 const userPlayStart = source.indexOf("if (command.type === 'play') {\n        const playGeneration = ++lifecycleResumeGenerationRef.current;");
 const userPlayEnd = source.indexOf("player.playVideo();", userPlayStart);
 assert.ok(userPlayStart >= 0 && source.slice(userPlayStart, userPlayEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
