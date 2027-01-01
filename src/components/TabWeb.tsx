@@ -939,6 +939,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setUnifiedVideoFullscreen(false);
   }, [standalonePlayerMode, playerState.video.currentTrack?.id, playerState.activeChannel]);
 
+  // Hardware/system Back closes only the standalone OnePlay route and returns
+  // to the previously selected app tab without navigating to the Web tab.
+  useEffect(() => {
+    if (!standalonePlayerMode) return;
+    return registerBackModalHandler('standalone-oneplay-screen', () => {
+      setVideoSettingsOpen(false);
+      setUnifiedVideoFullscreen(false);
+      onCloseStandalonePlayer?.();
+      return true;
+    });
+  }, [standalonePlayerMode, onCloseStandalonePlayer]);
+
   const closeStandaloneOnePlay = () => {
     setVideoSettingsOpen(false);
     setUnifiedVideoFullscreen(false);
