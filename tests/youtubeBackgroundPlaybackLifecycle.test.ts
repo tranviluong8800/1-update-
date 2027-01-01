@@ -36,6 +36,14 @@ assert.ok(pauseHandler.includes('event.target.playVideo()'),
   'The existing YouTube player must be resumed after the Android background transition');
 assert.ok(pauseHandler.includes('return;'),
   'A lifecycle pause must not publish a false stopped state to the player UI');
+assert.match(pauseHandler,
+  /if \(!backgroundLifecyclePause\)\s*\{[\s\S]*?window\.setTimeout\([\s\S]*?nativeIsAppInForeground\(\)[\s\S]*?\}, 450\)/,
+  'A PAUSED event that arrives before Activity.onPause must be rechecked after the lifecycle transition instead of being committed immediately');
+assert.ok(pauseHandler.includes('getPlayerState() !== 1'),
+  'Background recovery must avoid sending a duplicate play command when the YouTube iframe has already resumed');
+
+assert.ok(source.includes("if (command.type === 'play') {\n        pauseRequestedByUserRef.current = false;"),
+  'A new user Play command must clear any stale pause intent before calling the YouTube iframe');
 
 assert.ok(source.includes('pauseRequestedByUserRef.current = Boolean(command.byUser)'),
   'Explicit user pause intent must be recorded before calling the YouTube iframe');
@@ -53,4 +61,4 @@ assert.match(activityPause,
   /super\.onPause\(\);[\s\S]*?ViLuongBridgePlugin\.isMainWebViewMediaPlaybackActive\(\)[\s\S]*?getBridge\(\)[\s\S]*?getWebView\(\)[\s\S]*?appWebView\.onResume\(\)/,
   'MainActivity must resume the actual Capacitor WebView after super.onPause when TabWeb YouTube is active');
 
-console.log('YouTube background playback lifecycle: 9 assertions passed.');
+console.log('YouTube background playback lifecycle: 12 assertions passed.');
