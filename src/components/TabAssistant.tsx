@@ -1143,7 +1143,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             query, trackId: outcome.track?.id,
             sourceId: outcome.track?.sourceId,
             youtubeVideoId: outcome.track?.youtubeVideoId || null,
-            nativeMedia3Track,
             playRequested,
           });
         }
