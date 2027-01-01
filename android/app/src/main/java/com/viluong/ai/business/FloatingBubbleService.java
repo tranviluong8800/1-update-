@@ -204,6 +204,8 @@ public class FloatingBubbleService extends Service {
     private LinearLayout videoOverlayPanel;
     private TextView videoOverlayPlayButton;
     private SeekBar videoOverlaySeekBar;
+    private View videoOverlayResizeHandle;
+    private View videoOverlayVideoSurface;
     private WindowManager.LayoutParams videoOverlayLayoutParams;
     private MediaController videoOverlayController;
     private ListenableFuture<MediaController> videoOverlayControllerFuture;
@@ -2907,22 +2909,39 @@ public class FloatingBubbleService extends Service {
             return;
         }
 
+        android.content.SharedPreferences prefs =
+            getSharedPreferences("vl_native_video_overlay", MODE_PRIVATE);
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int screenW = dm.widthPixels;
+        int screenH = dm.heightPixels;
+        int defaultWidth = Math.min(dp(260), Math.max(dp(220), screenW - dp(24)));
+        int defaultHeight = Math.round(defaultWidth * 0.72f);
+        int initialWidth = Math.max(dp(210), Math.min(screenW - dp(16),
+            prefs.getInt("width", defaultWidth)));
+        int initialHeight = Math.max(dp(150), Math.min(screenH - dp(100),
+            prefs.getInt("height", defaultHeight)));
+        int initialX = prefs.getInt("x", Math.max(dp(8), screenW - initialWidth - dp(12)));
+        int initialY = prefs.getInt("y", dp(110));
+        initialX = Math.max(dp(4), Math.min(screenW - initialWidth - dp(4), initialX));
+        initialY = Math.max(dp(32), Math.min(screenH - initialHeight - dp(48), initialY));
+
         FrameLayout root = new FrameLayout(this);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(8), dp(7), dp(8), dp(7));
+        panel.setPadding(dp(7), dp(6), dp(7), dp(7));
         GradientDrawable glass = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            new int[]{0xF02C568D, 0xF027285B, 0xF0141B35}
+            new int[]{0xE82C568D, 0xE827285B, 0xE8141B35}
         );
-        glass.setCornerRadius(dp(18));
-        glass.setStroke(dp(1), 0xCC9CCBFF);
+        glass.setCornerRadius(dp(20));
+        glass.setStroke(dp(1), 0xD6B9D8FF);
         panel.setBackground(glass);
         panel.setElevation(dp(18));
         root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(3), 0, 0, 0);
         TextView title = new TextView(this);
         title.setText("VĨ LƯƠNG  ·  VIDEO");
         title.setTextColor(Color.WHITE);
@@ -2930,17 +2949,32 @@ public class FloatingBubbleService extends Service {
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setSingleLine(true);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(30), 1f));
+
+        TextView expand = new TextView(this);
+        expand.setText("⤢");
+        expand.setContentDescription("Phóng to trình phát video");
+        expand.setTextColor(Color.WHITE);
+        expand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        expand.setGravity(Gravity.CENTER);
+        expand.setBackground(makeVideoOverlayButtonBackground());
+        LinearLayout.LayoutParams expandParams = new LinearLayout.LayoutParams(dp(32), dp(30));
+        expandParams.rightMargin = dp(5);
+        header.addView(expand, expandParams);
+
         TextView close = new TextView(this);
         close.setText("✕");
+        close.setContentDescription("Đóng khung video nổi");
         close.setTextColor(Color.WHITE);
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         close.setGravity(Gravity.CENTER);
         close.setBackground(makeVideoOverlayButtonBackground());
-        header.addView(close, new LinearLayout.LayoutParams(dp(34), dp(30)));
+        header.addView(close, new LinearLayout.LayoutParams(dp(32), dp(30)));
         panel.addView(header);
+
         header.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float rawX, rawY;
+            private boolean moved;
             @Override public boolean onTouch(View v, MotionEvent event) {
                 if (videoOverlayLayoutParams == null || videoOverlayRoot == null) return false;
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -2948,46 +2982,128 @@ public class FloatingBubbleService extends Service {
                     startY = videoOverlayLayoutParams.y;
                     rawX = event.getRawX();
                     rawY = event.getRawY();
+                    moved = false;
                     return true;
                 }
                 if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                    DisplayMetrics dm = getResources().getDisplayMetrics();
-                    videoOverlayLayoutParams.x = Math.max(dp(4), Math.min(dm.widthPixels - dp(300),
-                        startX + Math.round(event.getRawX() - rawX)));
-                    videoOverlayLayoutParams.y = Math.max(dp(32), Math.min(dm.heightPixels - dp(220),
-                        startY + Math.round(event.getRawY() - rawY)));
+                    float dx = event.getRawX() - rawX;
+                    float dy = event.getRawY() - rawY;
+                    if (Math.abs(dx) + Math.abs(dy) > dp(4)) moved = true;
+                    DisplayMetrics metrics = getResources().getDisplayMetrics();
+                    videoOverlayLayoutParams.x = Math.max(dp(4), Math.min(
+                        metrics.widthPixels - videoOverlayLayoutParams.width - dp(4),
+                        startX + Math.round(dx)));
+                    videoOverlayLayoutParams.y = Math.max(dp(32), Math.min(
+                        metrics.heightPixels - videoOverlayLayoutParams.height - dp(48),
+                        startY + Math.round(dy)));
                     try { windowManager.updateViewLayout(videoOverlayRoot, videoOverlayLayoutParams); }
                     catch (Throwable ignored) {}
                     return true;
                 }
-                return event.getActionMasked() == MotionEvent.ACTION_UP
-                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL;
+                if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                    if (moved && videoOverlayLayoutParams != null) {
+                        DisplayMetrics metrics = getResources().getDisplayMetrics();
+                        int left = dp(4);
+                        int right = Math.max(left,
+                            metrics.widthPixels - videoOverlayLayoutParams.width - dp(4));
+                        videoOverlayLayoutParams.x =
+                            videoOverlayLayoutParams.x + videoOverlayLayoutParams.width / 2
+                                < metrics.widthPixels / 2 ? left : right;
+                        saveVideoOverlayGeometryOnMain();
+                        try { windowManager.updateViewLayout(videoOverlayRoot, videoOverlayLayoutParams); }
+                        catch (Throwable ignored) {}
+                    }
+                    return true;
+                }
+                return event.getActionMasked() == MotionEvent.ACTION_CANCEL;
             }
         });
         close.setOnClickListener(v -> removeVideoOverlayOnMain());
+        expand.setOnClickListener(v -> {
+            try {
+                Intent playerIntent = new Intent(this, NativeVideoPlayerActivity.class);
+                playerIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(playerIntent);
+                removeVideoOverlayOnMain();
+            } catch (Throwable error) {
+                Log.e(TAG, "Could not expand floating video player", error);
+            }
+        });
 
         PlayerView playerView = new PlayerView(this);
         playerView.setUseController(false);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         playerView.setBackgroundColor(Color.BLACK);
-        panel.addView(playerView, new LinearLayout.LayoutParams(-1, dp(158)));
+        LinearLayout.LayoutParams videoParams =
+            new LinearLayout.LayoutParams(-1, 0, 1f);
+        panel.addView(playerView, videoParams);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(0, dp(3), 0, 0);
+        controls.setPadding(dp(2), dp(3), dp(20), 0);
         TextView play = new TextView(this);
         play.setText("▶");
         play.setTextColor(Color.WHITE);
-        play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         play.setGravity(Gravity.CENTER);
         play.setBackground(makeVideoOverlayButtonBackground());
-        controls.addView(play, new LinearLayout.LayoutParams(dp(38), dp(32)));
+        controls.addView(play, new LinearLayout.LayoutParams(dp(36), dp(32)));
         SeekBar seek = new SeekBar(this);
         seek.setMax(1000);
         LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
         seekParams.leftMargin = dp(5);
         controls.addView(seek, seekParams);
         panel.addView(controls);
+
+        TextView resize = new TextView(this);
+        resize.setText("◢");
+        resize.setTextColor(0xFFF1F6FF);
+        resize.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        resize.setGravity(Gravity.CENTER);
+        resize.setContentDescription("Kéo để thay đổi kích thước khung video");
+        resize.setBackground(makeVideoOverlayButtonBackground());
+        FrameLayout.LayoutParams resizeParams =
+            new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM | Gravity.RIGHT);
+        resizeParams.rightMargin = dp(3);
+        resizeParams.bottomMargin = dp(3);
+        root.addView(resize, resizeParams);
+        resize.setOnTouchListener(new View.OnTouchListener() {
+            private int startWidth, startHeight;
+            private float rawX, rawY;
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                if (videoOverlayLayoutParams == null || videoOverlayRoot == null) return false;
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    startWidth = videoOverlayLayoutParams.width;
+                    startHeight = videoOverlayLayoutParams.height;
+                    rawX = event.getRawX();
+                    rawY = event.getRawY();
+                    return true;
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    DisplayMetrics metrics = getResources().getDisplayMetrics();
+                    int maxWidth = Math.max(dp(220), metrics.widthPixels - dp(16));
+                    int maxHeight = Math.max(dp(160), metrics.heightPixels - dp(96));
+                    int nextWidth = Math.max(dp(210), Math.min(maxWidth,
+                        startWidth + Math.round(event.getRawX() - rawX)));
+                    int nextHeight = Math.max(dp(150), Math.min(maxHeight,
+                        startHeight + Math.round(event.getRawY() - rawY)));
+                    videoOverlayLayoutParams.width = nextWidth;
+                    videoOverlayLayoutParams.height = nextHeight;
+                    videoParams.height = 0;
+                    videoParams.weight = 1f;
+                    try {
+                        windowManager.updateViewLayout(videoOverlayRoot, videoOverlayLayoutParams);
+                    } catch (Throwable ignored) {}
+                    return true;
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_UP
+                        || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    saveVideoOverlayGeometryOnMain();
+                    return true;
+                }
+                return true;
+            }
+        });
 
         play.setOnClickListener(v -> {
             MediaController controller = videoOverlayController;
@@ -3011,15 +3127,14 @@ public class FloatingBubbleService extends Service {
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-            dp(292), dp(218), type,
+            initialWidth, initialHeight, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        params.x = Math.max(dp(4), dm.widthPixels - dp(304));
-        params.y = dp(120);
+        params.x = initialX;
+        params.y = initialY;
 
         try {
             windowManager.addView(root, params);
@@ -3028,6 +3143,8 @@ public class FloatingBubbleService extends Service {
             videoOverlayPlayerView = playerView;
             videoOverlayPlayButton = play;
             videoOverlaySeekBar = seek;
+            videoOverlayResizeHandle = resize;
+            videoOverlayVideoSurface = playerView;
             videoOverlayLayoutParams = params;
             connectVideoOverlayControllerOnMain();
             mainHandler.removeCallbacks(videoOverlayProgressTicker);
@@ -3038,6 +3155,16 @@ public class FloatingBubbleService extends Service {
             Log.e(TAG, "Could not attach floating video overlay", error);
             removeVideoOverlayOnMain();
         }
+    }
+
+    private void saveVideoOverlayGeometryOnMain() {
+        if (videoOverlayLayoutParams == null) return;
+        getSharedPreferences("vl_native_video_overlay", MODE_PRIVATE).edit()
+            .putInt("x", videoOverlayLayoutParams.x)
+            .putInt("y", videoOverlayLayoutParams.y)
+            .putInt("width", videoOverlayLayoutParams.width)
+            .putInt("height", videoOverlayLayoutParams.height)
+            .apply();
     }
 
     private GradientDrawable makeVideoOverlayButtonBackground() {
@@ -3109,6 +3236,8 @@ public class FloatingBubbleService extends Service {
         videoOverlayPanel = null;
         videoOverlayPlayButton = null;
         videoOverlaySeekBar = null;
+        videoOverlayResizeHandle = null;
+        videoOverlayVideoSurface = null;
         videoOverlayLayoutParams = null;
         if (root != null && windowManager != null) {
             try { if (root.isAttachedToWindow()) windowManager.removeViewImmediate(root); }
