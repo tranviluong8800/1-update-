@@ -53,6 +53,7 @@ import { registerBackModalHandler } from '../utils/backNavigation';
 import {
   getBridge,
   nativeEnterVideoPictureInPicture,
+  nativeShowVideoOverlay,
   nativeSetVideoPictureInPictureEligible,
   nativeDownloadDirectMediaUrl,
   nativeGetCurrentEmbeddedVideoUrl,
@@ -2608,7 +2609,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
                 <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cho phép" title="Tải video" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><Download className="h-3 w-3" /></button>
                 <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => void enterVideoHeadphoneMode()} aria-label="Ẩn hình, tiếp tục phát âm thanh nền" title="Chế độ tai nghe" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-fuchsia-200/90 bg-gradient-to-br from-fuchsia-100 to-violet-200 text-violet-800 shadow-sm"><Headphones className="h-3 w-3" /></button>
-                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={async () => { const currentTrack = playerState.video.currentTrack; const useNativeMedia3 = Boolean(currentTrack?.directPlaybackUrl); const result = await nativeEnterVideoPictureInPicture(useNativeMedia3); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} aria-label="Hiển thị video trên ứng dụng khác" title="Nổi trên ứng dụng khác" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-sky-200/90 bg-white/85 text-sky-800 shadow-sm"><Maximize2 className="h-3 w-3" /></button>
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={async () => {
+                  const currentTrack = getMediaPlayerState().video.currentTrack;
+                  const isLocalMedia3 = Boolean(currentTrack?.id.startsWith('local-video-') && currentTrack?.directPlaybackUrl);
+                  if (isLocalMedia3) {
+                    const result = await nativeShowVideoOverlay();
+                    if (!result.shown) showFloatingToast({ severity: 'warning', title: result.permissionRequired ? 'Cần cấp quyền cửa sổ nổi' : 'Video nổi', message: result.error || 'Không thể mở mini-player nổi.' });
+                    return;
+                  }
+                  // YouTube/WebView video stays on Android system PiP. A WebView
+                  // cannot be re-parented into WindowManager without breaking playback.
+                  const result = await nativeEnterVideoPictureInPicture(false);
+                  if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở PiP video trên thiết bị này.' });
+                }} aria-label="Hiển thị video trên ứng dụng khác" title="Nổi trên ứng dụng khác" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-sky-200/90 bg-white/85 text-sky-800 shadow-sm"><Maximize2 className="h-3 w-3" /></button>
                 <button type="button" onClick={(event) => { event.stopPropagation(); if (videoPopupRef.current) videoPopupRef.current.style.transform = ''; setVideoPopupCollapsed(false); }} aria-label="Mở bảng điều khiển đầy đủ" title="Mở rộng điều khiển" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><Maximize2 className="h-3 w-3" /></button>
                 <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); closeVideoPopup(true); }} aria-label="Ẩn mini-player, tiếp tục phát nền" title="Ẩn trình phát, tiếp tục phát nền" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/75 text-blue-800 shadow-sm"><X className="h-3 w-3" /></button>
               </div>
