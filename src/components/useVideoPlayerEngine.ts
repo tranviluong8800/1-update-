@@ -60,10 +60,21 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   activeTrackRef.current = playerState.video.currentTrack;
   isPlayingRef.current = playerState.video.isPlaying;
 
+  // The YouTube music iframe and video iframe share one Android WebView keep-alive
+  // service. A video teardown/pause must not release that lease while music still
+  // owns an active YouTube session.
+  const releaseVideoWebViewMediaLease = () => {
+    if (!isNativeAndroid() || !singleWebViewYouTube) return;
+    const music = getMediaPlayerState().music;
+    const musicOwnsWebViewLease = Boolean(music.currentTrack?.youtubeVideoId)
+      && (music.isPlaying || music.isLoading);
+    if (!musicOwnsWebViewLease) releaseVideoWebViewMediaLease();
+  };
+
   const stopEngine = () => {
     lifecycleResumeGenerationRef.current += 1;
     clearAutoplayRetryTimers();
-    if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
+    if (isNativeAndroid() && singleWebViewYouTube) releaseVideoWebViewMediaLease();
     pauseRequestedByInterruptRef.current = false;
     pauseRequestedByCommandRef.current = false;
     isPlayingRef.current = false;
@@ -408,7 +419,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         });
         const leaseReady = await nativeSetWebViewMediaPlaybackActive(true);
         if (cancelled || hostRef.current !== host) {
-          if (leaseReady) void nativeSetWebViewMediaPlaybackActive(false);
+          if (leaseReady) releaseVideoWebViewMediaLease();
           return;
         }
         if (!leaseReady) {
@@ -425,7 +436,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (!YT?.Player) {
         if (nativePlaybackLeaseActive) {
           nativePlaybackLeaseActive = false;
-          void nativeSetWebViewMediaPlaybackActive(false);
+          releaseVideoWebViewMediaLease();
         }
         _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát video nội bộ. Anh có thể mở kết quả khác trong tab Web.' });
         return;
@@ -461,7 +472,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           if (cancelled || readyRef.current) return;
           if (nativePlaybackLeaseActive) {
             nativePlaybackLeaseActive = false;
-            void nativeSetWebViewMediaPlaybackActive(false);
+            releaseVideoWebViewMediaLease();
           }
           console.warn('[VL-VIDEO-TRACE] iframe_ready_timeout', {
             trackId: track.id, videoId: track.youtubeVideoId,
@@ -627,7 +638,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
 
                 const commitPausedState = () => {
                   if (isNativeAndroid() && singleWebViewYouTube) {
-                    void nativeSetWebViewMediaPlaybackActive(false);
+                    releaseVideoWebViewMediaLease();
                     const duration = Math.max(0, Number(event.target.getDuration()) || 0);
                     const position = Math.max(0, Number(event.target.getCurrentTime()) || 0);
                     nativeUpdateMediaSession({
@@ -703,7 +714,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 lifecycleResumeGenerationRef.current += 1;
                 pauseRequestedByCommandRef.current = false;
                 if (isNativeAndroid() && singleWebViewYouTube) {
-                  void nativeSetWebViewMediaPlaybackActive(false);
+                  releaseVideoWebViewMediaLease();
                   nativeClearMediaSession();
                 }
                 audioTaskManager.notifyMediaPlaybackState(false, false);
@@ -742,7 +753,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (autoplayBlockedRetryGenerationRef.current === generation) {
                 if (nativePlaybackLeaseActive) {
                   nativePlaybackLeaseActive = false;
-                  void nativeSetWebViewMediaPlaybackActive(false);
+                  releaseVideoWebViewMediaLease();
                 }
                 console.error('[VL-VIDEO-TRACE] autoplay_blocked_after_retry', {
                   trackId: blockedTrackId, videoId: track.youtubeVideoId, generation,
@@ -856,9 +867,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               if (nativePlaybackLeaseActive) {
                 nativePlaybackLeaseActive = false;
-                void nativeSetWebViewMediaPlaybackActive(false);
+                releaseVideoWebViewMediaLease();
               } else if (isNativeAndroid() && singleWebViewYouTube) {
-                void nativeSetWebViewMediaPlaybackActive(false);
+                releaseVideoWebViewMediaLease();
               }
               const error = new Error('YouTube IFrame playback error code ' + String(errorCode));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
@@ -887,7 +898,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       } catch (error) {
         if (nativePlaybackLeaseActive) {
           nativePlaybackLeaseActive = false;
-          void nativeSetWebViewMediaPlaybackActive(false);
+          releaseVideoWebViewMediaLease();
         }
         if (cancelled) return;
         reportMediaPlaybackError(error, 'useVideoPlayerEngine.mount');
@@ -957,7 +968,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       // PLAYING and there are no more queued candidates to try. Release Android's
       // WebView media FGS/gesture lease rather than leaving a foreground wake lock behind.
       if (isNativeAndroid() && singleWebViewYouTube) {
-        void nativeSetWebViewMediaPlaybackActive(false);
+        releaseVideoWebViewMediaLease();
       }
       console.warn('[VL-VIDEO-TRACE] playback_watchdog_timeout', {
         trackId, videoId: track.youtubeVideoId,
@@ -1143,7 +1154,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           // pause the player may already report PAUSED, so an explicit user/interrupt
           // pause can be deduplicated by YouTube. Publish the commanded pause natively.
           if (isNativeAndroid() && singleWebViewYouTube) {
-            void nativeSetWebViewMediaPlaybackActive(false);
+            releaseVideoWebViewMediaLease();
             const current = getMediaPlayerState().video;
             let position = current.currentTimeSec || 0;
             let duration = current.durationSec || 0;
