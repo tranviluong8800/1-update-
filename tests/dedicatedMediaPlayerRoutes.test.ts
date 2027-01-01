@@ -52,7 +52,10 @@ assert.ok(music.includes('musicScreenOpen?: boolean') && music.includes('musicSc
 assert.ok(music.includes('fixed inset-0 z-[2147483200]'), 'Music screen is an app-level full-screen surface.');
 assert.ok(music.includes('toggleMusicPlayPause(true)') && music.includes('prevMusicTrack()') && music.includes('nextMusicTrack()'), 'Dedicated Music UI retains Play/Pause and queue navigation.');
 assert.ok(music.includes('seekMusicTo(Number(event.target.value))'), 'Dedicated Music UI retains seeking.');
-assert.ok(music.includes('audioTaskManager.setUserMediaVolume(Number(event.target.value))'), 'Dedicated Music UI retains media-volume control.');
+assert.ok(!music.includes('aria-label="Âm lượng nhạc"') && !music.includes('Volume2'), 'The Music screen must not render a volume slider or volume icon by default.');
+assert.ok(!music.includes('savedVolume'), 'The Music screen must not subscribe to volume state solely to render a volume slider.');
+assert.ok(music.includes('musicQueueExpanded') && music.includes('aria-expanded={musicQueueExpanded}'), 'The playlist must be collapsed by default and expandable on demand.');
+assert.ok(music.includes('line-clamp-2') && music.includes('max-w-xl'), 'Track titles must wrap cleanly without stretching the compact player layout.');
 assert.ok(music.includes('nativeStartMusicPlayback({') && music.includes('nativeUpdateMediaSession({'), 'The existing Native Media3 and lock-screen MediaSession pipeline remains in place.');
 assert.equal((music.match(/ref={ytHostRef}/g) || []).length, 1,
   'The single YouTube iframe host must stay mounted while the Music screen is hidden or shown.');
