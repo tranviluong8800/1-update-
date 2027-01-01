@@ -197,6 +197,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private PowerManager.WakeLock speechWakeLock;
     private volatile boolean processingBusy = false;
     private volatile boolean mediaPlayingBusy = false;
+    private volatile boolean nativeMicrophoneCaptureActive = false;
+    private volatile boolean browserMicrophoneCaptureActive = false;
     private volatile String lastTtsError = "";
     private volatile int ttsInitRetryCount = 0;
     private final List<String> triedTtsEngines = new ArrayList<>();
@@ -262,6 +264,50 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     public void setMediaPlayingState(boolean playing) {
         this.mediaPlayingBusy = playing;
+    }
+
+    /** External browser capture and native speech share one app-level microphone gate. */
+    public void setBrowserMicrophoneCaptureActive(boolean active) {
+        mainHandler.post(() -> {
+            browserMicrophoneCaptureActive = active;
+            applyMicrophoneCapturePolicyOnMain();
+        });
+    }
+
+    public void setNativeMicrophoneCaptureActive(boolean active) {
+        mainHandler.post(() -> {
+            nativeMicrophoneCaptureActive = active;
+            applyMicrophoneCapturePolicyOnMain();
+        });
+    }
+
+    private void applyMicrophoneCapturePolicyOnMain() {
+        boolean captureActive = browserMicrophoneCaptureActive || nativeMicrophoneCaptureActive
+            || commandMicBusy || systemRecognitionBridgePendingOrActive;
+        try {
+            Intent music = new Intent(appContext, NativeMusicPlaybackService.class)
+                .putExtra("control", captureActive ? "micmute" : "micunmute")
+                .putExtra("byUser", false);
+            appContext.startService(music);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not update native music microphone mute", error);
+        }
+        try {
+            Intent video = new Intent(appContext, NativeVideoPlaybackService.class)
+                .putExtra("control", captureActive ? "micmute" : "micunmute")
+                .putExtra("byUser", false);
+            appContext.startService(video);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not update native video microphone mute", error);
+        }
+        if (captureActive) {
+            wakeListenerPaused = true;
+            AiForegroundService.setWakeListenerPaused(true);
+            Log.i(TAG, "AUDIO_COORDINATOR mic active; media output muted and wake mic suspended");
+        } else {
+            AiForegroundService.syncWakePauseFromSavedState();
+            Log.i(TAG, "AUDIO_COORDINATOR mic released; media output restored");
+        }
     }
 
     public boolean isTtsReady() {
@@ -1411,14 +1457,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         if (commandMicBusy || micMode == MicMode.COMMAND_LISTENING) {
             return;
         }
-        // Do not speak over Media3 or another active media session. Keep the
-        // existing shared TTS queue pending and drain it after playback stops.
-        if (mediaPlayingBusy) {
-            if (!assistantQueue.isEmpty() || !notificationQueue.isEmpty()) {
-                mainHandler.postDelayed(this::scheduleDrainSpeechQueue, 1200L);
-            }
-            return;
-        }
+        // Media3 owns transient ducking through Android Audio Focus. TTS may
+        // therefore speak while music/video continues at reduced volume.
         if (isPhoneCallInProgress()) {
             if (!assistantQueue.isEmpty() || !notificationQueue.isEmpty()) {
                 mainHandler.postDelayed(this::scheduleDrainSpeechQueue, 1500L);
