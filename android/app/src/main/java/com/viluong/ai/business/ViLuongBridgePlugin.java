@@ -1674,8 +1674,11 @@ public class ViLuongBridgePlugin extends Plugin {
         try {
             Uri uri = Uri.parse(url);
             String scheme = uri.getScheme();
-            if (url.isEmpty() || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
-                call.reject("Video phải có URL HTTP/HTTPS trực tiếp (MP4, HLS hoặc DASH).");
+            if (url.isEmpty() || !("https".equalsIgnoreCase(scheme)
+                    || "http".equalsIgnoreCase(scheme)
+                    || "content".equalsIgnoreCase(scheme)
+                    || "file".equalsIgnoreCase(scheme))) {
+                call.reject("Video cần URL HTTP/HTTPS hoặc URI content://, file:// hợp lệ.");
                 return;
             }
             if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
