@@ -206,6 +206,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         java.util.List<androidx.media3.session.CommandButton> mediaButtons =
             java.util.Arrays.asList(previousButton, playPauseButton, nextButton, stopButton);
         mediaSession = new MediaSession.Builder(this, player)
+            .setId("viluong-music-" + java.util.UUID.randomUUID().toString())
             .setCallback(new MediaSession.Callback() {
                 @Override public com.google.common.util.concurrent.ListenableFuture<MediaSession.ConnectionResult>
                 onConnectAsync(MediaSession session, MediaSession.ControllerInfo controller) {
