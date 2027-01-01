@@ -88,4 +88,18 @@ assert.match(activityPause,
 assert.ok(mainActivity.includes('ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive()'),
   'The Activity pause branch must use the native main-WebView playback ownership flag');
 
-console.log('YouTube background playback lifecycle: 21 assertions passed.');
+assert.ok(keepAliveMethod.includes('applyMainWebViewMediaGesturePolicy(playing)'),
+  'A user-started main-WebView YouTube session must disable WebView autoplay gesture gating before Android backgrounds it');
+assert.match(bridge,
+  /private void applyMainWebViewMediaGesturePolicy\(boolean allowBackgroundResume\)[\s\S]*?setMediaPlaybackRequiresUserGesture\(!allowBackgroundResume\)/,
+  'The native bridge must toggle the actual Capacitor WebView gesture gate using the playback session state');
+assert.match(activityPause,
+  /applyMainWebViewMediaGesturePolicy\(true\);[\s\S]*?appWebView\.onResume\(\)/,
+  'MainActivity must reassert the gesture policy before resuming Chromium during an active user-started media session');
+assert.match(activity,
+  /applyMainWebViewMediaGesturePolicy\([\s\S]*?isMainWebViewMediaPlaybackActive\(\)\)/,
+  'On Activity resume, the main WebView gesture policy must be restored from the active-session flag');
+assert.ok(bridge.includes('applyMainWebViewMediaGesturePolicy(playing);'),
+  'An explicit pause/end must restore the autoplay gesture gate instead of leaving background autoplay enabled');
+
+console.log('YouTube background playback lifecycle: 26 assertions passed.');
