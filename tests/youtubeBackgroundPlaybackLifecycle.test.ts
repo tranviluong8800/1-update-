@@ -105,12 +105,12 @@ const readyPlayEnd = source.indexOf("event.target.playVideo();", readyPlayStart)
 const readyPlay = source.slice(readyPlayStart, readyPlayEnd);
 assert.ok(readyPlayStart >= 0 && readyPlay.includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'The initial user-started iframe playback must request the native keep-alive before calling playVideo');
-const userPlayStart = source.indexOf("if (command.type === 'play') {\n        lifecycleResumeGenerationRef.current += 1;");
+const userPlayStart = source.indexOf("if (command.type === 'play') {\n        const playGeneration = ++lifecycleResumeGenerationRef.current;");
 const userPlayEnd = source.indexOf("playerRef.current.playVideo();", userPlayStart);
 assert.ok(userPlayStart >= 0 && source.slice(userPlayStart, userPlayEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'An explicit Play command must start the main-WebView keep-alive before calling the YouTube iframe');
 const interruptResumeStart = source.lastIndexOf("resumeFromInterrupt: () => {");
-const interruptResumeEnd = source.indexOf("playerRef.current.playVideo();", interruptResumeStart);
+const interruptResumeEnd = source.indexOf("player.playVideo();", interruptResumeStart);
 assert.ok(interruptResumeStart >= 0 && source.slice(interruptResumeStart, interruptResumeEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'The main iframe controller resumed after an Assistant/AudioFocus interruption must restore its keep-alive before playVideo');
 
@@ -127,14 +127,15 @@ assert.match(activityPause,
 assert.match(mainActivity,
   /applyMainWebViewMediaGesturePolicy\([\s\S]*?isMainWebViewMediaPlaybackActive\(\)/,
   'On Activity resume, the main WebView gesture policy must be restored from the active-session flag');
-assert.ok(bridge.includes('applyMainWebViewMediaGesturePolicy(playing);'),
-  'An explicit pause/end must restore the autoplay gesture gate instead of leaving background autoplay enabled');
+assert.ok(bridge.includes('applyMainWebViewMediaGesturePolicy(playing, gesturePolicyApplied ->')
+  && bridge.includes('setMediaPlaybackRequiresUserGesture(!allowBackgroundResume)'),
+  'Play and Pause must both apply the correct WebView gesture gate before the native request resolves');
 
 assert.match(mainActivity,
   /public void onResume\(\)[\s\S]*?setAppInForeground\(true\)[\s\S]*?applyMainWebViewMediaGesturePolicy\([\s\S]*?isMainWebViewMediaPlaybackActive\(\)/,
   'Returning to foreground must restore the main WebView gesture policy from the current user-started media session');
 assert.match(bridge,
-  /private void applyMainWebViewMediaGesturePolicy\(boolean allowBackgroundResume\)[\s\S]*?activity\.runOnUiThread\(apply\)/,
+  /private void applyMainWebViewMediaGesturePolicy\([\s\S]*?boolean allowBackgroundResume,[\s\S]*?activity\.runOnUiThread\(apply\)/,
   'Main WebView media gesture policy updates must be applied on the Activity UI thread');
 
-console.log('YouTube background playback lifecycle: 31 assertions passed.');
+console.log('YouTube background playback lifecycle: expanded regression assertions passed.');
