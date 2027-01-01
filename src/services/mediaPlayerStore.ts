@@ -824,11 +824,19 @@ export function prevMusicTrack(): MediaTrackItem | null {
 }
 
 export function seekMusicTo(seconds: number): void {
-  if (!state.music.currentTrack || !state.music.durationSec || !Number.isFinite(seconds)) return;
+  if (!state.music.currentTrack || !Number.isFinite(seconds)) return;
+  // The full-screen player can know the duration from search metadata before
+  // the playback engine publishes its first duration telemetry snapshot.
+  // Use the same fallback as the slider so a visible, enabled seek bar always
+  // has a valid seek range.
+  const duration = state.music.durationSec
+    || (typeof state.music.currentTrack.durationSec === 'number' && state.music.currentTrack.durationSec > 0
+      ? state.music.currentTrack.durationSec : null);
+  if (!duration || !Number.isFinite(duration)) return;
   if (state.music.endedAtMs !== null) {
     _updateChannelTelemetry('music', { endedAtMs: null });
   }
-  const clamped = Math.max(0, Math.min(state.music.durationSec, seconds));
+  const clamped = Math.max(0, Math.min(duration, seconds));
   emitCommand({ target: 'music', type: 'seek', seconds: clamped });
 }
 
