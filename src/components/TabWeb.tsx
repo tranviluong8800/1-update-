@@ -917,7 +917,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (!standalonePlayerMode || !playerState.video.currentTrack || playerState.activeChannel !== 'video') return;
     setVideoPopupOpen(true);
     setVideoPopupCollapsed(false);
-    setUnifiedVideoFullscreen(true);
+    // Assistant-launched OnePlay opens as its own portrait app screen with an
+    // inline 16:9 player, controls, related videos and the app bottom navigation.
+    // Fullscreen is entered only when the user taps the expand button.
+    setUnifiedVideoFullscreen(false);
   }, [standalonePlayerMode, playerState.video.currentTrack?.id, playerState.activeChannel]);
 
   const closeStandaloneOnePlay = () => {
@@ -2266,7 +2269,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, [videoTrack?.id, videoTrack?.directPlaybackUrl, video.isPlaying]);
 
   return (
-    <div className="space-y-4 pb-3">
+    <div className={standalonePlayerMode ? "w-full min-h-0 space-y-3 pb-3" : "space-y-4 pb-3"}>
+      {!standalonePlayerMode && (
+        <>
       {/* ======================== 1. TRÌNH PHÁT NHẠC (CHỈ HIỆN KHI ĐANG PHÁT / ĐƯỢC MỞ) ======================== */}
       {showMediaPlayer && musicTrack && playerState.activeChannel === 'music' && playerState.musicViewMode !== 'full' && (
         <section
@@ -2518,7 +2523,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
         </section>
       )}
 
-      {/* Video player stays in the Web tab by default. Popup is shown only after the user taps "Popup". */}
+        </>
+      )}
+
+      {/* Dedicated OnePlay route reuses the existing player and related queue only. */}
+      {/* It is an app screen, not the Web tab and not automatic fullscreen. */}
       {showMediaPlayer && videoTrack && playerState.activeChannel === 'video' && (
         <>
           {videoHeadphoneMode && (
@@ -2546,7 +2555,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 text-white shadow-none'
                 : videoPopupCollapsed
                 ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(52vw,208px)] max-w-[208px] -translate-x-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
-                : "vl-video-inline-compact relative mx-auto block aspect-[4/3] w-full max-w-[760px] overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"}
+                : standalonePlayerMode
+                  ? "vl-video-inline-compact relative mx-auto block aspect-video w-full max-w-none overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"
+                  : "vl-video-inline-compact relative mx-auto block aspect-[4/3] w-full max-w-[760px] overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"}
           >
 
             {videoPopupCollapsed && (
@@ -3358,6 +3369,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
         </>
       )}
 
+      {!standalonePlayerMode && (
+        <>
       {/* ======================== 3. BẢN ĐỒ TÌM ĐƯỜNG GOOGLE MAPS VỚI GPS THỰC ======================== */}
       {activeEmbed && (
         <div
@@ -3559,6 +3572,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
           })
         }
       />
+        </>
+      )}
     </div>
   );
 };
