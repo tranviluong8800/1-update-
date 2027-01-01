@@ -206,6 +206,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   });
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
+  const [videoHeadphoneMode, setVideoHeadphoneMode] = useState(false);
   const videoPopupDragRef = useRef({
     active: false,
     startX: 0,
@@ -1589,6 +1590,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
       {/* Video player stays in the Web tab by default. Popup is shown only after the user taps "Popup". */}
       {showMediaPlayer && videoTrack && playerState.activeChannel === 'video' && (
         <>
+          {videoHeadphoneMode && (
+            <button
+              type="button"
+              onClick={() => { setVideoHeadphoneMode(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }}
+              className="fixed bottom-24 left-1/2 z-[2147483000] -translate-x-1/2 rounded-full border border-white/70 bg-slate-950/85 px-4 py-2 text-xs font-bold text-white shadow-xl backdrop-blur-xl"
+              aria-label="Mở lại trình phát video đang chạy nền"
+            >
+              Đang phát nền · Mở trình phát
+            </button>
+          )}
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
@@ -1596,9 +1607,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
             aria-label={videoPopupOpen ? "Popup One Play" : "Trình phát One Play trong tab Web"}
             data-vl-video-player="true"
             data-vl-oneplay-ui="true"
-            className={videoFullscreen
-              ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 text-white shadow-none'
-              : videoPopupCollapsed
+            className={videoHeadphoneMode
+              ? 'fixed left-[-10000px] top-0 z-[1] m-0 flex h-[180px] w-[320px] max-h-[180px] max-w-[320px] flex-col overflow-hidden rounded-none border-0 bg-black p-0 opacity-0 pointer-events-none'
+              : videoFullscreen
+                ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 text-white shadow-none'
+                : videoPopupCollapsed
                 ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(52vw,208px)] max-w-[208px] -translate-x-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
                 : "vl-video-inline-compact relative mx-auto block aspect-[4/3] w-full max-w-[760px] overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"}
           >
@@ -1733,9 +1746,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       // Direct Media3 playback keeps its own MediaSession and is not duplicated here.
                       if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
                     }
-                    // Headphone mode must remove the in-app mini-player surface.
-                    // Keep the native MediaSession / WebView playback service alive above.
-                    closeVideoPopup(true);
+                    // Keep the actual WebView/Media3 player mounted and playing. Hiding
+                    // the React surface with display:none/unmount would destroy YouTube's
+                    // iframe and prevent HONOR Live from retaining a valid media session.
+                    closeVideoPopup(false);
+                    setVideoHeadphoneMode(true);
                   }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="vl-video-3d-control vl-video-3d-headphones bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-fuchsia-200/80 text-white shadow-[0_7px_18px_rgba(150,30,230,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                     <Headphones className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                   </button>
