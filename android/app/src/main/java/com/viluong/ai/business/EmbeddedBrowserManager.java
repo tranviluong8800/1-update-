@@ -3123,16 +3123,21 @@ public final class EmbeddedBrowserManager {
 
     /** Preserve active HTML5 media and fullscreen surface while Android PiP is visible. */
     public void onActivityPause(boolean preserveMediaForPictureInPicture) {
-        mainHandler.post(() -> {
+        Runnable pauseTask = () -> {
             try {
                 if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty() && webView != null) {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
                 if (!preserveMediaForPictureInPicture) {
                     if (shouldKeepBrowserMediaInBackground()) {
-                        // Do not pause Chromium's DOM media pipeline when Home, lock-screen
-                        // or another app takes foreground. The foreground service guards it.
-                        if (webView != null) webView.onResume();
+                        // Run after Activity.super.onPause() so this is the single lifecycle
+                        // owner that restores Chromium's active media pipeline. Posting this
+                        // work used to race MainActivity and caused duplicate onResume calls.
+                        if (webView != null) {
+                            webView.onResume();
+                            android.util.Log.i("ViLuongWebView",
+                                "Activity paused; browser media lifecycle retained by EmbeddedBrowserManager");
+                        }
                     } else {
                         exitCustomViewInternal();
                         pauseMediaInWebViewInternal();
@@ -3145,9 +3150,17 @@ public final class EmbeddedBrowserManager {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     cookieManager.flush();
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Activity pause media lifecycle handling failed safely.", error);
             }
-        });
+        };
+        // Activity lifecycle callbacks already run on the main thread. Execute immediately
+        // there to avoid a queued pause/resume racing the next Activity transition.
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            pauseTask.run();
+        } else {
+            mainHandler.post(pauseTask);
+        }
     }
 
     /** Release WebView cache under memory pressure without clearing cookies or navigation history. */
