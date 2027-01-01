@@ -300,9 +300,14 @@ public final class NativeMedia3PlaybackInstrumentedTest {
     }
 
     private void runShellCommand(String command) throws Exception {
-        try (ParcelFileDescriptor ignored = InstrumentationRegistry.getInstrumentation()
-                .getUiAutomation().executeShellCommand(command)) {
-            // Closing the descriptor waits for the shell command to finish.
+        ParcelFileDescriptor descriptor = InstrumentationRegistry.getInstrumentation()
+            .getUiAutomation().executeShellCommand(command);
+        try (ParcelFileDescriptor.AutoCloseInputStream output =
+                 new ParcelFileDescriptor.AutoCloseInputStream(descriptor)) {
+            byte[] buffer = new byte[256];
+            while (output.read(buffer) != -1) {
+                // Drain the shell result so the input key event is complete before assertions.
+            }
         }
     }
 
