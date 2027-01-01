@@ -36,8 +36,13 @@ assert.ok(tabWeb.includes('loadMoreRelatedVideos') && tabWeb.includes('scrollHei
   'Scrolling near the end of related videos must load the next page automatically.');
 assert.ok(tabWeb.includes('searchYouTubeRelatedPage') && tabWeb.includes('appendVideoQueue'),
   'New related videos must be fetched from YouTube pagination and appended to the existing queue.');
-assert.ok(tabWeb.includes('Chạm để phát') && tabWeb.includes('playVideoTrackList(video.queue, index)'),
-  'Tapping a related video must play that item; scrolling must not autoplay.');
+const relatedVideoListStart = tabWeb.indexOf('{video.queue.map((item, index) => {');
+const relatedVideoListEnd = tabWeb.indexOf('</section>', relatedVideoListStart);
+const relatedVideoList = tabWeb.slice(relatedVideoListStart, relatedVideoListEnd);
+assert.ok(relatedVideoListStart >= 0 && relatedVideoListEnd > relatedVideoListStart
+  && relatedVideoList.includes('onClick={() => {')
+  && relatedVideoList.includes('playVideoTrackList(video.queue, index)'),
+  'Tapping a related video card must play that item; the list itself must not autoplay during scrolling.');
 assert.ok(tabWeb.includes('Đang tải video tiếp theo...'),
   'The related list must show a loading indicator while fetching more results.');
 
