@@ -37,7 +37,7 @@ export interface MediaTrackItem {
   audioPreviewUrl?: string;
   /** Authorized full-length audio stream URL; never an Apple/iTunes preview. */
   fullTrackAudioUrl?: string;
-  /** Verified direct HTTP(S) stream URL (MP4, HLS or DASH); never a YouTube watch page. */
+  /** Direct HTTP(S) stream or Android content:// / file:// video URI; never a YouTube watch page. */
   directPlaybackUrl?: string;
   /** Optional source MIME type used by Media3 for direct streams. */
   mediaMimeType?: string;
