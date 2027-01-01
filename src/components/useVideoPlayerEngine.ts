@@ -492,11 +492,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   };
                   if (isNativeAndroid() && singleWebViewYouTube) {
                     void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
-                      if (ready) {
-                        // Keep the first Play immediately behind the confirmed native handshake.
-                        startPlayback();
-                        schedulePlaybackRetries();
-                      } else _updateChannelTelemetry('video', {
+                      // Keep the first Play immediately behind the confirmed native handshake.
+                      if (ready) startPlayback();
+                      if (ready) schedulePlaybackRetries();
+                      else _updateChannelTelemetry('video', {
                         isPlaying: false, isLoading: false,
                         errorMessage: 'Android chưa sẵn sàng giữ phiên phát video trong nền.',
                       });
