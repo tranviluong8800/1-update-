@@ -180,6 +180,12 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
 
         androidx.media3.session.SessionCommand stopCommand =
             new androidx.media3.session.SessionCommand("vl.video.STOP", new android.os.Bundle());
+        androidx.media3.session.CommandButton playPauseButton =
+            new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_PLAY)
+                .setDisplayName("Phát / Tạm dừng")
+                .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
+                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_CENTRAL })
+                .build();
         androidx.media3.session.CommandButton stopButton =
             new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_STOP)
                 .setDisplayName("Dừng")
@@ -195,8 +201,11 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
                         MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                             .add(stopCommand)
                             .build();
+                    // Explicitly expose Play/Pause to lock-screen and OEM media
+                    // controllers while direct video audio continues in the background.
                     Player.Commands playerCommands =
                         MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                            .add(Player.COMMAND_PLAY_PAUSE)
                             .add(Player.COMMAND_SET_VIDEO_SURFACE)
                             .add(Player.COMMAND_GET_TRACKS)
                             .add(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)
@@ -221,7 +230,7 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
                         new androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_ERROR_NOT_SUPPORTED));
                 }
             })
-            .setMediaButtonPreferences(java.util.Collections.singletonList(stopButton))
+            .setMediaButtonPreferences(java.util.Arrays.asList(playPauseButton, stopButton))
             .setSessionActivity(PendingIntent.getActivity(
                 this,
                 702,
