@@ -3084,7 +3084,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() => setPlaceMap({ address: place.directionsQuery || place.address, name: place.name })}                          className="btn-glass-3d min-h-[30px] px-2.5 text-[11px] font-bold cursor-pointer"
+                          onClick={() => setPlaceMap({ address: place.directionsQuery || place.address, name: place.name })}
+                          className="btn-glass-3d min-h-[30px] px-2.5 text-[11px] font-bold cursor-pointer"
                         >
                           Đường đi
                         </button>
