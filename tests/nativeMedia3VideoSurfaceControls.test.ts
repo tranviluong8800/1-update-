@@ -21,6 +21,10 @@ assert.ok(focus.includes('handler.postDelayed(reapplyImmersiveMode, 120L)'),
 assert.ok(focus.includes('handler.removeCallbacks(reapplyImmersiveMode)'),
   'Repeated focus callbacks must not queue duplicate immersive-mode actions.');
 const service = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java',
+  'utf8',
+);
+const musicService = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java',
   'utf8',
 );
@@ -28,10 +32,12 @@ const bridge = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
   'utf8',
 );
-assert.ok(service.includes('extends MediaSessionService'),
-  'The Native Media3 playback owner must remain a MediaSessionService.');
+assert.ok(service.includes('extends MediaSessionService') && musicService.includes('extends MediaSessionService'),
+  'Both native music and video owners must remain independent MediaSessionServices.');
 assert.ok(service.includes('new ExoPlayer.Builder(this, renderersFactory)'),
-  'Media3 video UI must continue using the single shared native ExoPlayer service with the configured decoder selector.');
+  'Media3 video UI must use its dedicated native ExoPlayer service with the configured decoder selector.');
+assert.ok(service.includes('vl_native_video_state') && !musicService.includes('ACTION_START_VIDEO'),
+  'The video surface must not be backed by the music service or share its persisted queue.');
 const floatingService = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java',
   'utf8',

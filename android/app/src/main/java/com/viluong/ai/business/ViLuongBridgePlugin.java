@@ -222,8 +222,8 @@ public class ViLuongBridgePlugin extends Plugin {
     private final AtomicLong speechSessionSeq = new AtomicLong(0L);
     private volatile boolean isSpeechActive = false;
 
-    // Media3 playback stays in the one NativeMusicPlaybackService ExoPlayer.
-    // The XML-configured PlayerView draws the Media3 video inside the existing React player.
+    // Native music and direct video are separate MediaSessionService/ExoPlayer owners.
+    // The XML-configured PlayerView attaches only to NativeVideoPlaybackService.
     private static final int VIDEO_SURFACE_NONE = 0;
     private static final int VIDEO_SURFACE_MEDIA3 = 1;
     private static final int VIDEO_SURFACE_YOUTUBE = 2;

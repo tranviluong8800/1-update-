@@ -34,20 +34,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The one native Media3 playback owner for direct audio/video streams.
+ * Independent native Media3 playback owner for direct local/network video.
  *
- * Authorized full-track audio URLs and direct MP4/HLS/DASH video URLs enter this service.
- * Preview URLs and YouTube watch IDs are never accepted as full-song audio sources.
- * The separate video UI may still use YouTube's official IFrame for video playback.
+ * Direct MP4/HLS/DASH sources use this ExoPlayer and MediaSession only.
+ * Music remains isolated in NativeMusicPlaybackService. YouTube watch IDs
+ * continue to use the official native/web IFrame path.
  *
- * No queue is auto-resumed after process death. A stale persisted queue must
- * never resurrect audio behind the user's back ("ghost music").
+ * No queue is auto-resumed after process death.
  */
 @UnstableApi
 public final class NativeVideoPlaybackService extends MediaSessionService {
     private static final String TAG = "VLVideoMedia3Service";
     private static final String PREFS = "vl_native_video_state";
-        public static final String ACTION_START_VIDEO = "vl.video.START";
+    public static final String ACTION_START_VIDEO = "vl.video.START";
 
     private static final String KEY_QUEUE = "queue_json";
     private static final String KEY_INDEX = "track_index";
