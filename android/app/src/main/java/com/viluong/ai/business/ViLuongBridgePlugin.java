@@ -68,6 +68,7 @@ import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.view.View;
+import android.view.TextureView;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -75,6 +76,11 @@ import android.widget.FrameLayout;
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.Player;
+import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.Tracks;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 import androidx.media3.ui.PlayerView;
@@ -7571,6 +7577,243 @@ public class ViLuongBridgePlugin extends Plugin {
         FloatingBubbleService.setHiddenForMediaFullscreen(active);
         EmbeddedBrowserManager.getInstance().setUnifiedMediaFullscreenWindowState(getActivity(), active);
         JSObject ret = new JSObject(); ret.put("ok", true); ret.put("active", active); call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setVideoKeepScreenOn(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        Activity activity = getActivity();
+        JSObject result = new JSObject();
+        if (activity instanceof MainActivity) {
+            ((MainActivity) activity).setVideoKeepScreenOn(enabled);
+            result.put("ok", true);
+            result.put("enabled", enabled);
+        } else {
+            result.put("ok", false);
+            result.put("error", "MainActivity không khả dụng.");
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getNativeVideoTracks(PluginCall call) {
+        MediaController controller = nativeVideoSurfaceController;
+        JSObject result = new JSObject();
+        JSArray items = new JSArray();
+        if (controller == null || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3) {
+            result.put("available", false);
+            result.put("reason", "Nguồn hiện tại không chạy bằng Media3 native hoặc chưa có phiên Media3.");
+            result.put("tracks", items);
+            call.resolve(result);
+            return;
+        }
+        try {
+            int groupIndex = 0;
+            for (Tracks.Group group : controller.getCurrentTracks().getGroups()) {
+                int type = group.getType();
+                for (int trackIndex = 0; trackIndex < group.length; trackIndex++) {
+                    Format format = group.getTrackFormat(trackIndex);
+                    JSObject item = new JSObject();
+                    item.put("groupIndex", groupIndex);
+                    item.put("trackIndex", trackIndex);
+                    item.put("type", type);
+                    item.put("typeLabel", type == C.TRACK_TYPE_AUDIO ? "audio"
+                        : type == C.TRACK_TYPE_TEXT ? "text"
+                        : type == C.TRACK_TYPE_VIDEO ? "video" : "other");
+                    item.put("supported", group.isTrackSupported(trackIndex));
+                    item.put("selected", group.isTrackSelected(trackIndex));
+                    item.put("label", format.label == null ? "" : format.label);
+                    item.put("language", format.language == null ? "" : format.language);
+                    item.put("mimeType", format.sampleMimeType == null ? "" : format.sampleMimeType);
+                    item.put("codecs", format.codecs == null ? "" : format.codecs);
+                    item.put("width", format.width > 0 ? format.width : 0);
+                    item.put("height", format.height > 0 ? format.height : 0);
+                    item.put("frameRate", format.frameRate > 0 ? format.frameRate : 0);
+                    item.put("bitrate", format.bitrate > 0 ? format.bitrate : 0);
+                    item.put("channelCount", format.channelCount > 0 ? format.channelCount : 0);
+                    items.put(item);
+                }
+                groupIndex++;
+            }
+            androidx.media3.common.VideoSize videoSize = controller.getVideoSize();
+            result.put("available", true);
+            result.put("tracks", items);
+            result.put("videoWidth", videoSize.width);
+            result.put("videoHeight", videoSize.height);
+            result.put("pixelRatio", videoSize.pixelWidthHeightRatio);
+            result.put("positionMs", Math.max(0L, controller.getCurrentPosition()));
+            result.put("durationMs", controller.getDuration() > 0L ? controller.getDuration() : 0L);
+            result.put("playing", controller.isPlaying());
+            result.put("playbackSpeed", controller.getPlaybackParameters().speed);
+        } catch (Throwable error) {
+            result.put("available", false);
+            result.put("tracks", items);
+            result.put("error", error.getMessage() == null ? "Không đọc được track Media3." : error.getMessage());
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setNativeVideoTrack(PluginCall call) {
+        MediaController controller = nativeVideoSurfaceController;
+        JSObject result = new JSObject();
+        if (controller == null || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3) {
+            result.put("ok", false);
+            result.put("error", "Nguồn hiện tại không có phiên Media3 native để đổi track.");
+            call.resolve(result);
+            return;
+        }
+        int type = call.getInt("trackType", C.TRACK_TYPE_TEXT);
+        int groupIndex = call.getInt("groupIndex", -1);
+        int trackIndex = call.getInt("trackIndex", -1);
+        try {
+            if (!controller.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)) {
+                result.put("ok", false);
+                result.put("error", "Phiên Media3 không cho phép đổi track.");
+                call.resolve(result);
+                return;
+            }
+            androidx.media3.common.TrackSelectionParameters.Builder builder =
+                controller.getTrackSelectionParameters().buildUpon().clearOverridesOfType(type);
+            if (type == C.TRACK_TYPE_TEXT && trackIndex < 0) {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true);
+            } else if (trackIndex >= 0) {
+                List<Tracks.Group> groups = controller.getCurrentTracks().getGroups();
+                if (groupIndex < 0 || groupIndex >= groups.size()) {
+                    throw new IllegalArgumentException("Nhóm track không còn tồn tại.");
+                }
+                Tracks.Group group = groups.get(groupIndex);
+                if (group.getType() != type || trackIndex >= group.length
+                        || !group.isTrackSupported(trackIndex)) {
+                    throw new IllegalArgumentException("Track không được nguồn hiện tại hỗ trợ.");
+                }
+                builder.setTrackTypeDisabled(type, false);
+                builder.addOverride(new TrackSelectionOverride(
+                    group.getMediaTrackGroup(), Collections.singletonList(trackIndex)));
+            } else {
+                builder.setTrackTypeDisabled(type, false);
+            }
+            controller.setTrackSelectionParameters(builder.build());
+            result.put("ok", true);
+        } catch (Throwable error) {
+            result.put("ok", false);
+            result.put("error", error.getMessage() == null ? "Không đổi được track." : error.getMessage());
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void captureNativeVideoFrame(PluginCall call) {
+        Activity activity = getActivity();
+        PlayerView playerView = nativeVideoSurfaceView;
+        if (activity == null || playerView == null || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3) {
+            JSObject result = new JSObject();
+            result.put("saved", false);
+            result.put("error", "Chụp khung hình chỉ khả dụng khi video đang chạy bằng Media3 native.");
+            call.resolve(result);
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                View surface = playerView.getVideoSurfaceView();
+                if (!(surface instanceof TextureView)) {
+                    JSObject result = new JSObject();
+                    result.put("saved", false);
+                    result.put("error", "Bề mặt video hiện tại không hỗ trợ chụp TextureView.");
+                    call.resolve(result);
+                    return;
+                }
+                Bitmap bitmap = ((TextureView) surface).getBitmap();
+                if (bitmap == null || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
+                    if (bitmap != null) bitmap.recycle();
+                    JSObject result = new JSObject();
+                    result.put("saved", false);
+                    result.put("error", "Khung hình chưa sẵn sàng để chụp.");
+                    call.resolve(result);
+                    return;
+                }
+                new Thread(() -> {
+                    String fileName = "VL_VIDEO_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
+                        .format(new java.util.Date()) + ".png";
+                    Uri savedUri = null;
+                    String savedPath = null;
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            ContentValues values = new ContentValues();
+                            values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                            values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                            values.put(MediaStore.Images.Media.RELATIVE_PATH,
+                                Environment.DIRECTORY_PICTURES + "/ViLuongBusiness");
+                            values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                            savedUri = getContext().getContentResolver().insert(
+                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                            if (savedUri == null) throw new IllegalStateException("Không tạo được ảnh trong thư viện.");
+                            try (OutputStream output = getContext().getContentResolver().openOutputStream(savedUri)) {
+                                if (output == null || !bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                                    throw new IllegalStateException("Không ghi được ảnh khung hình.");
+                                }
+                                output.flush();
+                            }
+                            ContentValues completed = new ContentValues();
+                            completed.put(MediaStore.Images.Media.IS_PENDING, 0);
+                            getContext().getContentResolver().update(savedUri, completed, null, null);
+                        } else {
+                            File folder = new File(getContext().getExternalFilesDir(Environment.DIRECTORY_PICTURES),
+                                "ViLuongBusiness");
+                            if (!folder.exists() && !folder.mkdirs()) {
+                                throw new IllegalStateException("Không tạo được thư mục lưu ảnh.");
+                            }
+                            File outputFile = new File(folder, fileName);
+                            try (FileOutputStream output = new FileOutputStream(outputFile)) {
+                                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                                    throw new IllegalStateException("Không ghi được ảnh khung hình.");
+                                }
+                                output.flush();
+                            }
+                            savedPath = outputFile.getAbsolutePath();
+                        }
+                        JSObject result = new JSObject();
+                        result.put("saved", true);
+                        result.put("fileName", fileName);
+                        if (savedUri != null) result.put("uri", savedUri.toString());
+                        if (savedPath != null) result.put("path", savedPath);
+                        call.resolve(result);
+                    } catch (Throwable error) {
+                        if (savedUri != null) {
+                            try { getContext().getContentResolver().delete(savedUri, null, null); }
+                            catch (Throwable ignored) {}
+                        }
+                        JSObject result = new JSObject();
+                        result.put("saved", false);
+                        result.put("error", error.getMessage() == null ? "Không lưu được ảnh khung hình." : error.getMessage());
+                        call.resolve(result);
+                    } finally {
+                        bitmap.recycle();
+                    }
+                }, "VLVideoFrameCapture").start();
+            } catch (Throwable error) {
+                JSObject result = new JSObject();
+                result.put("saved", false);
+                result.put("error", error.getMessage() == null ? "Không chụp được khung hình video." : error.getMessage());
+                call.resolve(result);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void setNativeVideoDecoderMode(PluginCall call) {
+        String mode = call.getString("mode", "auto");
+        if (!"auto".equals(mode) && !"hardware".equals(mode) && !"software".equals(mode)) {
+            call.reject("Chế độ giải mã video không hợp lệ.");
+            return;
+        }
+        getContext().getSharedPreferences("vl_native_media3_settings", Context.MODE_PRIVATE)
+            .edit().putString("video_decoder_mode", mode).apply();
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        result.put("mode", mode);
+        result.put("appliesOnNextMedia3Session", true);
+        call.resolve(result);
     }
 
     @PluginMethod
