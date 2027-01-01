@@ -165,6 +165,8 @@ public final class EmbeddedBrowserManager {
     // Browser-wide background media state. The WebView remains the media decoder.
     private volatile boolean browserMediaBackgroundEnabled = true;
     private volatile boolean browserMediaActive = false;
+    // True while the visible browser is held awake in the background.
+    private volatile boolean keptForBackground = false;
     private volatile boolean browserMediaPlaying = false;
     // Written directly from the JavascriptInterface callback before posting to main.
     // This closes the race where Activity.onPause could pause Chromium before the
@@ -1091,7 +1093,8 @@ public final class EmbeddedBrowserManager {
         // keep the same WebView alive through transient Chromium PAUSED callbacks
         // emitted while Android moves the Activity to the background.
         return browserMediaBackgroundEnabled
-            && (browserMediaPlaybackPending
+            && (keptForBackground
+                || browserMediaPlaybackPending
                 || (browserMediaActive && browserMediaPlaying)
                 || WebViewMediaKeepAliveService.isOwnerActive("embedded-browser"));
     }
@@ -3282,6 +3285,19 @@ public final class EmbeddedBrowserManager {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
                 if (!preserveMediaForPictureInPicture) {
+                    // Keep an open browser running even when the page's player was not
+                    // detected (for example a player inside a cross-origin iframe).
+                    if (webView != null && browserMediaBackgroundEnabled
+                            && (isVisible || nativeShellBrowserActive)) {
+                        keptForBackground = true;
+                        try {
+                            android.content.Context app = webView.getContext().getApplicationContext();
+                            androidx.core.content.ContextCompat.startForegroundService(
+                                app, WebViewMediaKeepAliveService.startIntent(app, "embedded-browser"));
+                        } catch (Throwable error) {
+                            android.util.Log.w("ViLuongWebView", "Could not start background guard", error);
+                        }
+                    }
                     if (shouldKeepBrowserMediaInBackground()) {
                         // Run after Activity.super.onPause() so this is the single lifecycle
                         // owner that restores Chromium's active media pipeline. Posting this
@@ -3344,6 +3360,10 @@ public final class EmbeddedBrowserManager {
     }
 
     public void onActivityResume() {
+        keptForBackground = false;
+        if (!browserMediaPlaying) {
+            WebViewMediaKeepAliveService.requestStopAfterGrace("embedded-browser");
+        }
         mainHandler.post(() -> {
             try {
                 if (webView != null) {
