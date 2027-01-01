@@ -152,9 +152,11 @@ const musicEngine = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8')
 assert.ok(musicEngine.includes('if (isNativeAndroid() && track.fullTrackAudioUrl)') &&
   musicEngine.includes('nativeStartMusicPlayback({'),
   'Android assistant music with a verified full audio stream must enter Native Media3.');
-assert.ok(musicEngine.includes('Official YouTube IFrame is the foreground fallback on Android and web') &&
-  musicEngine.includes('YouTube IDs are never treated as audio URLs or sent to Media3'),
-  'YouTube-only music must use the official foreground IFrame and must not be mislabeled as native background audio.');
+assert.ok(musicEngine.includes('Official YouTube IFrame remains the in-app source on Android and web') &&
+  musicEngine.includes('YouTube IDs are never treated as audio URLs or sent to Media3') &&
+  musicEngine.includes('nativeSetWebViewMediaPlaybackActive(true)') &&
+  musicEngine.includes('nativeIsAppInForeground()'),
+  'YouTube-only Android music must remain inside the app while using the native background media lease and lifecycle recovery.');
 
 const assistantVideoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 assert.ok(assistantVideoEngine.includes('if (isNativeAndroid() && track.directPlaybackUrl)') &&
