@@ -1779,7 +1779,11 @@ public class ViLuongBridgePlugin extends Plugin {
         try {
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             picker.addCategory(Intent.CATEGORY_OPENABLE);
-            picker.setType("video/*");
+            // Some OEM file providers incorrectly report local movies as
+            // application/octet-stream. Request both MIME families through SAF.
+            picker.setType("*/*");
+            picker.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"video/*", "application/octet-stream"});
             picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(call, picker, "localVideoDocumentPicked");
