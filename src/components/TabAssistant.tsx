@@ -131,6 +131,7 @@ import {
   subscribeMediaPlayerState,
   playOrSearchMedia,
   playVideoTrackList,
+  playMusicTrackList,
 } from '../services/mediaPlayerStore';
 import {
   lookupLotteryPublic,
@@ -1163,6 +1164,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           actionSummary: started
             ? 'Phát nhạc: ' + (outcome.track?.title || query)
             : 'Không tìm được nguồn phát: ' + query,
+          ...(started && outcome.track
+            ? {
+                mediaPlayback: {
+                  kind: 'music' as const,
+                  track: outcome.track,
+                  queue: outcome.searchResult.playableItems,
+                  currentIndex: Math.max(0, outcome.searchResult.playableItems.findIndex((item) => item.id === outcome.track?.id)),
+                },
+              }
+            : {}),
         });
         if (!started) {
           showCapsuleNotice({
@@ -4359,6 +4370,41 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                 }`}
               >
                 <p className="leading-relaxed whitespace-pre-line">{msg.text}</p>
+
+                {msg.mediaPlayback?.kind === 'music' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const saved = msg.mediaPlayback!;
+                      const current = getMediaPlayerState().music;
+                      const sameTrack = current.currentTrack?.id === saved.track.id;
+                      onSetAssistantMediaSafeMode(false);
+                      setActiveEmbed(null);
+                      setShowMiniBrowser(false);
+                      onSetWebMediaPlayerVisible(false);
+                      if (!sameTrack) {
+                        const queue = saved.queue?.length ? saved.queue : [saved.track];
+                        const restored = playMusicTrackList(queue, saved.currentIndex ?? 0, { viewMode: 'full' });
+                        if (!restored) return;
+                      } else {
+                        setMediaViewMode('full');
+                      }
+                      onOpenDedicatedMediaPlayer('music');
+                      if (!sameTrack) {
+                        void new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+                          .then(() => { resumeMusic(false); });
+                      }
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl border border-violet-300/50 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:bg-slate-800/55"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-700 text-white"><Music2 className="h-5 w-5" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-extrabold">{msg.mediaPlayback.track.title}</span>
+                      <span className="block truncate text-[10px] app-text-muted">Nhạc đã lưu · Chạm để mở trình phát</span>
+                    </span>
+                    <PlayCircle className="h-6 w-6 shrink-0 text-violet-600" />
+                  </button>
+                )}
 
                 {msg.mediaPlayback?.kind === 'movie' && (
                   <button
