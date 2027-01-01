@@ -1526,8 +1526,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
                       if (!sessionReady) showFloatingToast({ severity: 'warning', title: 'HONOR Live', message: 'Chưa đăng ký được điều khiển media với Android. Video vẫn tiếp tục phát trong nền nếu hệ thống cho phép.' });
                     }
-                    setUnifiedVideoFullscreen(false);
-                    setVideoPopupCollapsed(true);
+                    // Headphone mode must remove the in-app mini-player surface.
+                    // Keep the native MediaSession / WebView playback service alive above.
+                    closeVideoPopup(true);
                   }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="vl-video-3d-control vl-video-3d-headphones flex h-12 w-12 items-center justify-center rounded-[15px] border border-fuchsia-200/80 text-white shadow-[0_7px_18px_rgba(150,30,230,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                     <Headphones className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                   </button>
