@@ -1593,7 +1593,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   : 'absolute inset-0 h-full w-full overflow-hidden bg-transparent'}
               />
               {!videoFullscreen && (
-                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Toàn màn hình" className="absolute bottom-2 right-2 z-[120] flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-slate-950/55 text-white shadow-lg backdrop-blur-xl">
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Toàn màn hình" className="absolute top-2 right-2 z-[120] flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-slate-950/55 text-white shadow-lg backdrop-blur-xl">
                   <Maximize2 className="h-4 w-4" />
                 </button>
               )}
