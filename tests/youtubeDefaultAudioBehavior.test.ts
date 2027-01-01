@@ -39,9 +39,9 @@ assert.ok(player.includes('ref={ytHostRef}'),
 assert.ok(mediaSearch.includes('YouTube IDs are page/video references, not direct audio streams.')
   && !mediaSearch.includes('YouTube · Phát nhúng trong ứng dụng'),
   'Android music search must not promote YouTube IFrame IDs as in-app playable audio.');
-assert.ok(player.includes('track.youtubeVideoId && isNativeAndroid()')
-  && player.includes('an authorized direct audio URL') && player.includes('only Media3 fullTrackAudioUrl may own background audio'),
-  'Legacy Android YouTube-only music state must not mount an IFrame mini-player.');
+assert.ok(player.includes('Official YouTube IFrame is the foreground fallback on Android and web')
+  && player.includes('YouTube IDs are never treated as audio URLs or sent to Media3'),
+  'Legacy Android YouTube-only music state must use the official foreground IFrame, not native Media3.');
 assert.ok(engine.includes('nativeStartYouTubePlayer('),
   'The existing native YouTube video engine remains in place.');
 console.log('YouTube default audio and assistant media routing: 16 assertions passed.');
