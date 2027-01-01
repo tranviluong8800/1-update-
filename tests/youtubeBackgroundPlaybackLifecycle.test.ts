@@ -100,9 +100,14 @@ assert.match(activityPause,
 assert.ok(mainActivity.includes('ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive()'),
   'The Activity pause branch must use the native main-WebView playback ownership flag');
 
-assert.match(source,
-  /if \(isNativeAndroid\(\) && singleWebViewYouTube\) \{[\s\S]*?nativeSetWebViewMediaPlaybackActive\(true\)\.then\(\(ready\) => \{[\s\S]*?if \(ready\) startPlayback\(\);[\s\S]*?if \(ready\) schedulePlaybackRetries\(\);/,
-  'The initial iframe playback and its retry attempts must wait for the native keep-alive result');
+const preflightStart = source.indexOf("const leaseReady = await nativeSetWebViewMediaPlaybackActive(true)");
+const iframeApiLoad = source.indexOf("const YT = await loadYouTubeIframeApi()", preflightStart);
+const iframeFirstNavigation = source.indexOf("mountEl.src = playerUrl.toString()", preflightStart);
+assert.ok(preflightStart >= 0 && iframeApiLoad > preflightStart && iframeFirstNavigation > preflightStart,
+  'Android must open its native media-playback lease before loading the YouTube IFrame or its first navigation.');
+assert.ok(source.includes('nativePlaybackLeaseActive')
+  && source.includes('if (nativePlaybackLeaseActive) {\n                      startPlayback();\n                      schedulePlaybackRetries();'),
+  'The initial Play and bounded retries must use the lease confirmed before iframe creation.');
 const userPlayStart = source.indexOf("if (command.type === 'play') {\n        const playGeneration = ++lifecycleResumeGenerationRef.current;");
 const userPlayEnd = source.indexOf("} else playWhenReady();", userPlayStart);
 const userPlay = source.slice(userPlayStart, userPlayEnd);
