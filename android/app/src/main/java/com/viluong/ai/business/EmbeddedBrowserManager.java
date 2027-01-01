@@ -997,7 +997,8 @@ public final class EmbeddedBrowserManager {
                 String userAgent = webView != null ? webView.getSettings().getUserAgentString() : System.getProperty("http.agent");
                 if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
-                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);                long downloadId = manager.enqueue(request);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
+                long downloadId = manager.enqueue(request);
                 recordBrowserDownload(activity, downloadId, safeUrl, fileName, "video/mp4");
                 emitEvent("download_started", safeUrl, fileName, 100, 0,
                     "Đã đưa video vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
@@ -1996,7 +1997,8 @@ public final class EmbeddedBrowserManager {
                         } catch (Throwable ignored) {
                         }
                     }
-                    return;                }
+                    return;
+                }
                 String failingUrl = request.getUrl() != null ? request.getUrl().toString() : currentUrl;
                 if (!isCurrentNativeShellDocument(failingUrl)) return;
                 if (status == 403 || status == 429 || status == 503) {
@@ -2995,7 +2997,8 @@ public final class EmbeddedBrowserManager {
         Activity activity = activityRef.get();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
         try {
-            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);            activity.startActivity(intent);
+            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            activity.startActivity(intent);
             return true;
         } catch (Throwable error) {
             android.util.Log.w("ViLuongWebView", "Could not open Android downloads", error);
