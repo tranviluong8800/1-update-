@@ -354,10 +354,23 @@ async function searchYouTubeFirst(
     ? `${rawQuery} phim`
     : rawQuery;
 
-  // On Android, prefer the existing native YouTube resolver, then use the
-  // official YouTube Data API as a fallback. Both return verified video IDs
-  // for the existing in-app YouTube IFrame player; no second player is created.
+  // On Android, prefer the official Data API whenever a key is configured:
+  // videoEmbeddable=true excludes many search hits which can only show a thumbnail
+  // and an "Xem trên YouTube" button inside an IFrame. The native InnerTube resolver
+  // remains the fallback when the Data API is unavailable, so no feature is removed.
   if (isNativeAndroid()) {
+    const youtubeKeyConfigured = Boolean(loadServiceApiKeys().youtube.trim());
+    if (youtubeKeyConfigured) {
+      try {
+        const embeddableTracks = await searchYouTubeDataApi(query, kind, limit);
+        if (embeddableTracks.length > 0) return embeddableTracks;
+        // A successful empty embeddable search is not permission to fall back to
+        // unfiltered native results; continue with the other legal media providers.
+        return [];
+      } catch (error) {
+        console.warn('[VL-YT-SEARCH] official embeddable search failed; trying native resolver', error);
+      }
+    }
     const nativeYt = await nativeResolveYouTubeTrack(query, limit);
     if (nativeYt.ok && nativeYt.items.length > 0) {
       const nativeTracks = nativeYt.items
