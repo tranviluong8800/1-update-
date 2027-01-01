@@ -7675,7 +7675,7 @@ public class ViLuongBridgePlugin extends Plugin {
             }
             androidx.media3.common.TrackSelectionParameters.Builder builder =
                 controller.getTrackSelectionParameters().buildUpon().clearOverridesOfType(type);
-            if (type == C.TRACK_TYPE_TEXT && trackIndex < 0) {
+            if (type == C.TRACK_TYPE_TEXT && trackIndex == -1) {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true);
             } else if (trackIndex >= 0) {
                 List<Tracks.Group> groups = controller.getCurrentTracks().getGroups();
