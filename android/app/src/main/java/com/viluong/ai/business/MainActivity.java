@@ -936,6 +936,9 @@ public class MainActivity extends BridgeActivity {
      * is not even scheduled before this handshake.
      */
     public void onWebUiReady() {
+        // If Android launched this Activity from Gallery/Files, hand the URI to
+        // the same React/Media3 player after its WebView bridge becomes available.
+        ViLuongBridgePlugin.storePendingLocalVideo(this, getIntent());
         runOnUiThread(() -> {
             webUiReady = true;
             startDeferredStartupInitialization();
@@ -1424,6 +1427,11 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        String action = intent != null ? intent.getAction() : null;
+        if (Intent.ACTION_VIEW.equals(action) || Intent.ACTION_SEND.equals(action)) {
+            ViLuongBridgePlugin.storePendingLocalVideo(this, intent);
+            return;
+        }
         if (startupConfigReady) {
             handleWakeIntent(intent);
         } else {
