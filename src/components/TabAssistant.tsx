@@ -63,6 +63,7 @@ import {
   nativeGetSystemVolume,
   nativeSetSystemVolume,
   nativeResolveAssistantBrowserCommand,
+  nativeSetWebViewMediaPlaybackActive,
 } from '../utils/capacitorBridge';
 import { formatVND } from '../utils/format';
 import {
@@ -1121,6 +1122,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         setLoading(true);
         onSetAssistantMediaSafeMode(false);
         setActiveEmbed(null);
+        // Assistant commands are app-authorized playback requests, not browser clicks.
+        // Open Android WebView's media gesture gate BEFORE the YouTube iframe mounts;
+        // otherwise Chromium blocks the first play and the player waits for a manual tap.
+        const webViewPlaybackReady = await nativeSetWebViewMediaPlaybackActive(true);
+        console.info('[VL-MUSIC-AUTOPLAY] webview_media_gate', { ready: webViewPlaybackReady, nativeAndroid: isNativeAndroid() });
         const outcome = await playOrSearchMedia(query, 'music', {
           openSearchAutomatically: false,
           openFull: true,
