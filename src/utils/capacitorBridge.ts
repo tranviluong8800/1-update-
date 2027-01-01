@@ -485,6 +485,7 @@ export interface ViLuongBridgePlugin {
   setSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call'; value: number }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
   enterVideoPictureInPicture?: (options?: { nativeMedia3?: boolean }) => Promise<{ entered: boolean; error?: string }>;
   setVideoPictureInPictureEligible?: (options: { eligible: boolean }) => Promise<{ ok: boolean }>;
+  showNativeVideoOverlay?: () => Promise<{ shown: boolean; permissionRequired?: boolean; error?: string }>;
   setImmersiveVideoMode: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
   setVideoOrientation: (options: { mode: 'landscape' | 'auto' }) => Promise<{ ok: boolean; mode?: string; error?: string }> ;
   setMediaFullscreenActive: (options: { active: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
@@ -3419,6 +3420,28 @@ export async function nativeEnterVideoPictureInPicture(nativeMedia3 = false): Pr
     return await ViLuongBridge.enterVideoPictureInPicture({ nativeMedia3 });
   } catch (error) {
     return { entered: false, error: error instanceof Error ? error.message : 'Không mở được cửa sổ video nổi.' };
+  }
+}
+
+export async function nativeShowVideoOverlay(): Promise<{ shown: boolean; permissionRequired?: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.showNativeVideoOverlay) {
+    return { shown: false, error: 'Cửa sổ video nổi native chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    const permission = await ViLuongBridge.isOverlayPermissionGranted();
+    if (!permission.granted) {
+      const request = await ViLuongBridge.requestOverlayPermission();
+      return {
+        shown: false,
+        permissionRequired: true,
+        error: request.opened
+          ? 'Hãy bật quyền Hiển thị trên ứng dụng khác cho VĨ LƯƠNG BUSINESS, sau đó bấm nút nổi video lần nữa.'
+          : 'Chưa mở được trang cấp quyền Hiển thị trên ứng dụng khác.',
+      };
+    }
+    return await ViLuongBridge.showNativeVideoOverlay();
+  } catch (error) {
+    return { shown: false, error: error instanceof Error ? error.message : 'Không mở được mini-player nổi.' };
   }
 }
 
