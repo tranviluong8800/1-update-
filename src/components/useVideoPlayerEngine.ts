@@ -235,6 +235,28 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   nextVideoTrack();
                 } else markChannelPlaybackEnded('video');
               }
+
+              // The Android-native YouTube WebView is the active decoder on HONOR.
+              // Publish its state to the one shared Android MediaSession; otherwise
+              // the headphone action can hide the player while HONOR Live has no
+              // reliable session to display. Do not republish on 500 ms time ticks.
+              if (event === 'ready' || event === 'state') {
+                const current = getMediaPlayerState().video;
+                const playing = state === 1 || snapshot.playing;
+                const buffering = state === 3;
+                void nativeSetWebViewMediaPlaybackActive(playing || buffering);
+                void nativeUpdateMediaSession({
+                  title: current.currentTrack?.title || 'YouTube',
+                  artist: current.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+                  channel: 'video',
+                  playing,
+                  loading: buffering,
+                  positionMs: Math.round(snapshot.currentTime * 1000),
+                  durationMs: Math.round(snapshot.duration * 1000),
+                  hasNext: current.currentIndex < current.queue.length - 1,
+                  hasPrevious: current.currentIndex > 0,
+                });
+              }
             }
             if (event === 'rate') setVideoPlaybackRate(snapshot.playbackRate);
           });
