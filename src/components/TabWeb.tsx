@@ -1541,24 +1541,34 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     <button
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
-                      onClick={() => {
+                      onClick={async () => {
                         const current = getMediaPlayerState().video;
                         const track = current.currentTrack;
                         if (isNativeAndroid() && track?.youtubeVideoId) {
                           const positionMs = Math.max(0, Math.round((current.currentTimeSec || 0) * 1000));
                           const durationMs = Math.max(0, Math.round((current.durationSec || 0) * 1000));
-                          nativeUpdateMediaSession({
+                          const sessionReady = await nativeUpdateMediaSession({
                             title: track.title || 'YouTube',
                             artist: track.artist || 'VĨ LƯƠNG BUSINESS',
                             channel: 'video',
                             playing: current.isPlaying,
+                            loading: current.isLoading,
                             positionMs,
                             durationMs,
                             hasNext: current.currentIndex < current.queue.length - 1,
                             hasPrevious: current.currentIndex > 0,
                           });
-                          if (current.isPlaying) void nativeSetWebViewMediaPlaybackActive(true);
+                          if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
+                          if (!sessionReady) {
+                            showFloatingToast({
+                              severity: 'warning',
+                              title: 'HONOR Live',
+                              message: 'Chưa đăng ký được điều khiển media với Android. Video vẫn tiếp tục phát trong nền nếu hệ thống cho phép.',
+                            });
+                          }
                         }
+                        // Direct Media3 video already owns the single native MediaSession.
+                        // YouTube iframe publishes its metadata above before the UI is hidden.
                         setUnifiedVideoFullscreen(false);
                         setVideoPopupCollapsed(true);
                       }}
