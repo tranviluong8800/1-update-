@@ -19,6 +19,10 @@ const nativeYouTubeManager = readFileSync(resolve(
   process.cwd(),
   'android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java',
 ), 'utf8');
+const musicSource = readFileSync(resolve(
+  process.cwd(),
+  'src/components/LiquidMediaPlayer.tsx',
+), 'utf8');
 
 assert.ok(source.includes('const pauseRequestedByUserRef = useRef(false);'),
   'The player must distinguish explicit user pause from Android lifecycle pause');
@@ -182,5 +186,33 @@ assert.ok(nativeYouTubeManager.includes("if(s===2){vlPlayer.playVideo();return '
 assert.ok(nativeYouTubeManager.includes('if (playbackActive) ensureKeepAliveService();')
   && nativeYouTubeManager.includes('activityBackgrounded = false;'),
   'Returning to foreground must preserve the existing active media lease and cancel background-only recovery');
+
+const musicLeaseStart = musicSource.indexOf('const leaseReady = await nativeSetWebViewMediaPlaybackActive(true)');
+const musicIframeLoad = musicSource.indexOf('const YT = await loadYouTubeIframeApi()', musicLeaseStart);
+assert.ok(musicLeaseStart >= 0 && musicIframeLoad > musicLeaseStart,
+  'Android YouTube music must acquire the main-WebView foreground media lease before creating its IFrame.');
+const musicPauseStart = musicSource.indexOf('} else if (e.data === 2) {', musicIframeLoad);
+const musicPauseEnd = musicSource.indexOf('} else if (e.data === 3) {', musicPauseStart);
+assert.ok(musicPauseStart >= 0 && musicPauseEnd > musicPauseStart,
+  'YouTube music must distinguish its pause event from buffering and track end.');
+const musicPauseHandler = musicSource.slice(musicPauseStart, musicPauseEnd);
+assert.ok(musicPauseHandler.includes('nativeIsAppInForeground()')
+  && musicPauseHandler.includes('document.hidden')
+  && musicPauseHandler.includes('resumeAfterLifecyclePause()'),
+  'A transient Android background pause must recheck native Activity state and resume the same music IFrame.');
+assert.ok(musicPauseHandler.includes('musicPauseRequestedByUserRef.current')
+  && musicPauseHandler.includes('musicPauseRequestedByCommandRef.current')
+  && musicPauseHandler.includes('musicPauseRequestedByInterruptRef.current'),
+  'A real user/command pause or Assistant audio interruption must never be mistaken for a lifecycle pause.');
+assert.ok(musicPauseHandler.includes('nativeSetWebViewMediaPlaybackActive(true)')
+  && musicPauseHandler.includes('e.target.playVideo()'),
+  'The keep-alive lease must be reacquired before resuming YouTube music in the same in-app IFrame.');
+assert.ok(musicSource.includes('nativeMusicYoutubeLeaseRef.current = false')
+  && musicSource.includes('nativeSetWebViewMediaPlaybackActive(false)')
+  && musicSource.includes('nativeClearMediaSession()'),
+  'The YouTube music lease and system media card must be released on stop, error or track end.');
+assert.ok(musicSource.includes("musicPauseRequestedByCommandRef.current = true;")
+  && musicSource.includes('musicPauseRequestedByUserRef.current = Boolean(cmd.byUser)'),
+  'Explicit music Pause commands must be recorded before calling the YouTube IFrame.');
 
 console.log('YouTube background playback lifecycle: expanded regression assertions passed.');
