@@ -76,6 +76,15 @@ assert.ok(onePlay.includes('standalonePlayerMode?: boolean')
   'OnePlay has an explicit standalone mode independent of a Web-page route.');
 assert.ok(onePlay.includes('setUnifiedVideoFullscreen(true)'), 'Standalone OnePlay opens its own fullscreen surface.');
 assert.ok(onePlay.includes('aria-label={standalonePlayerMode ? "OnePlay độc lập"'), 'The standalone surface is not labelled as a Web-tab player.');
+const assistantInlineStart = onePlay.indexOf('// Assistant movie commands intentionally land on the normal inline Web-tab');
+const assistantInlineEnd = onePlay.indexOf('// When an Assistant-launched movie session ends', assistantInlineStart);
+const assistantInlineEffect = onePlay.slice(assistantInlineStart, assistantInlineEnd);
+assert.ok(assistantInlineStart >= 0
+  && assistantInlineEffect.includes('if (!assistantMovieSessionActive || !isTabActive')
+  && assistantInlineEffect.includes('setVideoPopupOpen(false)')
+  && assistantInlineEffect.includes('setVideoPopupCollapsed(false)')
+  && assistantInlineEffect.includes('setUnifiedVideoFullscreen(false)'),
+  'An Assistant movie session must force the existing Web-tab video into inline mode, even if the same video was previously fullscreen.');
 assert.ok(onePlay.includes('onCloseStandalonePlayer?.()'), 'OnePlay Back/Close returns from the app-level player route.');
 assert.ok(onePlay.includes('VideoPlayerSurface') && onePlay.includes('data-vl-oneplay-controls="true"'), 'The existing OnePlay UI and controls are retained.');
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer') && store.includes("emitCommand({ target: 'video'"), 'The existing video engine and shared video controls remain the playback owners.');
