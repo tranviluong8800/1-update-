@@ -17,18 +17,21 @@ assert.ok(flow.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests mus
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Music requests must use the shared in-app search/playback pipeline.');
 assert.ok(flow.includes("onSetAssistantMediaSafeMode(false)"), 'A YouTube request must restore the browser surface.');
 assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media requests must not leave the mini browser covering the in-app player.');
-assert.ok(flow.includes('onSetWebMediaPlayerVisible(false)'), 'Dedicated media routes must keep the Web-tab player surface hidden.');
-assert.ok(flow.includes("onOpenDedicatedMediaPlayer('music')") && flow.includes("onOpenDedicatedMediaPlayer('oneplay')"),
-  'The assistant must route music and video to separate app-level player screens.');
+assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant movie requests must reveal the Web-tab inline player.');
+assert.ok(flow.includes("onOpenDedicatedMediaPlayer('music')")
+  && flow.includes("onNavigateTab('web', { assistantMovieSession: true })")
+  && !flow.includes("onOpenDedicatedMediaPlayer('oneplay')"),
+  'The assistant must route music to its dedicated screen and movies to the inline Web tab.');
 const musicStart = flow.indexOf("if (kind === 'music') {");
 const movieStart = flow.indexOf('// Movie requests use the same verified search/playback router', musicStart);
 const musicFlow = flow.slice(musicStart, movieStart);
 assert.ok(musicFlow.includes('openFull: true') && !musicFlow.includes("onNavigateTab('web')"),
   'Voice music must open the internal player without changing the current tab.');
 const movieFlow = flow.slice(movieStart);
-assert.ok(movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')")
-  && !movieFlow.includes("onNavigateTab('web')"),
-  'Voice movie requests must open OnePlay without navigating to the Web tab.');
+assert.ok(movieFlow.includes("onNavigateTab('web', { assistantMovieSession: true })")
+  && movieFlow.includes('onSetWebMediaPlayerVisible(true)')
+  && !movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')"),
+  'Voice movie requests must navigate to the Web tab and show the inline player.');
 assert.ok(!flow.includes('onSetAssistantMediaSafeMode(true)'), 'A media request must not trigger destructive diagnostic teardown.');
 assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media requests must not directly close the Native WebView.');
 assert.ok(mini.includes("window.addEventListener('vl-native-web-close-request', closeFromSystemBack)")
