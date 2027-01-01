@@ -1500,31 +1500,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               data-vl-video-controls-top="true"
-              className={`${videoPopupCollapsed ? 'hidden' : ''} relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/35 bg-sky-100/15 p-2 shadow-[0_8px_30px_rgba(20,40,100,.16)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : 'relative z-[100] mx-2 mt-2 mb-1 flex h-10 min-w-0 items-center rounded-xl border border-white/55 bg-gradient-to-r from-sky-100/35 via-white/25 to-violet-100/35 p-1.5 text-slate-900 shadow-[0_4px_18px_rgba(30,60,120,.12)] backdrop-blur-2xl'} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`${videoPopupCollapsed ? 'hidden' : ''} ${videoFullscreen ? `absolute right-3 top-3 z-50 flex min-w-0 items-center justify-end gap-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : 'hidden'}`}
             >
-              <div className="vl-video-inline-brand flex min-w-0 flex-1 items-center gap-2">
-                <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/60 bg-white/25 px-2.5 py-1.5 text-blue-950 shadow-sm backdrop-blur-xl">
-                  <Film className="h-4 w-4" /><span className="text-[11px] font-black tracking-wide">ONE PLAY</span>
-                </div>
-                <div className={`min-w-0 truncate text-[10px] font-extrabold tracking-[0.16em] text-blue-950`}>TRÌNH PHÁT VIDEO</div>
-              </div>
-              <div className="relative z-[60] flex shrink-0 items-center justify-end gap-1 pointer-events-auto">
-                {videoFullscreen && (
-                  <label className="flex h-9 items-center gap-1 rounded-full border border-white/60 bg-white/30 px-2 text-[10px] font-extrabold text-blue-950 shadow-sm backdrop-blur-xl">
-                    <span className="whitespace-nowrap">Tỷ lệ</span>
-                    <select
-                      value={videoDisplayMode}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={(event) => event.stopPropagation()}
-                      onChange={(event) => {
-                        const mode = event.target.value as VideoDisplayMode;
-                        setVideoDisplayMode(mode);
-                        try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ }
-                      }}
-                      aria-label="Tỷ lệ và cách hiển thị video"
-                      title="Chọn tỷ lệ khung hình"
-                      className="max-w-[88px] bg-transparent text-white outline-none"
-                    >
+              {videoFullscreen && (
+                <>
+                  <label className="vl-video-3d-control vl-video-3d-ratio relative flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                    <Maximize2 className="h-5 w-5 drop-shadow-[0_2px_3px_rgba(0,0,0,.4)]" />
+                    <span className="text-[8px] font-black leading-none">Tỷ lệ</span>
+                    <select value={videoDisplayMode} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} onChange={(event) => { const mode = event.target.value as VideoDisplayMode; setVideoDisplayMode(mode); try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ } }} aria-label="Tỷ lệ và cách hiển thị video" title="Chọn tỷ lệ khung hình" className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
                       <option value="ratio16" className="bg-slate-900 text-white">16:9</option>
                       <option value="ratio4" className="bg-slate-900 text-white">4:3</option>
                       <option value="fit" className="bg-slate-900 text-white">Vừa khung</option>
@@ -1533,61 +1516,26 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <option value="original" className="bg-slate-900 text-white">Nguyên tỷ lệ</option>
                     </select>
                   </label>
-                )}
-
-
-                {videoFullscreen ? (
-                  <>
-                    <button
-                      type="button"
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={async () => {
-                        const current = getMediaPlayerState().video;
-                        const track = current.currentTrack;
-                        if (isNativeAndroid() && track?.youtubeVideoId) {
-                          const positionMs = Math.max(0, Math.round((current.currentTimeSec || 0) * 1000));
-                          const durationMs = Math.max(0, Math.round((current.durationSec || 0) * 1000));
-                          const sessionReady = await nativeUpdateMediaSession({
-                            title: track.title || 'YouTube',
-                            artist: track.artist || 'VĨ LƯƠNG BUSINESS',
-                            channel: 'video',
-                            playing: current.isPlaying,
-                            loading: current.isLoading,
-                            positionMs,
-                            durationMs,
-                            hasNext: current.currentIndex < current.queue.length - 1,
-                            hasPrevious: current.currentIndex > 0,
-                          });
-                          if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
-                          if (!sessionReady) {
-                            showFloatingToast({
-                              severity: 'warning',
-                              title: 'HONOR Live',
-                              message: 'Chưa đăng ký được điều khiển media với Android. Video vẫn tiếp tục phát trong nền nếu hệ thống cho phép.',
-                            });
-                          }
-                        }
-                        // Direct Media3 video already owns the single native MediaSession.
-                        // YouTube iframe publishes its metadata above before the UI is hidden.
-                        setUnifiedVideoFullscreen(false);
-                        setVideoPopupCollapsed(true);
-                      }}
-                      aria-label="Chuyển video sang chế độ tai nghe"
-                      title="Chế độ tai nghe"
-                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/60 bg-white/30 text-blue-950 shadow-sm backdrop-blur-xl"
-                    >
-                      <Headphones className="h-4 w-4" />
-                    </button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/60 bg-white/30 px-2.5 text-blue-950 shadow-sm backdrop-blur-xl"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => closeVideoPopup()} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-rose-200/80 bg-rose-500/15 text-rose-600 shadow-sm backdrop-blur-xl"><X className="h-4 w-4" /></button>
-                  </>
-                ) : (
-                  <>
-
-
-                  </>
-                )}
-              </div>
+                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={async () => {
+                    const current = getMediaPlayerState().video;
+                    const track = current.currentTrack;
+                    if (isNativeAndroid() && track?.youtubeVideoId) {
+                      const positionMs = Math.max(0, Math.round((current.currentTimeSec || 0) * 1000));
+                      const durationMs = Math.max(0, Math.round((current.durationSec || 0) * 1000));
+                      const sessionReady = await nativeUpdateMediaSession({ title: track.title || 'YouTube', artist: track.artist || 'VĨ LƯƠNG BUSINESS', channel: 'video', playing: current.isPlaying, loading: current.isLoading, positionMs, durationMs, hasNext: current.currentIndex < current.queue.length - 1, hasPrevious: current.currentIndex > 0 });
+                      if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
+                      if (!sessionReady) showFloatingToast({ severity: 'warning', title: 'HONOR Live', message: 'Chưa đăng ký được điều khiển media với Android. Video vẫn tiếp tục phát trong nền nếu hệ thống cho phép.' });
+                    }
+                    setUnifiedVideoFullscreen(false);
+                    setVideoPopupCollapsed(true);
+                  }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="vl-video-3d-control vl-video-3d-headphones flex h-12 w-12 items-center justify-center rounded-[15px] border border-fuchsia-200/80 text-white shadow-[0_7px_18px_rgba(150,30,230,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                    <Headphones className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
+                  </button>
+                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="vl-video-3d-control vl-video-3d-minimize flex h-12 w-12 items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                    <Minimize2 className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
+                  </button>
+                </>
+              )}
             </div>
 
             <div
@@ -1738,7 +1686,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         }
                       }} aria-label={videoMuted || savedVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || savedVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95">{videoMuted || savedVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
                     </div>
-                    <div className="flex items-center gap-2 pt-1 text-[10px] font-semibold tabular-nums text-white/90">
+                    <div className="vl-video-progress-glass flex min-w-0 items-center gap-2 text-[10px] font-semibold tabular-nums text-white/95">
                       <span className="w-10 shrink-0 text-left">{formatMediaClock(video.currentTimeSec)}</span>
                       <input
                         type="range"
@@ -1868,7 +1816,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
 
 
-            <div className="vl-video-inline-progress-row mt-2 flex min-w-0 items-center gap-2 px-1 text-[9px] font-semibold tabular-nums text-blue-950/80">
+            <div className="vl-video-progress-glass vl-video-inline-progress-row mt-2 flex min-w-0 items-center gap-2 text-[9px] font-semibold tabular-nums text-blue-950/80">
               <span className="w-9 shrink-0 text-left">{formatMediaClock(video.currentTimeSec)}</span>
               <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="h-2 min-w-0 flex-1 cursor-pointer rounded-full accent-violet-600" />
               <span className="w-9 shrink-0 text-right">{formatMediaClock(video.durationSec)}</span>
