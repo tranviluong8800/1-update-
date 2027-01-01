@@ -82,6 +82,7 @@ import { Icon3D } from './Icon3D';
 import { VideoPlayerSurface } from './VideoPlayerSurface';
 import { formatMediaClock } from './LiquidMediaPlayer';
 import { useVideoPlayerEngine } from './useVideoPlayerEngine';
+import { OsmMapModal } from './OsmMapModal';
 
 export interface ActiveEmbedState {
   type: 'maps_search' | 'maps_directions' | 'youtube';
@@ -200,6 +201,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [nativeVideoTracksLoading, setNativeVideoTracksLoading] = useState(false);
   const [nativeVideoTracksError, setNativeVideoTracksError] = useState('');
   const [videoSleepTimerMinutes, setVideoSleepTimerMinutes] = useState<number | null>(null);
+  const [placeMap, setPlaceMap] = useState<{ address: string; name: string } | null>(null);
   const videoSleepTimerRef = useRef<number | null>(null);
   const videoGesturesEnabledRef = useRef(videoGesturesEnabled);
   const videoTouchLockedRef = useRef(videoTouchLocked);
@@ -3082,27 +3084,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() => {
-                            const lat = activeEmbed.gpsCoords?.lat ?? 10.7626;
-                            const lon = activeEmbed.gpsCoords?.lon ?? 106.6022;
-                            const pad = 0.035;
-                            const dirUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${(lon - pad).toFixed(4)}%2C${(lat - pad).toFixed(4)}%2C${(lon + pad).toFixed(4)}%2C${(lat + pad).toFixed(4)}&layer=mapnik&marker=${lat.toFixed(4)}%2C${lon.toFixed(4)}`;
-                            onSetActiveEmbed({
-                              type: 'maps_directions',
-                              title: `Chỉ đường tới ${place.name}`,
-                              embedUrl: dirUrl,
-                              externalUrl: `https://www.google.com/maps/dir/?api=1&${
-                                activeEmbed.gpsCoords
-                                  ? `origin=${activeEmbed.gpsCoords.lat},${activeEmbed.gpsCoords.lon}&`
-                                  : ''
-                              }destination=${encodeURIComponent(place.directionsQuery)}`,
-                              deepLinkUrl: `comgooglemaps://?daddr=${encodeURIComponent(place.directionsQuery)}`,
-                              expanded: true,
-                              gpsCoords: activeEmbed.gpsCoords,
-                              gpsStatusNote: activeEmbed.gpsStatusNote,
-                            });
-                          }}
-                          className="btn-glass-3d min-h-[30px] px-2.5 text-[11px] font-bold cursor-pointer"
+                          onClick={() => setPlaceMap({ address: place.directionsQuery || place.address, name: place.name })}                          className="btn-glass-3d min-h-[30px] px-2.5 text-[11px] font-bold cursor-pointer"
                         >
                           Đường đi
                         </button>
@@ -3143,6 +3125,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {placeMap && (
+        <OsmMapModal
+          isOpen={Boolean(placeMap)}
+          destinationAddress={placeMap.address}
+          destinationLabel={placeMap.name}
+          onClose={() => setPlaceMap(null)}
+        />
       )}
 
       {/* ======================== 4. TRÌNH DUYỆT WEB TOÀN MÀN HÌNH (MẶC ĐỊNH) ======================== */}
