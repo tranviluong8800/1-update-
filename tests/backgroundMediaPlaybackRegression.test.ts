@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+const browser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
+const webKeepAlive = readFileSync('android/app/src/main/java/com/viluong/ai/business/WebViewMediaKeepAliveService.java', 'utf8');
+const music = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+const video = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java', 'utf8');
+
+for (const permission of [
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+  'android.permission.WAKE_LOCK'
+]) {
+  assert.ok(manifest.includes(permission), `Missing background-media permission: ${permission}`);
+}
+
+for (const serviceName of ['NativeMusicPlaybackService', 'NativeVideoPlaybackService', 'WebViewMediaKeepAliveService']) {
+  const start = manifest.indexOf(`android:name=".\${serviceName}"`);
+  assert.ok(start >= 0, `${serviceName} must be declared in AndroidManifest.xml`);
+  const end = manifest.indexOf('/>', start);
+  const block = manifest.slice(start, end >= 0 ? end : start + 1600);
+  assert.ok(block.includes('android:foregroundServiceType="mediaPlayback"'),
+    `${serviceName} must use the mediaPlayback foreground-service type`);
+}
+
+for (const [name, source] of [['music', music], ['video', video]]) {
+  assert.ok(source.includes('.setWakeMode(C.WAKE_MODE_LOCAL)'),
+    `${name} Media3 player must keep its playback CPU wake mode`);
+  assert.ok(source.includes('setAudioAttributes(attributes, true)'),
+    `${name} Media3 player must let ExoPlayer manage audio focus`);
+  assert.ok(source.includes('extends MediaSessionService'),
+    `${name} must expose a system MediaSessionService for lock-screen controls`);
+}
+
+assert.ok(browser.includes('protected void onWindowVisibilityChanged(int visibility)'),
+  'The embedded WebView must preserve Chromium window visibility while browser media is active.');
+assert.ok(browser.includes('shouldKeepBrowserMediaInBackground()\n                    ? View.VISIBLE : visibility'),
+  'The WebView visibility override must be conditional on an active, enabled background-media session.');
+assert.ok(browser.includes('webView.onResume();'),
+  'The existing Activity lifecycle resume hand-off must remain intact.');
+assert.ok(webKeepAlive.includes('ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK'),
+  'WebView media must use a typed mediaPlayback foreground service.');
+assert.ok(webKeepAlive.includes('PowerManager.PARTIAL_WAKE_LOCK'),
+  'WebView media must hold a partial wake lock while its keep-alive service is active.');
+assert.ok(webKeepAlive.includes('PAUSE_GRACE_MS'),
+  'WebView media must retain its short pause grace to avoid stopping during lifecycle transitions.');
+
+console.log('Background media playback regression: permissions, Media3 music/video, WebView lifecycle and keep-alive passed.');
