@@ -89,6 +89,9 @@ assert.match(service, /item\.put\("fullTrackAudioUrl", sourceUri\.toString\(\)\)
 assert.match(service, /item\.put\("audioPreviewUrl", sourceUri\.toString\(\)\)/);
 assert.match(service, /item\.optString\("fullTrackAudioUrl", item\.optString\("audioPreviewUrl", ""\)\)/);
 assert.match(service, /isUsableVideoMimeType\(mimeType\)/);
+assert.match(service, /rememberFailedVideoStart\(intent\)/);
+assert.match(service, /failedItem\.put\("fullTrackAudioUrl", source\)/);
+assert.match(service, /failedItem\.put\("audioPreviewUrl", source\)/);
 assert.match(service, /if \(isUsableVideoMimeType\(mimeType\)\) \{[\s\S]*?mediaItem\.setMimeType\(mimeType\.trim\(\)\)/,
   'Only recognized video/HLS/DASH MIME values may be forced into the Media3 item.');
 
