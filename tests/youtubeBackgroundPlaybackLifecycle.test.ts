@@ -88,6 +88,20 @@ assert.match(activityPause,
 assert.ok(mainActivity.includes('ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive()'),
   'The Activity pause branch must use the native main-WebView playback ownership flag');
 
+const readyPlayStart = source.indexOf("else if (pendingPlaybackCommand === 'play' || resumeSnapshot?.wasPlaying || forcePlayAfterRetry || !resumeSnapshot)");
+const readyPlayEnd = source.indexOf("event.target.playVideo();", readyPlayStart);
+const readyPlay = source.slice(readyPlayStart, readyPlayEnd);
+assert.ok(readyPlayStart >= 0 && readyPlay.includes('nativeSetWebViewMediaPlaybackActive(true)'),
+  'The initial user-started iframe playback must request the native keep-alive before calling playVideo');
+const userPlayStart = source.indexOf("if (command.type === 'play') {\n        lifecycleResumeGenerationRef.current += 1;");
+const userPlayEnd = source.indexOf("playerRef.current.playVideo();", userPlayStart);
+assert.ok(userPlayStart >= 0 && source.slice(userPlayStart, userPlayEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
+  'An explicit Play command must start the main-WebView keep-alive before calling the YouTube iframe');
+const interruptResumeStart = source.indexOf("resumeFromInterrupt: () => {");
+const interruptResumeEnd = source.indexOf("playerRef.current.playVideo();", interruptResumeStart);
+assert.ok(interruptResumeStart >= 0 && source.slice(interruptResumeStart, interruptResumeEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
+  'Media resumed after an Assistant/AudioFocus interruption must restore the main-WebView keep-alive before playVideo');
+
 assert.ok(keepAliveMethod.includes('applyMainWebViewMediaGesturePolicy(playing)'),
   'A user-started main-WebView YouTube session must disable WebView autoplay gesture gating before Android backgrounds it');
 assert.match(bridge,
@@ -109,4 +123,4 @@ assert.match(bridge,
   /private void applyMainWebViewMediaGesturePolicy\(boolean allowBackgroundResume\)[\s\S]*?activity\.runOnUiThread\(apply\)/,
   'Main WebView media gesture policy updates must be applied on the Activity UI thread');
 
-console.log('YouTube background playback lifecycle: 28 assertions passed.');
+console.log('YouTube background playback lifecycle: 31 assertions passed.');
