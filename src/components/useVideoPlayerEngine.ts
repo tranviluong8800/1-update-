@@ -364,7 +364,19 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         }, 15000);
         playerRef.current = new YT.Player(mountEl, {
           videoId: track.youtubeVideoId!, width: '100%', height: '100%',
-          playerVars: { autoplay: 1, playsinline: 1, mute: 0, enablejsapi: 1, rel: 0, modestbranding: 1, controls: 0, origin: window.location.origin },
+          playerVars: {
+            autoplay: 1,
+            playsinline: 1,
+            mute: 0,
+            enablejsapi: 1,
+            rel: 0,
+            controls: 0,
+            fs: 0,
+            iv_load_policy: 3,
+            disablekb: 1,
+            hl: 'vi',
+            origin: window.location.origin,
+          },
           events: {
             onReady: (event) => {
               if (cancelled || playerRef.current !== event.target) return;
