@@ -1967,6 +1967,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
             setRelatedVideosHasMore(true);
             setRelatedVideosLoadError('');
           } else if (page.error) {
+            // If YouTube returned a partial page with an error, retry that same
+            // continuation state rather than resetting to the first page.
+            relatedVideosPageTokenRef.current = pageToken;
             relatedVideosSeenTokensRef.current.delete(currentRequestKey);
             relatedVideosFailedRef.current = true;
             setRelatedVideosHasMore(true);
