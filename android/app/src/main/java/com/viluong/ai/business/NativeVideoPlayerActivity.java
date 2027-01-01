@@ -124,6 +124,13 @@ public final class NativeVideoPlayerActivity extends Activity {
         @Override public void onPlaybackStateChanged(int state) {
             updateProgress();
             updatePlayButton();
+            if (state == Player.STATE_ENDED
+                    && getSharedPreferences("vl_native_player_settings", MODE_PRIVATE)
+                        .getBoolean("repeat_video", false)
+                    && controller != null) {
+                controller.seekTo(0L);
+                controller.play();
+            }
         }
         @Override public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata metadata) {
             if (metadata.title != null && titleView != null) titleView.setText(metadata.title);
@@ -480,6 +487,14 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private boolean onGesture(View view, MotionEvent event) {
+        boolean gesturesEnabled = getSharedPreferences("vl_native_player_settings", MODE_PRIVATE)
+            .getBoolean("gesture_controls", true);
+        if (!gesturesEnabled) {
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                setControlsVisible(!controlsVisible);
+            }
+            return true;
+        }
         if (gestureDetector != null) gestureDetector.onTouchEvent(event);
         float x = event.getX();
         float y = event.getY();
@@ -755,7 +770,9 @@ public final class NativeVideoPlayerActivity extends Activity {
 
     private void scheduleHideControls() {
         handler.removeCallbacks(hideControls);
-        if (controlsVisible && !scrubbing) {
+        if (controlsVisible && !scrubbing
+                && getSharedPreferences("vl_native_player_settings", MODE_PRIVATE)
+                    .getBoolean("auto_hide_controls", true)) {
             handler.postDelayed(hideControls, CONTROLS_HIDE_MS);
         }
     }
