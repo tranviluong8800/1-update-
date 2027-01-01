@@ -251,12 +251,10 @@ export async function searchYouTubeRelatedPage(
   const cleanQuery = String(query || '').trim();
   if (!cleanQuery) return { items: [], nextPageToken: null };
 
-  // Android uses the actual YouTube InnerTube continuation token obtained from
-  // ytInitialData. This continues the same search session and does not require a
-  // separately configured YouTube Data API key or a fake numeric ?page= value.
-  const relatedQuery = /phim|movie|trailer|full/i.test(cleanQuery)
-    ? cleanQuery
-    : `${cleanQuery} phim`;
+  // Related videos must follow the current title/channel literally. Do not
+  // append "phim": the current item can be music, OST, documentary or any video.
+  // Android uses YouTube's real InnerTube continuation state, never a fake page number.
+  const relatedQuery = cleanQuery;
 
   if (isNativeAndroid() && (!pageToken || pageToken.trim().startsWith('{'))) {
     const nativePage = await nativeResolveYouTubeRelatedPage(relatedQuery, pageToken, limit);
