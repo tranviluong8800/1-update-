@@ -71,8 +71,10 @@ assert.match(typescript, /result\.sourceUri \|\| options\.url/);
 assert.match(bridge, /LocalVideoSourceResolver\.resolve\(/);
 assert.match(bridge, /result\.put\("sourceUri", resolved\.uri\.toString\(\)\)/);
 assert.match(tabWeb, /nativePickLocalVideoFromStorage/);
+assert.match(tabWeb, /const openLocalVideoFromPhone = async \(\)/);
 assert.match(tabWeb, /Video từ bộ nhớ máy/);
-assert.match(tabWeb, /MỞ VIDEO/);
+assert.ok(!tabWeb.includes('Video trong bộ nhớ điện thoại') && !tabWeb.includes('MỞ VIDEO'),
+  'The local-video SAF feature must remain available through existing entry points without showing a dedicated banner in the Web tab.');
 
 // The legacy Gallery/Files -> MainActivity route is retained: it stores the
 // pending document until the Web bridge is ready, then TabWeb consumes it.
