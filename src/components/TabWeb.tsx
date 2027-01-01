@@ -1743,7 +1743,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }}
                         onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }}
                         aria-label="Thanh tiến trình video"
-                        className="h-1 min-w-0 flex-1 cursor-pointer rounded-full accent-white"
+                        className="vl-video-fullscreen-seek h-2 min-w-0 flex-1 cursor-pointer rounded-full"
                       />
                       <span className="w-10 shrink-0 text-right">{formatMediaClock(video.durationSec)}</span>
                     </div>
