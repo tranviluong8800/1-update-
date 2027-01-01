@@ -2953,6 +2953,70 @@ export const TabWeb: React.FC<TabWebProps> = ({
               </div>
             </div>
           </VideoPlayerSurface>
+
+          {!videoFullscreen && !videoHeadphoneMode && video.queue.length > 1 && (
+            <section
+              data-no-tab-swipe="true"
+              aria-label="Video liên quan"
+              className="app-card-muted mt-3 max-h-[min(52dvh,440px)] overflow-y-auto overscroll-contain rounded-2xl border border-white/60 p-3"
+              style={{ touchAction: 'pan-y' }}
+              onTouchStart={(event) => event.stopPropagation()}
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold">Video liên quan</h3>
+                <span className="shrink-0 text-[10px] font-semibold app-text-muted">Vuốt lên xuống để xem thêm</span>
+              </div>
+              <div className="space-y-2">
+                {video.queue.map((item, index) => {
+                  if (index === video.currentIndex) return null;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-no-tab-swipe="true"
+                      onClick={() => {
+                        const started = playVideoTrackList(video.queue, index);
+                        if (started) {
+                          setVideoHeadphoneMode(false);
+                          setVideoPopupOpen(true);
+                          setVideoPopupCollapsed(false);
+                        }
+                      }}
+                      className="flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-white/45 active:bg-white/60"
+                    >
+                      <div className="relative h-[62px] w-[110px] shrink-0 overflow-hidden rounded-lg border border-white/70 bg-slate-900/90 shadow-sm">
+                        {item.thumbnailUrl ? (
+                          <img
+                            src={item.thumbnailUrl}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                            onError={(event) => {
+                              event.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-white/85">
+                            <Film className="h-5 w-5" />
+                          </div>
+                        )}
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/10">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/80 bg-slate-950/55 text-white">
+                            <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                          </span>
+                        </span>
+                      </div>
+                      <span className="min-w-0 flex-1">
+                        <span className="block line-clamp-2 text-xs font-extrabold leading-snug">{item.title}</span>
+                        <span className="mt-1 block truncate text-[10px] app-text-muted">{item.artist || item.sourceLabel || 'Video đề xuất'}</span>
+                        <span className="mt-1 block text-[10px] font-bold text-blue-700 dark:text-sky-300">Chạm để phát</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </>
       )}
 
