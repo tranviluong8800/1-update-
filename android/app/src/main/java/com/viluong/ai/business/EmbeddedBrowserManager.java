@@ -1215,7 +1215,9 @@ public final class EmbeddedBrowserManager {
                     }
                 }
             } else if (!active || title.isEmpty()) {
-                browserMediaPlaybackPending = false;
+                // Keep the pending flag until clearBrowserMediaSession runs on main.
+                // The foreground service may still be between startForegroundService()
+                // and onStartCommand(); clearing here would lose the stop/ownership signal.
             } else {
                 // A short grace distinguishes the Activity's transient PAUSED signal
                 // from a stable pause. Activity.onPause can observe this flag meanwhile.
