@@ -8,6 +8,7 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  MonitorPlay,
   Music2,
   Navigation,
   Pause,
@@ -1661,7 +1662,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       </button>
                       {videoQualityMenuOpen && (
                         <div role="menu" aria-label="Chất lượng video" className="vl-video-glass-menu absolute right-0 top-[calc(100%+9px)] z-[90] max-h-[min(62vh,340px)] w-[min(190px,calc(100vw-24px))] overflow-y-auto p-1.5">
-                          {VIDEO_QUALITY_OPTIONS.filter((option, index, all) => !option.yt || (videoAvailableQualities.length === 0 || videoAvailableQualities.includes(option.yt)) && all.findIndex((candidate) => candidate.yt === option.yt) === index).map((option) => {
+                          {VIDEO_QUALITY_OPTIONS.filter((option) => option.value !== 'hd1080-60' && (!option.yt || videoAvailableQualities.length === 0 || videoAvailableQualities.includes(option.yt))).map((option) => {
                             const selected = videoQuality === option.value || (option.value === 'hd1080' && videoQuality === 'hd1080-60');
                             return (
                               <button key={option.value} type="button" role="menuitemradio" aria-checked={selected} onPointerDown={(event) => event.stopPropagation()} onClick={() => { handleVideoQualityChange(option.value); setVideoQualityMenuOpen(false); }} className={`vl-video-glass-menu-item ${selected ? 'is-selected' : ''}`}>
