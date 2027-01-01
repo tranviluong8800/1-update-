@@ -27,6 +27,7 @@ import {
   openChannelInExternal,
   pauseVideo,
   prevMusicTrack,
+  playMusicTrackList,
   seekMusicTo,
   setMediaViewMode,
   stopMusic,
@@ -170,15 +171,17 @@ export function formatMediaClock(seconds: number | null | undefined): string {
 interface LiquidMediaPlayerProps {
   activeTab?: TabId;
   onNavigateToTab?: (tab: TabId) => void;
+  musicScreenOpen?: boolean;
+  onCloseMusicScreen?: () => void;
 }
 
 export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   activeTab,
   onNavigateToTab,
+  musicScreenOpen = false,
+  onCloseMusicScreen,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() => getMediaPlayerState());
-  const [musicOverlayPosition, setMusicOverlayPosition] = useState({ x: 18, y: 116 });
-  const musicOverlayDragRef = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
 
   const [savedVolume, setSavedVolume] = useState<number>(() => audioTaskManager.getSavedMediaVolume());
   const [isDucked, setIsDucked] = useState<boolean>(() => audioTaskManager.isDucked());
@@ -329,10 +332,11 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   useEffect(() => {
     if (playerState.musicViewMode !== 'full') return;
     return registerBackModalHandler('liquid-media-player-full', () => {
-      setMediaViewMode('mini');
+      setMediaViewMode('hidden');
+      onCloseMusicScreen?.();
       return true;
     });
-  }, [playerState.musicViewMode]);
+  }, [playerState.musicViewMode, onCloseMusicScreen]);
 
   const stopMusicEngines = (forceNativeStop = false, preserveNativeTrack = false) => {
     const nativeSessionMayExist = Boolean(nativeMusicTrackIdRef.current);
@@ -849,9 +853,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const video = playerState.video;
   const hasMultipleMusic = music.queue.length > 1;
   const showMusicOverlay = Boolean(
-    playerState.activeChannel === 'music'
-      && playerState.musicViewMode === 'full'
-      && music.currentTrack
+    musicScreenOpen
+      || (playerState.activeChannel === 'music'
+        && playerState.musicViewMode === 'full'
+        && music.currentTrack)
   );
   const musicEngineLabel = !music.currentTrack
     ? 'Chưa có nguồn phát'
@@ -868,142 +873,98 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               : music.currentTrack.fullTrackAudioUrl
                 ? 'Web Audio · direct stream'
                 : 'Nguồn trong ứng dụng · chưa xác định';
-  const handleMusicOverlayPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest('button')) return;
-    musicOverlayDragRef.current = {
-      pointerId: event.pointerId,
-      offsetX: event.clientX - musicOverlayPosition.x,
-      offsetY: event.clientY - musicOverlayPosition.y,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const handleMusicOverlayPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const drag = musicOverlayDragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const width = 320;
-    const height = 112;
-    setMusicOverlayPosition({
-      x: Math.max(0, Math.min(window.innerWidth - width, event.clientX - drag.offsetX)),
-      y: Math.max(24, Math.min(window.innerHeight - height, event.clientY - drag.offsetY)),
-    });
-  };
-  const handleMusicOverlayPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (musicOverlayDragRef.current?.pointerId === event.pointerId) musicOverlayDragRef.current = null;
-  };
-
   return (
     <>
       {/* Browser audio preview source must remain attached to a real media element. */}
       <audio ref={audioRef} preload="none" className="hidden" />
 
-      {/* Keep the WebView mounted to preserve its page/session, but cover its
-          visible content while the independent music surface is open on the Web tab. */}
-      {showMusicOverlay && activeTab === 'web' && (
-        <div
-          className="fixed inset-x-0 top-[72px] bottom-[82px] z-[110] overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(39,75,155,.98),rgba(8,13,35,.99)_62%)]"
-          aria-label="Không gian trình phát nhạc độc lập"
-        >
-          <div className="absolute inset-x-0 top-8 text-center text-[11px] font-extrabold tracking-[0.28em] text-cyan-100/55">
-            VĨ LƯƠNG · MUSIC PLAYER
-          </div>
-          <div className="absolute inset-x-8 bottom-8 h-px bg-gradient-to-r from-transparent via-cyan-300/30 to-transparent" />
-        </div>
-      )}
-
-      {/* Movable music mini-window. X stops/closes; headphones hide the window
-          while leaving the Media3/MediaSession playback running in the background. */}
-      {showMusicOverlay && music.currentTrack && (
-        <section
-          className="fixed z-[120] w-[min(320px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-white/30 bg-slate-950/95 text-white shadow-2xl backdrop-blur-xl"
-          style={{ left: musicOverlayPosition.x, top: musicOverlayPosition.y, touchAction: 'none' }}
-          aria-label="Trình phát nhạc nổi"
-        >
-          <div
-            className="flex cursor-move items-center gap-2 border-b border-white/15 px-3 py-2"
-            onPointerDown={handleMusicOverlayPointerDown}
-            onPointerMove={handleMusicOverlayPointerMove}
-            onPointerUp={handleMusicOverlayPointerUp}
-            onPointerCancel={handleMusicOverlayPointerUp}
-          >
-            <Music2 className="h-4 w-4 shrink-0 text-violet-300" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold">{music.currentTrack.title}</div>
-              <div className="truncate text-xs text-white/65">{music.currentTrack.artist || 'Vĩ Lương BUSINESS'}</div>
-            </div>
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Chọn chất lượng âm thanh"
-                title="Chất lượng âm thanh"
-                aria-expanded={musicQualityMenuOpen}
-                className="rounded-full p-2 hover:bg-white/15"
-                onClick={() => setMusicQualityMenuOpen((open) => !open)}
-              >
-                <Settings2 className="h-5 w-5" />
-              </button>
-              {musicQualityMenuOpen && (
-                <div role="menu" aria-label="Chất lượng âm thanh" className="absolute right-0 top-[calc(100%+8px)] z-[140] w-52 rounded-xl border border-white/20 bg-slate-950/95 p-2 text-white shadow-2xl backdrop-blur-xl">
-                  <p className="px-2 pb-1 text-[11px] font-bold text-cyan-200">Ưu tiên chất lượng</p>
-                  {AUDIO_QUALITY_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={musicQuality === option.value}
-                      onClick={() => {
-                        handleMusicQualityChange(option.value);
-                        setMusicQualityMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs hover:bg-white/10 ${musicQuality === option.value ? 'bg-cyan-400/15 text-cyan-100' : 'text-white/85'}`}
-                    >
-                      <span>{option.value === 'auto-max' ? 'Tự động – cao nhất' : option.label}</span>
-                      <span>{musicQuality === option.value ? '✓' : ''}</span>
-                    </button>
-                  ))}
-                  <p className="px-2 pt-2 text-[10px] leading-snug text-white/65">
-                    {musicQualityNote || 'YouTube và nguồn AAC có thể tự quyết định bitrate; lựa chọn này là mức ưu tiên, không bảo đảm kbps.'}
-                  </p>
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              aria-label="Ẩn trình phát, tiếp tục phát nền"
-              title="Phát nền · Ẩn khung"
-              className="rounded-full p-2 hover:bg-white/15"
-              onClick={() => setMediaViewMode('hidden')}
-            >
-              <Headphones className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Đóng và dừng nhạc"
-              title="Đóng và dừng nhạc"
-              className="rounded-full p-2 hover:bg-red-500/30"
-              onClick={() => stopMusic(true, true)}
-            >
+      {/* Dedicated music screen: mounted at the app root, never inside TabWeb.
+          Hiding this surface does not stop Media3, AudioTaskManager or MediaSession. */}
+      <section
+        className={`fixed inset-0 z-[2147483200] overflow-y-auto overscroll-contain text-white transition-opacity duration-200 ${
+          showMusicOverlay ? 'visible opacity-100 pointer-events-auto' : 'invisible opacity-0 pointer-events-none'
+        }`}
+        style={{ background: 'radial-gradient(ellipse at 50% 18%, rgba(54,92,190,.62), rgba(12,20,48,.98) 48%, #050914 100%)' }}
+        aria-label="Trình phát nhạc Vĩ Lương"
+        aria-hidden={!showMusicOverlay}
+      >
+        <div className="mx-auto flex min-h-[100dvh] w-full max-w-3xl flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+12px)]">
+          <header className="flex items-center justify-between gap-3 border-b border-white/15 pb-3">
+            <button type="button" aria-label="Đóng giao diện nhạc, tiếp tục phát nền" title="Đóng giao diện · tiếp tục phát nền" onClick={() => { setMediaViewMode('hidden'); onCloseMusicScreen?.(); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white shadow-lg backdrop-blur-xl">
               <X className="h-5 w-5" />
             </button>
-          </div>
-          <div className="flex items-center justify-between px-3 py-2 text-xs text-white/75">
-            <span>{music.isLoading ? 'Đang tải nguồn nhạc…' : music.isPlaying ? 'Đang phát' : 'Đã tạm dừng'}</span>
-            <span className="max-w-[58%] truncate text-right" title={musicEngineLabel}>{musicEngineLabel}</span>
-          </div>
-        </section>
-      )}
-
-      {/* Verified YouTube results render in the visible internal music player.
-          The official IFrame stays separate from the native Media3 audio service. */}
-      {showMusicOverlay && music.currentTrack?.youtubeVideoId ? (
-        <div
-          ref={ytHostRef}
-          className="fixed z-[125] left-3 bottom-[150px] aspect-video w-[min(296px,calc(100vw-24px))] overflow-hidden rounded-xl border border-white/25 bg-black shadow-2xl"
-          style={{ minHeight: 200 }}
-          aria-label="Trình phát YouTube tích hợp"
-        />
-      ) : (
-        <div ref={ytHostRef} className="hidden" aria-hidden="true" />
-      )}
+            <div className="min-w-0 flex-1 text-center">
+              <div className="text-[10px] font-black tracking-[.28em] text-cyan-200/70">VĨ LƯƠNG BUSINESS</div>
+              <div className="text-sm font-extrabold tracking-[.12em]">MUSIC PLAYER</div>
+            </div>
+            <button type="button" aria-label="Chọn chất lượng âm thanh" aria-expanded={musicQualityMenuOpen} onClick={() => setMusicQualityMenuOpen((open) => !open)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white shadow-lg backdrop-blur-xl">
+              <Settings2 className="h-5 w-5" />
+            </button>
+          </header>
+          {musicQualityMenuOpen && (
+            <div role="menu" aria-label="Chất lượng âm thanh" className="mt-3 rounded-2xl border border-white/20 bg-slate-950/95 p-2 shadow-2xl">
+              <p className="px-2 pb-1 text-[11px] font-bold text-cyan-200">Ưu tiên chất lượng âm thanh</p>
+              {AUDIO_QUALITY_OPTIONS.map((option) => (
+                <button key={option.value} type="button" role="menuitemradio" aria-checked={musicQuality === option.value} onClick={() => { handleMusicQualityChange(option.value); setMusicQualityMenuOpen(false); }} className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs hover:bg-white/10 ${musicQuality === option.value ? 'bg-cyan-400/15 text-cyan-100' : 'text-white/85'}`}>
+                  <span>{option.value === 'auto-max' ? 'Tự động – ưu tiên cao nhất' : option.label}</span>
+                  <span>{musicQuality === option.value ? '✓' : ''}</span>
+                </button>
+              ))}
+              <p className="px-2 pt-2 text-[10px] leading-snug text-white/65">{musicQualityNote || 'Bitrate thực tế tùy nguồn phát.'}</p>
+            </div>
+          )}
+          <main className="flex flex-1 flex-col items-center justify-center gap-5 py-6">
+            {music.currentTrack?.youtubeVideoId ? (
+              <div className="w-full max-w-2xl overflow-hidden rounded-[24px] border border-white/20 bg-black shadow-[0_22px_65px_rgba(0,0,0,.5)]">
+                <div ref={ytHostRef} className="aspect-video w-full bg-black" aria-label="Nguồn phát nhạc YouTube tích hợp" />
+              </div>
+            ) : (
+              <div className="relative flex aspect-square w-[min(72vw,330px)] items-center justify-center overflow-hidden rounded-[32px] border border-white/25 bg-gradient-to-br from-blue-300/25 via-indigo-500/20 to-violet-500/30 shadow-[0_24px_70px_rgba(0,0,0,.45)]">
+                {music.currentTrack?.thumbnailUrl ? <img src={music.currentTrack.thumbnailUrl} alt="Ảnh bìa bài hát" className="h-full w-full object-cover" /> : <Music2 className="h-28 w-28 text-cyan-100/80" />}
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/45 via-transparent to-white/10" />
+              </div>
+            )}
+            <div className="w-full max-w-xl text-center">
+              <div className="truncate text-xl font-black sm:text-2xl">{music.currentTrack?.title || 'Đang tìm bài hát…'}</div>
+              <div className="mt-1 truncate text-sm text-cyan-100/70">{music.currentTrack?.artist || 'Vĩ Lương BUSINESS'}</div>
+              <div className="mt-2 text-[11px] text-white/55">{music.isLoading ? 'Đang nạp nguồn phát…' : music.isPlaying ? 'Đang phát' : music.errorMessage || 'Sẵn sàng phát'}</div>
+            </div>
+            <div className="w-full max-w-xl">
+              <div className="mb-2 flex items-center gap-3 text-[11px] font-semibold tabular-nums text-white/70">
+                <span>{formatMediaClock(music.currentTimeSec)}</span>
+                <input type="range" min={0} max={music.durationSec || music.currentTrack?.durationSec || 0} step={0.5} value={Math.min(music.currentTimeSec || 0, music.durationSec || music.currentTrack?.durationSec || 0)} disabled={!music.durationSec && !music.currentTrack?.durationSec} onChange={(event) => seekMusicTo(Number(event.target.value))} aria-label="Tua bài hát" className="h-2 min-w-0 flex-1 cursor-pointer accent-cyan-300" />
+                <span>{formatMediaClock(music.durationSec || music.currentTrack?.durationSec)}</span>
+              </div>
+              <div className="flex items-center justify-center gap-6 py-2">
+                <button type="button" disabled={!music.currentTrack || music.currentIndex <= 0} onClick={() => prevMusicTrack()} aria-label="Bài trước" className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white disabled:opacity-35"><SkipBack className="h-5 w-5" /></button>
+                <button type="button" disabled={!music.currentTrack || music.isLoading} onClick={() => toggleMusicPlayPause(true)} aria-label={music.isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'} className="flex h-[68px] w-[68px] items-center justify-center rounded-full border border-cyan-100/70 bg-gradient-to-br from-cyan-300 via-blue-500 to-violet-700 text-white shadow-[0_8px_35px_rgba(61,115,255,.45)] disabled:opacity-50">
+                  {music.isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : music.isPlaying ? <Pause className="h-7 w-7" /> : <Play className="ml-1 h-7 w-7 fill-current" />}
+                </button>
+                <button type="button" disabled={!music.currentTrack || music.currentIndex >= music.queue.length - 1} onClick={() => nextMusicTrack()} aria-label="Bài tiếp theo" className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white disabled:opacity-35"><SkipForward className="h-5 w-5" /></button>
+              </div>
+            </div>
+            <div className="flex w-full max-w-xl flex-wrap items-center justify-center gap-3 text-xs text-white/65">
+              <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5">{musicEngineLabel}</span>
+              {isDucked && <span className="rounded-full border border-amber-200/30 bg-amber-300/10 px-3 py-1.5 text-amber-100">Đang giảm âm lượng tạm thời</span>}
+            </div>
+            {music.queue.length > 1 && (
+              <section className="w-full max-w-xl rounded-2xl border border-white/15 bg-white/5 p-3">
+                <div className="mb-2 text-[11px] font-extrabold tracking-wider text-cyan-100">DANH SÁCH PHÁT · {music.queue.length} BÀI</div>
+                <div className="max-h-44 space-y-1 overflow-y-auto">
+                  {music.queue.map((item, index) => (
+                    <button key={`${item.id}-${index}`} type="button" onClick={() => playMusicTrackList(music.queue, index, { viewMode: 'full' })} className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs ${index === music.currentIndex ? 'bg-cyan-300/15 text-cyan-100' : 'text-white/75 hover:bg-white/10'}`}>
+                      <span className="w-5 shrink-0 tabular-nums">{index + 1}.</span>
+                      <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                      <span className="max-w-[35%] truncate text-white/45">{item.artist}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+          </main>
+        </div>
+      </section>
+      {!showMusicOverlay && <div ref={ytHostRef} className="fixed left-[-10000px] top-0 h-[180px] w-[320px] opacity-0 pointer-events-none" aria-hidden="true" />}
     </>
   );
 };
