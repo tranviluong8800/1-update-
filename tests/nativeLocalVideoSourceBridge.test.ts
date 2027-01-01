@@ -40,6 +40,23 @@ assert.match(activity, /serviceIntent\.putExtra\("uri", source\.uri\.toString\(\
 assert.match(activity, /LOCAL_VIDEO_RESOLVE_FAILED/);
 assert.match(activity, /onPlayerError\(PlaybackException error\)/);
 
+// If an external Gallery/Files intent arrives without a usable read grant,
+// the native player must offer a runtime media permission request and a fresh
+// Android document-picker grant without sending users out of the player.
+assert.match(manifest, /android:name="android\.permission\.READ_MEDIA_VIDEO"/);
+assert.match(manifest, /android:name="android\.permission\.READ_MEDIA_VISUAL_USER_SELECTED"/);
+assert.match(activity, /buildAccessRecoveryPanel\(\)/);
+assert.match(activity, /CẤP QUYỀN VIDEO/);
+assert.match(activity, /CHỌN LẠI VIDEO/);
+assert.match(activity, /requestPermissions\(new String\[\]\{/);
+assert.match(activity, /READ_MEDIA_VIDEO/);
+assert.match(activity, /READ_MEDIA_VISUAL_USER_SELECTED/);
+assert.match(activity, /onRequestPermissionsResult\(int requestCode/);
+assert.match(activity, /REQUEST_VIDEO_DOCUMENT_PICKER/);
+assert.match(activity, /Intent\.ACTION_OPEN_DOCUMENT/);
+assert.match(activity, /retryPendingVideoResolution\(\)/);
+assert.match(activity, /showAccessRecoveryPanel\(/);
+
 // SAF/Gallery providers may supply stream-backed content URIs. The resolver
 // supports both ContentResolver APIs, retries a descriptor when needed, and
 // refuses to hand Media3 an empty or partial cache file.
