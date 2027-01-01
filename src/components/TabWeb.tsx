@@ -1348,6 +1348,45 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const hasMultipleMusic = music.queue.length > 1;
   const hasMultipleVideo = video.queue.length > 1;
 
+  // Publish WebView-backed video state continuously to Android's existing MediaSession.
+  // This keeps HONOR Live informed even when the user backgrounds the app without
+  // first pressing the headphone-mode control. Native Media3 owns direct-file sessions.
+  useEffect(() => {
+    if (!isNativeAndroid() || !videoTrack || videoTrack.directPlaybackUrl) return;
+    void nativeUpdateMediaSession({
+      title: videoTrack.title || 'Video',
+      artist: videoTrack.artist || videoTrack.sourceLabel || 'VĨ LƯƠNG BUSINESS',
+      channel: 'video',
+      playing: video.isPlaying,
+      loading: video.isLoading,
+      positionMs: Math.max(0, Math.round((video.currentTimeSec || 0) * 1000)),
+      durationMs: Math.max(0, Math.round((video.durationSec || videoTrack.durationSec || 0) * 1000)),
+      hasNext: video.currentIndex < video.queue.length - 1,
+      hasPrevious: video.currentIndex > 0,
+    }).catch((error) => {
+      console.warn('[TabWeb] Không đồng bộ được Android MediaSession cho video.', error);
+    });
+  }, [
+    videoTrack?.id,
+    videoTrack?.title,
+    videoTrack?.artist,
+    videoTrack?.sourceLabel,
+    videoTrack?.directPlaybackUrl,
+    video.isPlaying,
+    video.isLoading,
+    video.currentTimeSec,
+    video.durationSec,
+    video.currentIndex,
+    video.queue.length,
+  ]);
+
+  useEffect(() => {
+    if (!isNativeAndroid() || !videoTrack || videoTrack.directPlaybackUrl || !video.isPlaying) return;
+    void nativeSetWebViewMediaPlaybackActive(true).catch((error) => {
+      console.warn('[TabWeb] Không duy trì được WebView media foreground service.', error);
+    });
+  }, [videoTrack?.id, videoTrack?.directPlaybackUrl, video.isPlaying]);
+
   return (
     <div className="space-y-4 pb-3">
       {/* ======================== 1. TRÌNH PHÁT NHẠC (CHỈ HIỆN KHI ĐANG PHÁT / ĐƯỢC MỞ) ======================== */}
