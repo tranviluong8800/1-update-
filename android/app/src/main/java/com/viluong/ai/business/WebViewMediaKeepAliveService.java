@@ -153,6 +153,9 @@ public final class WebViewMediaKeepAliveService extends Service {
         long generation = intent.getLongExtra(EXTRA_GENERATION, 0L);
         if (generation <= 0L) generation = nextOwnerGeneration(owner);
         if (generation != currentOwnerGeneration(owner)) {
+            // Every startForegroundService() call must be answered with startForeground().
+            active = true;
+            startForegroundCompat();
             Log.i(TAG, "Ignoring stale keep-alive start owner=" + owner
                 + " generation=" + generation);
             stopIfNoOwnersRemain();
