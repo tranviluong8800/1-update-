@@ -30,10 +30,10 @@ const musicFlow = flow.slice(musicStart, movieStart);
 assert.ok(musicFlow.includes('openFull: true') && !musicFlow.includes("onNavigateTab('web')"),
   'Voice music must open the internal player without changing the current tab.');
 const movieFlow = flow.slice(movieStart);
-assert.ok(movieFlow.includes("onNavigateTab('web', { assistantMovieSession: true })")
-  && movieFlow.includes('onSetWebMediaPlayerVisible(true)')
-  && !movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')"),
-  'Voice movie requests must navigate to the Web tab and show the inline player.');
+assert.ok(movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && !movieFlow.includes("onNavigateTab('web'")
+  && !movieFlow.includes('onSetWebMediaPlayerVisible(true)'),
+  'Voice movie requests must open the independent OnePlay route without Web-tab navigation/state.');
 assert.ok(!flow.includes('onSetAssistantMediaSafeMode(true)'), 'A media request must not trigger destructive diagnostic teardown.');
 assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media requests must not directly close the Native WebView.');
 assert.ok(mini.includes("window.addEventListener('vl-native-web-close-request', closeFromSystemBack)")
