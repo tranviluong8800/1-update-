@@ -1751,6 +1751,7 @@ public class ViLuongBridgePlugin extends Plugin {
                         result.put("surface", "React");
                         result.put("sourceStaged", resolved.copiedToCache);
                         result.put("sourceBytes", resolved.sizeBytes);
+                        result.put("sourceUri", resolved.uri.toString());
                         call.resolve(result);
                     } catch (Throwable error) {
                         JSObject result = new JSObject();
