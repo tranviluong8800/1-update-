@@ -276,8 +276,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
   const [videoMiniPlayerWidth, setVideoMiniPlayerWidth] = useState(260);
-  const videoMiniPlayerResizeRef = useRef<{ active: boolean; pointerId: number; startX: number; startWidth: number }>({
-    active: false, pointerId: -1, startX: 0, startWidth: 260,
+  const videoMiniPlayerResizeRef = useRef<{ active: boolean; pointerId: number; startX: number; startY: number; startWidth: number }>({
+    active: false, pointerId: -1, startX: 0, startY: 0, startWidth: 260,
   });
   const [videoHeadphoneMode, setVideoHeadphoneMode] = useState(false);
   const [relatedVideosLoading, setRelatedVideosLoading] = useState(false);
@@ -735,6 +735,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     resize.active = true;
     resize.pointerId = event.pointerId;
     resize.startX = event.clientX;
+    resize.startY = event.clientY;
     resize.startWidth = videoMiniPlayerWidth;
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Android WebView capture fallback. */ }
   };
@@ -746,7 +747,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     event.stopPropagation();
     // Dragging the bottom-right ruby handle outward grows the player; inward shrinks it.
     const maxWidth = Math.max(180, Math.min(460, window.innerWidth - 24));
-    const nextWidth = Math.round(Math.max(180, Math.min(maxWidth, resize.startWidth + event.clientX - resize.startX)));
+    const nextWidth = Math.round(Math.max(180, Math.min(maxWidth, resize.startWidth + ((event.clientX - resize.startX) + (event.clientY - (resize.startY ?? event.clientY))) / 2)));
     setVideoMiniPlayerWidth(nextWidth);
   };
 
