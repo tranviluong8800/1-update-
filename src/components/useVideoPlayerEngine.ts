@@ -448,6 +448,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   });
                 }
                 pauseRequestedByInterruptRef.current = false;
+                pauseRequestedByUserRef.current = false;
                 const duration = event.target.getDuration();
                 audioTaskManager.notifyMediaPlaybackState(true, false);
                 _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, durationSec: Number.isFinite(duration) && duration > 0 ? duration : undefined, errorMessage: null, endedAtMs: null });
@@ -477,31 +478,47 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 };
 
                 if (isNativeAndroid() && singleWebViewYouTube && !userPaused && !interrupted) {
-                  // document.hidden is not a reliable lifecycle boundary on Android:
-                  // Chromium can report YouTube PAUSED before visibilitychange arrives
-                  // (notably when locking the screen). Ask the Activity itself.
-                  void nativeIsAppInForeground().then((nativeAppInForeground) => {
-                    if (cancelled || playerRef.current !== event.target) return;
-                    const backgroundLifecyclePause = document.hidden || nativeAppInForeground === false;
-                    if (!backgroundLifecyclePause) {
-                      commitPausedState();
-                      return;
-                    }
-
-                    // This is an OS lifecycle pause, not a user pause. Keep the
-                    // Chromium WebView foreground service and resume the same iframe.
+                  // YouTube can emit PAUSED just before Android publishes onPause and
+                  // before document.hidden changes. Do not classify that first snapshot
+                  // as a real user pause; confirm the Activity state after a short grace.
+                  const resumeAfterLifecyclePause = () => {
+                    if (cancelled || playerRef.current !== event.target
+                        || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
                     void nativeSetWebViewMediaPlaybackActive(true);
                     window.setTimeout(() => {
                       if (cancelled || playerRef.current !== event.target
                           || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
-                      void nativeIsAppInForeground().then((stillForeground) => {
+                      try {
+                        if (event.target.getPlayerState() !== 1) event.target.playVideo();
+                      } catch { /* Best-effort resume of the same iframe after Activity backgrounding. */ }
+                    }, 350);
+                  };
+
+                  void nativeIsAppInForeground().then((nativeAppInForeground) => {
+                    if (cancelled || playerRef.current !== event.target
+                        || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                    const backgroundLifecyclePause = document.hidden || nativeAppInForeground === false;
+                    if (backgroundLifecyclePause) {
+                      resumeAfterLifecyclePause();
+                      return;
+                    }
+
+                    // The first native snapshot can still say foreground while Android
+                    // is entering the background. Recheck after onPause/visibilitychange
+                    // have had time to propagate before publishing PAUSED to MediaSession.
+                    window.setTimeout(() => {
+                      if (cancelled || playerRef.current !== event.target
+                          || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                      void nativeIsAppInForeground().then((confirmedForeground) => {
                         if (cancelled || playerRef.current !== event.target
                             || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
-                        if (document.hidden || stillForeground === false) {
-                          try { event.target.playVideo(); } catch { /* Best-effort background resume. */ }
+                        if (document.hidden || confirmedForeground === false) {
+                          resumeAfterLifecyclePause();
+                        } else {
+                          commitPausedState();
                         }
                       });
-                    }, 350);
+                    }, 450);
                   });
                   return;
                 }
@@ -673,6 +690,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (!playerRef.current || !readyRef.current) return;
       pendingPlaybackCommandRef.current = null;
       if (command.type === 'play') {
+        pauseRequestedByUserRef.current = false;
         try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
       } else {
         pauseRequestedByUserRef.current = Boolean(command.byUser);
