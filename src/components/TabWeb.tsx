@@ -1033,6 +1033,233 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }, minutes * 60_000);
   };
 
+  useEffect(() => {
+    const track = playerState.video.currentTrack;
+    if (!track || !videoRememberPositionEnabled) return;
+    const trackId = track.id || track.youtubeVideoId || track.title;
+    if (!trackId) return;
+    const storageKey = `vl_video_resume_${encodeURIComponent(trackId)}`;
+    const savePosition = () => {
+      const current = getMediaPlayerState().video;
+      if (current.currentTrack?.id !== track.id) return;
+      const seconds = Number(current.currentTimeSec);
+      if (!Number.isFinite(seconds) || seconds < 1) return;
+      try { localStorage.setItem(storageKey, String(seconds)); } catch { /* Resume storage is optional. */ }
+    };
+    const interval = window.setInterval(savePosition, 1500);
+    window.addEventListener('pagehide', savePosition);
+    return () => {
+      savePosition();
+      window.clearInterval(interval);
+      window.removeEventListener('pagehide', savePosition);
+    };
+  }, [playerState.video.currentTrack?.id, videoRememberPositionEnabled]);
+
+  useEffect(() => {
+    const track = playerState.video.currentTrack;
+    if (!track || !videoRememberPositionEnabled) return;
+    const trackId = track.id || track.youtubeVideoId || track.title;
+    if (!trackId || restoredVideoTrackRef.current === trackId) return;
+    let checks = 0;
+    const storageKey = `vl_video_resume_${encodeURIComponent(trackId)}`;
+    const interval = window.setInterval(() => {
+      checks += 1;
+      const current = getMediaPlayerState().video;
+      if (current.currentTrack?.id !== track.id) {
+        window.clearInterval(interval);
+        return;
+      }
+      if (checks > 48) {
+        window.clearInterval(interval);
+        return;
+      }
+      let playerReady = videoYtReadyRef.current;
+      let duration = Number(current.durationSec || 0);
+      try {
+        const liveDuration = videoYtPlayerRef.current?.getDuration?.();
+        if (Number.isFinite(liveDuration) && liveDuration > 0) {
+          duration = liveDuration;
+          playerReady = true;
+        }
+      } catch { /* Wait for store telemetry. */ }
+      if (!playerReady && !current.isLoading && duration > 0) playerReady = true;
+      if (!playerReady) return;
+      let savedSeconds = 0;
+      try { savedSeconds = Number(localStorage.getItem(storageKey) || 0); } catch { savedSeconds = 0; }
+      restoredVideoTrackRef.current = trackId;
+      window.clearInterval(interval);
+      if (!Number.isFinite(savedSeconds) || savedSeconds < 5) return;
+      const safePosition = duration > 0 ? Math.min(savedSeconds, Math.max(0, duration - 3)) : savedSeconds;
+      if (duration > 0 && safePosition < 5) return;
+      seekVideoTo(safePosition);
+      showFloatingToast({
+        severity: 'success',
+        title: 'Đã khôi phục vị trí xem',
+        message: `Tiếp tục từ ${formatMediaClock(safePosition)}.`,
+      });
+    }, 250);
+    return () => window.clearInterval(interval);
+  }, [playerState.video.currentTrack?.id, videoRememberPositionEnabled]);
+
+  useEffect(() => {
+    if (!videoSettingsOpen) return;
+    let active = true;
+    setNativeVideoTracksLoading(true);
+    setNativeVideoTracksError('');
+    void nativeGetVideoTracks().then((result) => {
+      if (!active) return;
+      setNativeVideoTracks(result);
+      if (!result.available) setNativeVideoTracksError(result.reason || result.error || 'Nguồn hiện tại không cung cấp track Media3.');
+    }).catch((error) => {
+      if (active) setNativeVideoTracksError(error instanceof Error ? error.message : 'Không đọc được thông tin track.');
+    }).finally(() => {
+      if (active) setNativeVideoTracksLoading(false);
+    });
+    void nativeGetVideoScreenBrightness().then((value) => {
+      if (active && value !== null) setVideoBrightness(value);
+    });
+    return () => { active = false; };
+  }, [videoSettingsOpen, playerState.video.currentTrack?.id]);
+
+  const refreshNativeVideoTracks = async () => {
+    setNativeVideoTracksLoading(true);
+    const result = await nativeGetVideoTracks();
+    setNativeVideoTracks(result);
+    setNativeVideoTracksError(result.available ? '' : (result.reason || result.error || 'Nguồn hiện tại không cung cấp track Media3.'));
+    setNativeVideoTracksLoading(false);
+    return result;
+  };
+
+  const selectNativeVideoTrack = async (trackType: number, groupIndex: number, trackIndex: number) => {
+    const result = await nativeSetVideoTrack({ trackType, groupIndex, trackIndex });
+    if (!result.ok) {
+      showFloatingToast({ severity: 'warning', title: 'Không đổi được track', message: result.error || 'Nguồn không hỗ trợ lựa chọn này.' });
+      return;
+    }
+    await refreshNativeVideoTracks();
+    showFloatingToast({ severity: 'success', title: 'Đã cập nhật track', message: trackType === 3 ? 'Đã cập nhật phụ đề.' : 'Đã cập nhật đường tiếng.' });
+  };
+
+  const applyVideoSubtitleStyle = async (fontSize: number, textColor: 'white' | 'yellow' | 'cyan', backgroundColor: 'transparent' | 'black' | 'blue') => {
+    const result = await nativeSetVideoSubtitleStyle({ fontSize, textColor, backgroundColor });
+    if (!result.ok) {
+      showFloatingToast({ severity: 'warning', title: 'Không áp dụng được kiểu phụ đề', message: result.error || 'Kiểu phụ đề chỉ chỉnh được trên Media3 native.' });
+      return;
+    }
+    try {
+      localStorage.setItem('vl_video_subtitle_font_size', String(fontSize));
+      localStorage.setItem('vl_video_subtitle_color', textColor);
+      localStorage.setItem('vl_video_subtitle_background', backgroundColor);
+    } catch { /* Optional preference. */ }
+  };
+
+  const captureVideoFrame = async () => {
+    const result = await nativeCaptureVideoFrame();
+    showFloatingToast({
+      severity: result.saved ? 'success' : 'warning',
+      title: result.saved ? 'Đã chụp khung hình' : 'Không chụp được khung hình',
+      message: result.saved
+        ? `Đã lưu ${result.fileName || 'ảnh'} vào Pictures/ViLuongBusiness.`
+        : (result.error || 'Chức năng này chỉ hoạt động với video Media3 native trên Android.'),
+    });
+  };
+
+  const changeVideoDecoderMode = async (mode: 'auto' | 'hardware' | 'software') => {
+    setVideoDecoderMode(mode);
+    try { localStorage.setItem('vl_video_decoder_mode', mode); } catch { /* Optional preference. */ }
+    const result = await nativeSetVideoDecoderMode(mode);
+    if (!result.ok) {
+      showFloatingToast({ severity: 'warning', title: 'Không lưu được bộ giải mã', message: result.error || 'Thiết bị không hỗ trợ tùy chọn này.' });
+      return;
+    }
+    showFloatingToast({
+      severity: 'success',
+      title: 'Đã lưu chế độ giải mã',
+      message: 'Ưu tiên giải mã áp dụng khi khởi tạo phiên Media3 native tiếp theo; không ép được decoder của YouTube iframe.',
+    });
+  };
+
+  const resetVideoPlayerSettings = async () => {
+    const defaults: Array<[string, string]> = [
+      ['vl_video_auto_hide_controls', 'true'],
+      ['vl_video_gestures_enabled', 'true'],
+      ['vl_video_repeat_enabled', 'false'],
+      ['vl_video_auto_next_enabled', 'true'],
+      ['vl_video_seek_step', '10'],
+      ['vl_video_remember_position', 'true'],
+      ['vl_video_double_tap', 'true'],
+      ['vl_video_lock_landscape', 'true'],
+      ['vl_video_keep_screen_on', 'true'],
+      ['vl_video_default_rate', '1'],
+      ['vl_video_display_mode', 'fill'],
+      ['vl_video_decoder_mode', 'auto'],
+      ['vl_video_subtitle_font_size', '22'],
+      ['vl_video_subtitle_color', 'white'],
+      ['vl_video_subtitle_background', 'transparent'],
+    ];
+    try { defaults.forEach(([key, value]) => localStorage.setItem(key, value)); } catch { /* Defaults remain in memory. */ }
+    setVideoAutoHideEnabled(true);
+    setVideoGesturesEnabled(true);
+    videoGesturesEnabledRef.current = true;
+    setVideoRepeatEnabled(false);
+    setVideoAutoNextEnabled(true);
+    setVideoSeekStep(10);
+    setVideoRememberPositionEnabled(true);
+    setVideoDoubleTapEnabled(true);
+    setVideoTouchLocked(false);
+    videoTouchLockedRef.current = false;
+    setVideoLockLandscape(true);
+    setVideoKeepScreenOn(true);
+    setVideoDisplayMode('fill');
+    setVideoDecoderMode('auto');
+    setVideoSubtitleFontSize(22);
+    setVideoSubtitleColor('white');
+    setVideoSubtitleBackground('transparent');
+    setVideoBrightness(70);
+    await nativeSetVideoDecoderMode('auto');
+    void nativeSetVideoScreenBrightness(70);
+    showFloatingToast({ severity: 'success', title: 'Đã khôi phục cài đặt', message: 'Các tùy chọn ONE PLAY đã về mặc định.' });
+  };
+
+  const toggleVideoRememberPosition = () => {
+    const next = !videoRememberPositionEnabled;
+    setVideoRememberPositionEnabled(next);
+    persistVideoFlag('vl_video_remember_position', next);
+  };
+  const toggleVideoDoubleTap = () => {
+    const next = !videoDoubleTapEnabled;
+    setVideoDoubleTapEnabled(next);
+    persistVideoFlag('vl_video_double_tap', next);
+    if (!next && videoTapRef.current) {
+      window.clearTimeout(videoTapRef.current.timer);
+      videoTapRef.current = null;
+    }
+  };
+  const toggleVideoTouchLock = () => {
+    const next = !videoTouchLocked;
+    setVideoTouchLocked(next);
+    videoTouchLockedRef.current = next;
+    if (!next) {
+      videoGestureRef.current = null;
+      videoPinchGestureRef.current = null;
+    }
+  };
+  const toggleVideoLandscapeLock = () => {
+    const next = !videoLockLandscape;
+    setVideoLockLandscape(next);
+    persistVideoFlag('vl_video_lock_landscape', next);
+  };
+  const toggleVideoKeepScreenOn = () => {
+    const next = !videoKeepScreenOn;
+    setVideoKeepScreenOn(next);
+    persistVideoFlag('vl_video_keep_screen_on', next);
+  };
+  const applyBrightness = (value: number) => {
+    const next = Math.max(1, Math.min(100, Math.round(value)));
+    setVideoBrightness(next);
+    void nativeSetVideoScreenBrightness(next);
+  };
+
   const persistVideoFlag = (key: string, value: boolean) => {
     try { localStorage.setItem(key, String(value)); } catch { /* Preference storage is optional. */ }
   };
