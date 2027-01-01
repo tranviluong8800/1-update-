@@ -37,7 +37,7 @@ assert.ok(pauseHandler.includes('event.target.playVideo()'),
 assert.ok(pauseHandler.includes('return;'),
   'A lifecycle pause must not publish a false stopped state to the player UI');
 assert.match(pauseHandler,
-  /if \(!backgroundLifecyclePause\)\s*\{[\s\S]*?window\.setTimeout\([\s\S]*?nativeIsAppInForeground\(\)[\s\S]*?\}, 450\)/,
+  /if \(backgroundLifecyclePause\)\s*\{\s*resumeAfterLifecyclePause\(\);\s*return;\s*\}[\s\S]*?window\.setTimeout\([\s\S]*?nativeIsAppInForeground\(\)[\s\S]*?\}, 450\)/,
   'A PAUSED event that arrives before Activity.onPause must be rechecked after the lifecycle transition instead of being committed immediately');
 assert.ok(pauseHandler.includes('getPlayerState() !== 1'),
   'Background recovery must avoid sending a duplicate play command when the YouTube iframe has already resumed');
