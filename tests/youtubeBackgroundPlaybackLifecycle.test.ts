@@ -15,6 +15,10 @@ const source = readFileSync(resolve(
   process.cwd(),
   'src/components/useVideoPlayerEngine.ts',
 ), 'utf8');
+const nativeYouTubeManager = readFileSync(resolve(
+  process.cwd(),
+  'android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java',
+), 'utf8');
 
 assert.ok(source.includes('const pauseRequestedByUserRef = useRef(false);'),
   'The player must distinguish explicit user pause from Android lifecycle pause');
@@ -151,5 +155,28 @@ assert.match(mainActivity,
 assert.match(bridge,
   /private void applyMainWebViewMediaGesturePolicy\([\s\S]*?boolean allowBackgroundResume,[\s\S]*?activity\.runOnUiThread\(apply\)/,
   'Main WebView media gesture policy updates must be applied on the Activity UI thread');
+
+const nativeActivityPauseCall = activityPause.indexOf('ViLuongBridgePlugin.onHostActivityPause();');
+assert.ok(nativeActivityPauseCall >= 0
+  && nativeActivityPauseCall < activityPause.indexOf('super.onPause();'),
+  'The dedicated native YouTube WebView must be marked backgrounded before Android delivers lifecycle PAUSED callbacks');
+
+assert.ok(nativeYouTubeManager.includes('private int backgroundResumeGeneration = 0;')
+  && nativeYouTubeManager.includes('scheduleBackgroundResume(owner, generation, 300L)')
+  && nativeYouTubeManager.includes('scheduleBackgroundResume(owner, generation, 900L)')
+  && nativeYouTubeManager.includes('scheduleBackgroundResume(owner, generation, 1800L)'),
+  'The native YouTube iframe must receive bounded recovery attempts after Android backgrounds the Activity');
+
+assert.match(nativeYouTubeManager,
+  /if \(webView != owner \|\| !playbackActive \|\| !activityBackgrounded[\s\S]*?backgroundResumeGeneration != generation \|\| !pageReady\) return;/,
+  'Background recovery must be restricted to the same active player session and ready WebView');
+
+assert.ok(nativeYouTubeManager.includes("if(s===2){vlPlayer.playVideo();return 'resume-requested';}")
+  && nativeYouTubeManager.includes('backgroundResumeGeneration++'),
+  'Recovery may resume only a YouTube PAUSED state and must be invalidated by newer playback intent');
+
+assert.ok(nativeYouTubeManager.includes('if (playbackActive) ensureKeepAliveService();')
+  && nativeYouTubeManager.includes('activityBackgrounded = false;'),
+  'Returning to foreground must preserve the existing active media lease and cancel background-only recovery');
 
 console.log('YouTube background playback lifecycle: expanded regression assertions passed.');

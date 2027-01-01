@@ -42,6 +42,9 @@ public final class NativeYouTubePlayerManager {
     // playback so Android Activity transitions cannot silently suspend YouTube.
     private boolean playbackActive = false;
     private boolean activityBackgrounded = false;
+    // Invalidates delayed background recovery whenever playback intent or Activity
+    // lifecycle changes. A user Pause must always win over a queued resume attempt.
+    private int backgroundResumeGeneration = 0;
 
     private static final class PassthroughWebView extends WebView {
         PassthroughWebView(Activity activity) { super(activity); }
@@ -229,6 +232,7 @@ public final class NativeYouTubePlayerManager {
             return;
         }
         playbackActive = active;
+        backgroundResumeGeneration++;
         if (active) {
             ensureKeepAliveService();
         } else {
@@ -248,24 +252,61 @@ public final class NativeYouTubePlayerManager {
         }
     }
 
-    /** Called after Activity.onPause(); only the active YouTube WebView is retained. */
+    /**
+     * Called before Activity.super.onPause() so the YouTube PAUSED callback caused
+     * by Android backgrounding cannot be mistaken for an explicit user Pause.
+     */
     public void onActivityPause() {
         Runnable pause = () -> {
             activityBackgrounded = true;
-            if (playbackActive && webView != null) {
+            final PassthroughWebView owner = webView;
+            final int generation = ++backgroundResumeGeneration;
+            if (playbackActive && owner != null) {
                 ensureKeepAliveService();
-                webView.onResume();
-                android.util.Log.i("VLWebViewMedia", "Native YouTube WebView retained across Activity pause");
+                // Keep this user-started WebView session alive across the Activity
+                // transition, then recover only if YouTube itself reports PAUSED.
+                owner.onResume();
+                scheduleBackgroundResume(owner, generation, 300L);
+                scheduleBackgroundResume(owner, generation, 900L);
+                scheduleBackgroundResume(owner, generation, 1800L);
+                android.util.Log.i("VLWebViewMedia",
+                    "Native YouTube WebView retained; bounded background resume armed");
             }
         };
         if (Looper.myLooper() == Looper.getMainLooper()) pause.run();
         else main.post(pause);
     }
 
+    private void scheduleBackgroundResume(
+            PassthroughWebView owner, int generation, long delayMs) {
+        main.postDelayed(() -> {
+            if (webView != owner || !playbackActive || !activityBackgrounded
+                    || backgroundResumeGeneration != generation || !pageReady) return;
+            try {
+                owner.evaluateJavascript(
+                    "(function(){try{if(!window.vlReady||!window.vlPlayer)return 'not-ready';"
+                        + "var s=vlPlayer.getPlayerState();if(s===2){vlPlayer.playVideo();return 'resume-requested';}"
+                        + "return 'state-'+s;}catch(e){return 'error';}})()",
+                    value -> {
+                        if (webView == owner && playbackActive && activityBackgrounded
+                                && backgroundResumeGeneration == generation) {
+                            android.util.Log.i("VLWebViewMedia",
+                                "Native YouTube background recovery delayMs=" + delayMs
+                                    + " result=" + String.valueOf(value));
+                        }
+                    });
+            } catch (Throwable error) {
+                android.util.Log.w("VLWebViewMedia",
+                    "Native YouTube background recovery attempt failed", error);
+            }
+        }, delayMs);
+    }
+
     /** Restore the native YouTube WebView when the app returns to the foreground. */
     public void onActivityResume() {
         Runnable resume = () -> {
             activityBackgrounded = false;
+            backgroundResumeGeneration++;
             if (webView != null) webView.onResume();
             if (playbackActive) ensureKeepAliveService();
         };
@@ -310,6 +351,7 @@ public final class NativeYouTubePlayerManager {
     }
 
     private void stopInternal() {
+        backgroundResumeGeneration++;
         setPlaybackActive(false);
         activityBackgrounded = false;
         PassthroughWebView old = webView;

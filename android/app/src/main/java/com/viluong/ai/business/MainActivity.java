@@ -1321,10 +1321,12 @@ public class MainActivity extends BridgeActivity {
         // a transient PAUSED event. The JS media bridge uses this as the source
         // of truth instead of racing document.hidden during screen-off/Home.
         ViLuongBridgePlugin.setAppInForeground(false);
-        super.onPause();
-        // The native YouTube player owns a second WebView; retain it separately
-        // from the main Capacitor WebView while its own playback is active.
+        // Mark the dedicated native YouTube WebView as backgrounded BEFORE
+        // Activity.super.onPause() can deliver Chromium's transient PAUSED event.
+        // Otherwise that callback can release the keep-alive lease before the
+        // native player has recorded the Activity transition.
         ViLuongBridgePlugin.onHostActivityPause();
+        super.onPause();
 
         // TabWeb's YouTube iframe runs in Capacitor's MAIN WebView, not the
         // separate WebView owned by EmbeddedBrowserManager. Reassert the resumed
