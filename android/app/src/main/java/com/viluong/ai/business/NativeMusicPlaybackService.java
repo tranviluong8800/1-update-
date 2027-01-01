@@ -262,11 +262,15 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     @Override public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        boolean recoveredAfterProcessDeath = false;
         if (intent == null) {
-            // Do not restore or auto-play a stale queue after Android recreates
-            // this process. MediaSessionService may reconnect an empty session.
-            Log.i(TAG, "Null restart intent; refusing to resurrect saved playback.");
-            return START_NOT_STICKY;
+            intent = createRecoveryIntent();
+            if (intent == null) {
+                Log.i(TAG, "Null restart intent; no user-authorized active music session to restore.");
+                return START_NOT_STICKY;
+            }
+            recoveredAfterProcessDeath = true;
+            Log.w(TAG, "MEDIA3_LIFECYCLE restoring active music after process recreation.");
         }
 
         String action = intent.getAction();
@@ -304,10 +308,44 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             publish(false);
         }
 
-        // Keep MediaSessionService's notification/foreground lifecycle active.
-        // We choose START_NOT_STICKY only for a null restart intent above so a
-        // process death cannot resurrect a previous track.
-        return super.onStartCommand(intent, flags, startId);
+        // Let MediaSessionService own its notification/foreground lifecycle. While
+        // a user-started queue is actively playing, also request sticky service
+        // recreation: HONOR/MagicOS may reclaim the process with the screen off.
+        int mediaSessionResult = super.onStartCommand(intent, flags, startId);
+        boolean activePlayback = player != null && player.getMediaItemCount() > 0
+            && player.getPlayWhenReady() && !userPaused && !explicitlyStopped;
+        return activePlayback ? START_STICKY
+            : (recoveredAfterProcessDeath ? START_NOT_STICKY : mediaSessionResult);
+    }
+
+    private Intent createRecoveryIntent() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean(KEY_WANTS_PLAY, false)
+                    || prefs.getBoolean(KEY_EXPLICITLY_STOPPED, false)
+                    || prefs.getBoolean(KEY_USER_PAUSED, false)
+                    || !"music".equalsIgnoreCase(prefs.getString(KEY_CHANNEL, "music"))
+                    || prefs.getInt("playback_state", Player.STATE_IDLE) == Player.STATE_ENDED) {
+                return null;
+            }
+            String savedQueue = prefs.getString(KEY_QUEUE, "[]");
+            JSONArray restored = new JSONArray(savedQueue == null ? "[]" : savedQueue);
+            int savedIndex = Math.max(0, Math.min(restored.length() - 1,
+                prefs.getInt(KEY_INDEX, 0)));
+            JSONObject current = restored.optJSONObject(savedIndex);
+            if (restored.length() == 0 || current == null
+                    || !isHttpUrl(current.optString("fullTrackAudioUrl", ""))) return null;
+            long positionMs = Math.max(0L, prefs.getLong(KEY_POSITION, 0L));
+            return new Intent(this, NativeMusicPlaybackService.class)
+                .setAction(ACTION_START)
+                .putExtra("tracksJson", restored.toString())
+                .putExtra("startIndex", savedIndex)
+                .putExtra("positionMs", positionMs)
+                .putExtra("volume", prefs.getFloat(KEY_VOLUME, 100f));
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not restore saved music queue after process recreation", error);
+            return null;
+        }
     }
 
     private void startMusicQueue(Intent intent) throws Exception {
@@ -364,7 +402,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         int requestedIndex = intent.getIntExtra("startIndex", 0);
         queueIndex = Math.max(0, Math.min(mediaItems.size() - 1, requestedIndex));
         float requestedVolumePercent = intent.getFloatExtra("volume", 100f);
-        replaceQueue(accepted, mediaItems, queueIndex, "music", true);
+        long requestedPositionMs = Math.max(0L, intent.getLongExtra("positionMs", 0L));
+        replaceQueue(accepted, mediaItems, queueIndex, "music", true, requestedPositionMs);
         userVolume = normalizeVolumePercent(requestedVolumePercent);
             player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
         saveState();
@@ -373,6 +412,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
     private void replaceQueue(JSONArray newQueue, List<MediaItem> mediaItems,
                               int startIndex, String newChannel, boolean play) {
+        replaceQueue(newQueue, mediaItems, startIndex, newChannel, play, 0L);
+    }
+
+    private void replaceQueue(JSONArray newQueue, List<MediaItem> mediaItems,
+                              int startIndex, String newChannel, boolean play, long startPositionMs) {
         explicitlyStopped = false;
         userPaused = false;
         appDucked = false;
@@ -407,7 +451,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         player.setRepeatMode(Player.REPEAT_MODE_OFF);
         userVolume = 1f;
         player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
-        player.setMediaItems(mediaItems, startIndex, 0L);
+        player.setMediaItems(mediaItems, startIndex, Math.max(0L, startPositionMs));
         player.prepare();
         player.setPlayWhenReady(play);
         saveState();
