@@ -81,9 +81,16 @@ assert.ok(engine.includes('onAutoplayBlocked: (event) =>')
   && engine.includes('autoplayBlockedRetryGenerationRef.current === generation')
   && engine.includes('event.target.playVideo();'),
   'A native autoplay block must get one guarded retry and then stop with a visible error instead of spinning.');
-assert.ok(engine.includes('sau 18 giây')
-  && engine.includes('playerState.video.isLoading'),
-  'A video that never reaches PLAYING must exit the infinite loading state with a track-scoped timeout.');
+const watchdogStart = engine.indexOf('const trackId = track.id;', engine.indexOf('// A buffering/ready iframe that never reaches PLAYING must not spin forever.'));
+const watchdogEnd = engine.indexOf('}, [', watchdogStart);
+const watchdog = engine.slice(watchdogStart, watchdogEnd);
+assert.ok(watchdogStart >= 0
+  && watchdog.includes('current.currentTrack?.id !== trackId')
+  && watchdog.includes('!current.isLoading || current.isPlaying')
+  && watchdog.includes('}, 18000)')
+  && watchdog.includes('playback_watchdog_timeout')
+  && watchdog.includes('nextVideoTrack()'),
+  'A stalled track must be detected after 18 seconds, try the next queued video, and then exit loading with a track-scoped error.');
 assert.ok(engine.includes('errorCode === 153')
   && engine.includes('Referer/nhận diện ứng dụng'),
   'YouTube error 153 must be reported separately from owner-disabled embedding.');
