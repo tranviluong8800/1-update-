@@ -33,6 +33,7 @@ assert.ok(handler.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests 
 assert.ok(handler.includes("onOpenDedicatedMediaPlayer('oneplay')")
   && !handler.includes("onNavigateTab('web'")
   && handler.includes('target: \'standalone-oneplay-inline\', fullscreen: false'), 'Movie requests must expose the independent inline OnePlay app screen without Web-tab navigation or automatic fullscreen.');
+assert.ok(!handler.includes('onSetWebMediaPlayerVisible(true)'), 'The OnePlay route must not depend on the normal Web-tab player visibility state.');
 assert.ok(!handler.includes('youtube.com/results?search_query='), 'Movie requests must not stop at a YouTube search page.');
 assert.ok(handler.includes("onOpenDedicatedMediaPlayer('music')")
   && handler.includes("onOpenDedicatedMediaPlayer('oneplay')")
