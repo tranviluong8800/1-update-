@@ -1205,14 +1205,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       return;
     }
 
-    // Movie requests use the same verified search/playback router as every other
-    // media request. A YouTube search URL is not a playable video and must never
-    // be reported as a successful "open movie" action.
+    // Movie requests use the shared verified video resolver, then open the
+    // normal Web tab's inline player. Voice commands must not open standalone
+    // fullscreen OnePlay; the user can still tap the fullscreen control manually.
     try {
       console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
       onSetAssistantMediaSafeMode(false);
-      // OnePlay is an app-level player route, separate from the Web tab.
       // Keep the existing music queue/session intact; playVideoTrackList pauses
       // the other media channel only after a verified video result is available.
       setActiveEmbed(null);
@@ -1223,16 +1222,21 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       });
       const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
       if (started) {
-        onOpenDedicatedMediaPlayer('oneplay');
+        // This is the exact Web-tab inline layout: video frame, inline controls,
+        // seek bar, related videos and the persistent seven-tab navigation.
+        // The assistantMovieSession flag preserves a clean Back path to the source tab.
+        onNavigateTab('web', { assistantMovieSession: true });
         setShowMiniBrowser(false);
-        onSetWebMediaPlayerVisible(false);
-        // Let App mount the dedicated OnePlay surface and register the existing
-        // video engine before sending its queued Play command.
+        onSetWebMediaPlayerVisible(true);
+        // Let App mount/activate TabWeb and the visible inline player before Play.
         await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-        // Explicitly issue Play after the new video track is installed. The
-        // player engine queues this command if its YouTube iframe is not ready.
+        // Explicitly issue Play after the video route is visible. The existing
+        // engine queues this command if its YouTube iframe is not ready.
         const playRequested = resumeVideo(false);
-        console.info('[VL-MOVIE-AUTOPLAY]', { query, trackId: outcome.track?.id, playRequested });
+        console.info('[VL-MOVIE-AUTOPLAY]', {
+          query, trackId: outcome.track?.id, playRequested,
+          target: 'web-inline-player', fullscreen: false,
+        });
       }
       const fallbackOptions = started
         ? []
