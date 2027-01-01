@@ -7,6 +7,7 @@ const webKeepAlive = readFileSync('android/app/src/main/java/com/viluong/ai/busi
 const music = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
 const video = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java', 'utf8');
 const videoActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
+const instrumentedPlayback = readFileSync('android/app/src/androidTest/java/com/viluong/ai/business/NativeMedia3PlaybackInstrumentedTest.java', 'utf8');
 
 for (const permission of [
   'android.permission.FOREGROUND_SERVICE',
@@ -43,6 +44,30 @@ assert.ok(music.includes('"music".equals(newChannel) ? C.WAKE_MODE_NETWORK : C.W
 assert.ok(video.includes('"http".equalsIgnoreCase(activeScheme)')
   && '"https".equalsIgnoreCase(activeScheme)',
   'Only HTTP(S) video sources may acquire the Wi-Fi wake lock; staged local files must not.');
+for (const [name, source, channel] of [
+  ['music', music, 'music'],
+  ['video', video, 'video']
+]) {
+  assert.ok(source.includes('private Intent createRecoveryIntent()'),
+    `${name} must restore its user-started queue if Android recreates the service process.`);
+  assert.ok(source.includes('return activePlayback ? START_STICKY'),
+    `${name} must request sticky service lifetime only while playback is still intended.`);
+  assert.ok(source.includes('KEY_WANTS_PLAY') && source.includes('KEY_EXPLICITLY_STOPPED')
+      && source.includes('KEY_USER_PAUSED'),
+    `${name} recovery must respect Play, explicit Stop and manual Pause state.`);
+  assert.ok(source.includes('setMediaItems(mediaItems, startIndex, Math.max(0L, startPositionMs))'),
+    `${name} recovery must resume from the last saved position.`);
+}
+
+assert.ok(instrumentedPlayback.includes('musicKeepsPlayingAfterHomeAndScreenOff')
+    && instrumentedPlayback.includes('directVideoKeepsPlayingAfterHomeAndScreenOff')
+    && instrumentedPlayback.includes('input keyevent 223'),
+  'Android instrumentation must verify that both Media3 services continue after Home and screen-off.');
+assert.ok(instrumentedPlayback.includes('new Intent(context, NativeVideoPlaybackService.class)')
+    && instrumentedPlayback.includes('NativeVideoPlaybackService.ACTION_START_VIDEO')
+    && instrumentedPlayback.includes('audio/wav'),
+  'The emulator test must route direct video to its own service and use a real audio-only fixture for music.');
+
 assert.ok(videoActivity.includes('if (!isChangingConfigurations() && !isInPictureInPictureMode())')
   && videoActivity.includes('if (playerView != null) playerView.setPlayer(null);')
   && videoActivity.includes('playerView.setPlayer(controller);'),
