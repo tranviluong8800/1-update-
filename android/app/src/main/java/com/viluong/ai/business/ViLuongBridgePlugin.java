@@ -283,6 +283,21 @@ public class ViLuongBridgePlugin extends Plugin {
         return mainWebViewMediaPlaybackActive;
     }
 
+    /** Forward Activity lifecycle only to the separate native YouTube WebView owner. */
+    public static void onHostActivityPause() {
+        ViLuongBridgePlugin inst = activeInstance;
+        if (inst == null) return;
+        NativeYouTubePlayerManager manager = inst.nativeYouTubePlayerManager;
+        if (manager != null) manager.onActivityPause();
+    }
+
+    public static void onHostActivityResume() {
+        ViLuongBridgePlugin inst = activeInstance;
+        if (inst == null) return;
+        NativeYouTubePlayerManager manager = inst.nativeYouTubePlayerManager;
+        if (manager != null) manager.onActivityResume();
+    }
+
     /**
      * A user-started YouTube session may be resumed by Chromium after Android
      * backgrounds the Activity. Restore the normal autoplay gesture gate when

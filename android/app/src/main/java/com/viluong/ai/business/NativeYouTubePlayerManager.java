@@ -1,6 +1,7 @@
 package com.viluong.ai.business;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,6 +14,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+
+import androidx.core.content.ContextCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -35,6 +38,10 @@ public final class NativeYouTubePlayerManager {
     private Listener listener;
     private String activeVideoId = "";
     private boolean pageReady = false;
+    // This WebView is separate from Capacitor's main WebView. Track its own
+    // playback so Android Activity transitions cannot silently suspend YouTube.
+    private boolean playbackActive = false;
+    private boolean activityBackgrounded = false;
 
     private static final class PassthroughWebView extends WebView {
         PassthroughWebView(Activity activity) { super(activity); }
@@ -138,6 +145,17 @@ public final class NativeYouTubePlayerManager {
                 main.post(() -> {
                     if (webView != owner || listener == null) return;
                     if ("ready".equals(data.optString("event"))) pageReady = true;
+                    String event = data.optString("event", "");
+                    boolean playing = data.optBoolean("playing", false);
+                    if (playing) {
+                        setPlaybackActive(true);
+                    } else if ("error".equals(event)
+                            || ("state".equals(event) && data.optInt("playerState", -1) == 0)
+                            || ("state".equals(event) && !activityBackgrounded)) {
+                        // Ignore transient PAUSED callbacks during Activity backgrounding.
+                        // Explicit user Pause/Stop is handled synchronously in control().
+                        setPlaybackActive(false);
+                    }
                     listener.onState(data);
                 });
             } catch (Exception ignored) {}
@@ -205,9 +223,58 @@ public final class NativeYouTubePlayerManager {
         });
     }
 
+    private void setPlaybackActive(boolean active) {
+        if (playbackActive == active) {
+            if (active) ensureKeepAliveService();
+            return;
+        }
+        playbackActive = active;
+        if (active) {
+            ensureKeepAliveService();
+        } else {
+            WebViewMediaKeepAliveService.requestStopAfterGrace();
+        }
+    }
+
+    private void ensureKeepAliveService() {
+        WebView owner = webView;
+        if (owner == null) return;
+        try {
+            Context app = owner.getContext().getApplicationContext();
+            ContextCompat.startForegroundService(app, WebViewMediaKeepAliveService.startIntent(app));
+            android.util.Log.i("VLWebViewMedia", "Native YouTube WebView playback keep-alive requested");
+        } catch (Throwable error) {
+            android.util.Log.w("VLWebViewMedia", "Could not start native YouTube WebView keep-alive", error);
+        }
+    }
+
+    /** Called after Activity.onPause(); only the active YouTube WebView is retained. */
+    public void onActivityPause() {
+        main.post(() -> {
+            activityBackgrounded = true;
+            if (playbackActive && webView != null) {
+                ensureKeepAliveService();
+                webView.onResume();
+                android.util.Log.i("VLWebViewMedia", "Native YouTube WebView retained across Activity pause");
+            }
+        });
+    }
+
+    /** Restore the native YouTube WebView when the app returns to the foreground. */
+    public void onActivityResume() {
+        main.post(() -> {
+            activityBackgrounded = false;
+            if (webView != null) webView.onResume();
+            if (playbackActive) ensureKeepAliveService();
+        });
+    }
+
     public void control(String action, double value, String quality) {
         main.post(() -> {
             if (webView == null || !pageReady) return;
+            if ("pause".equalsIgnoreCase(action) || "stop".equalsIgnoreCase(action)) {
+                setPlaybackActive(false);
+            }
             String js;
             switch (action == null ? "" : action) {
                 case "play": js = "vlPlayer.playVideo()"; break;
@@ -239,6 +306,8 @@ public final class NativeYouTubePlayerManager {
     }
 
     private void stopInternal() {
+        setPlaybackActive(false);
+        activityBackgrounded = false;
         PassthroughWebView old = webView;
         webView = null;
         pageReady = false;

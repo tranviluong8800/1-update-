@@ -1229,6 +1229,7 @@ public class MainActivity extends BridgeActivity {
         // Publish foreground state immediately so a delayed YouTube PAUSED callback
         // cannot mistake a just-resumed Activity for a screen-off transition.
         ViLuongBridgePlugin.setAppInForeground(true);
+        ViLuongBridgePlugin.onHostActivityResume();
         // Refresh the notification-reader tile after returning from system Settings.
         NotificationReaderTileService.requestTileSync(getApplicationContext());
         try {
@@ -1310,6 +1311,9 @@ public class MainActivity extends BridgeActivity {
         // of truth instead of racing document.hidden during screen-off/Home.
         ViLuongBridgePlugin.setAppInForeground(false);
         super.onPause();
+        // The native YouTube player owns a second WebView; retain it separately
+        // from the main Capacitor WebView while its own playback is active.
+        ViLuongBridgePlugin.onHostActivityPause();
 
         // TabWeb's YouTube iframe runs in Capacitor's MAIN WebView, not the
         // separate WebView owned by EmbeddedBrowserManager. Reassert the resumed
