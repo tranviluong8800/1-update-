@@ -2658,11 +2658,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   transformOrigin: 'center center',
                 } : undefined}
               />
-              {!videoFullscreen && (
-                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Phóng to toàn màn hình" className="absolute top-2 right-2 z-[120] flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-slate-950/55 text-white shadow-lg backdrop-blur-xl">
-                  <Maximize2 className="h-4 w-4" />
-                </button>
-              )}
               {videoFullscreen && (videoSeekDraft !== null || videoBrightnessDraft !== null) && (
                 <div className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/25 bg-slate-950/55 px-5 py-3 text-center text-white shadow-2xl backdrop-blur-2xl">
                   {videoSeekDraft !== null ? (
@@ -2942,6 +2937,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} title={video.isPlaying ? 'Tạm dừng' : 'Phát'} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-500 via-indigo-600 to-violet-700 text-white shadow-[0_7px_26px_rgba(65,83,210,.48)] ring-2 ring-blue-300/35 disabled:opacity-70">{video.isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : video.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button>
                <button type="button" disabled={!hasMultipleVideo} onClick={handleNextVideoTrack} aria-label="Video tiếp theo" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-950 shadow-md disabled:opacity-40"><SkipForward className="h-5 w-5" /></button>
                <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + videoSeekStep, video.currentTimeSec + videoSeekStep))} aria-label={`Tiến ${videoSeekStep} giây`} title={`Tiến ${videoSeekStep} giây`} className="flex h-10 min-w-10 items-center justify-center rounded-full border border-white/70 bg-white/60 px-2 text-[10px] font-black text-blue-950 shadow-md backdrop-blur-xl">+{videoSeekStep}</button>
+               {!videoFullscreen && <button type="button" onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Toàn màn hình" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/60 text-blue-950 shadow-md backdrop-blur-xl"><Maximize2 className="h-4 w-4" /></button>}
              </div>
             {!videoFullscreen && (
               <div className="vl-video-inline-external flex flex-wrap items-center justify-center gap-2 pt-2">
