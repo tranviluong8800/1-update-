@@ -924,16 +924,19 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         aria-label="Trình phát nhạc Vĩ Lương"
         aria-hidden={!showMusicOverlay}
       >
-        <div className="mx-auto flex min-h-[100dvh] w-full max-w-3xl flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+12px)]">
-          <header className="flex items-center justify-between gap-3 border-b border-white/15 pb-3">
-            <button type="button" aria-label="Đóng giao diện nhạc, tiếp tục phát nền" title="Đóng giao diện · tiếp tục phát nền" onClick={() => { setMediaViewMode('hidden'); onCloseMusicScreen?.(); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white shadow-lg backdrop-blur-xl">
+        <div
+          className="mx-auto flex min-h-[100dvh] w-full max-w-3xl flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)]"
+          style={{ paddingTop: 'calc(max(var(--content-safe-top, 0px), env(safe-area-inset-top, 0px), 48px) + 12px)' }}
+        >
+          <header className="relative z-20 isolate flex items-center justify-between gap-3 border-b border-white/15 pb-3">
+            <button type="button" aria-label="Đóng giao diện nhạc, tiếp tục phát nền" title="Đóng giao diện · tiếp tục phát nền" onClick={() => { setMediaViewMode('hidden'); onCloseMusicScreen?.(); }} className="relative z-30 flex h-12 w-12 shrink-0 touch-manipulation pointer-events-auto items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white shadow-lg backdrop-blur-xl">
               <X className="h-5 w-5" />
             </button>
             <div className="min-w-0 flex-1 text-center">
               <div className="text-[10px] font-black tracking-[.28em] text-cyan-200/70">VĨ LƯƠNG BUSINESS</div>
               <div className="text-sm font-extrabold tracking-[.12em]">MUSIC PLAYER</div>
             </div>
-            <button type="button" aria-label="Chọn chất lượng âm thanh" aria-expanded={musicQualityMenuOpen} onClick={() => setMusicQualityMenuOpen((open) => !open)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white shadow-lg backdrop-blur-xl">
+            <button type="button" aria-label="Chọn chất lượng âm thanh" aria-expanded={musicQualityMenuOpen} onClick={() => setMusicQualityMenuOpen((open) => !open)} className="relative z-30 flex h-12 w-12 shrink-0 touch-manipulation pointer-events-auto items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white shadow-lg backdrop-blur-xl">
               <Settings2 className="h-5 w-5" />
             </button>
           </header>
