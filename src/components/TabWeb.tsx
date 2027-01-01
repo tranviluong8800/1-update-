@@ -1682,8 +1682,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       const positionMs = Math.max(0, Math.round((current.currentTimeSec || 0) * 1000));
                       const durationMs = Math.max(0, Math.round((current.durationSec || 0) * 1000));
                       const sessionReady = await nativeUpdateMediaSession({ title: track.title || 'YouTube', artist: track.artist || 'VĨ LƯƠNG BUSINESS', channel: 'video', playing: current.isPlaying, loading: current.isLoading, positionMs, durationMs, hasNext: current.currentIndex < current.queue.length - 1, hasPrevious: current.currentIndex > 0 });
+                      if (!sessionReady) {
+                        showFloatingToast({ severity: 'warning', title: 'HONOR Live', message: 'Android chưa xác nhận phiên điều khiển media. Trình phát vẫn được giữ mở để không mất điều khiển.' });
+                        return;
+                      }
                       if (current.isPlaying) await nativeSetWebViewMediaPlaybackActive(true);
-                      if (!sessionReady) showFloatingToast({ severity: 'warning', title: 'HONOR Live', message: 'Chưa đăng ký được điều khiển media với Android. Video vẫn tiếp tục phát trong nền nếu hệ thống cho phép.' });
                     }
                     // Headphone mode must remove the in-app mini-player surface.
                     // Keep the native MediaSession / WebView playback service alive above.
