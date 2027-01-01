@@ -145,6 +145,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
   });
   const [videoRatioMenuOpen, setVideoRatioMenuOpen] = useState(false);
   const [videoRateMenuOpen, setVideoRateMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!videoRatioMenuOpen && !videoRateMenuOpen) return;
+    const closeVideoMenus = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('.vl-video-menu-anchor')) return;
+      setVideoRatioMenuOpen(false);
+      setVideoRateMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeVideoMenus, true);
+    return () => document.removeEventListener('pointerdown', closeVideoMenus, true);
+  }, [videoRatioMenuOpen, videoRateMenuOpen]);
 
   const [videoAvailableQualities, setVideoAvailableQualities] = useState<string[]>([]);
   const [videoQualityNote, setVideoQualityNote] = useState('');
@@ -1506,7 +1517,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             >
               {videoFullscreen && (
                 <>
-                  <div className="relative">
+                  <div className="relative vl-video-menu-anchor">
                     <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRateMenuOpen(false); setVideoRatioMenuOpen((open) => !open); }} aria-label="Chọn tỷ lệ khung hình" aria-expanded={videoRatioMenuOpen} title="Tỷ lệ" className="vl-video-3d-control vl-video-3d-ratio flex h-12 w-12 flex-col items-center justify-center rounded-[15px] border border-sky-200/80 text-white shadow-[0_7px_18px_rgba(0,80,220,.42),inset_0_1px_2px_rgba(255,255,255,.75)]">
                       <Maximize2 className="h-5 w-5 drop-shadow-[0_2px_3px_rgba(0,0,0,.4)]" />
                       <span className="text-[8px] font-black leading-none">Tỷ lệ</span>
@@ -1674,7 +1685,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <button type="button" disabled={video.isLoading} onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }} onTouchStart={(event) => { event.stopPropagation(); }} onTouchEnd={(event) => { event.stopPropagation(); }} onClick={(event) => { event.preventDefault(); event.stopPropagation(); if (!video.isLoading) toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="pointer-events-auto relative z-50 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-rose-200/80 bg-gradient-to-br from-rose-400 via-red-600 to-rose-800 text-white shadow-[0_4px_16px_rgba(190,24,93,.45)] active:brightness-110 disabled:opacity-60">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
                       <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-8 w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white shadow-sm backdrop-blur-xl disabled:opacity-40"><SkipForward className="h-4 w-4" /></button>
                       <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 px-2 text-[11px] font-bold text-white shadow-sm backdrop-blur-xl active:bg-white/30">+10</button>
-                      <div className="relative">
+                      <div className="relative vl-video-menu-anchor">
                         <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen((open) => !open); }} aria-label="Chọn tốc độ phát" aria-expanded={videoRateMenuOpen} className="flex h-8 min-w-[58px] items-center justify-center gap-1 rounded-full border border-white/40 bg-white/20 px-2 text-[11px] font-bold text-white shadow-sm backdrop-blur-xl">
                           {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <span aria-hidden="true" className="text-[10px] leading-none">⌄</span>
                         </button>
@@ -1757,7 +1768,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <div className="flex min-w-0 items-center justify-end gap-1.5 text-[10px]">
                 {!videoFullscreen && (
                   <>
-                    <div className="relative">
+                    <div className="relative vl-video-menu-anchor">
                       <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen((open) => !open); }} aria-label="Chọn tốc độ phát" aria-expanded={videoRateMenuOpen} title="Tốc độ phát" className={`inline-flex h-7 min-w-[58px] shrink-0 items-center justify-center gap-1 rounded-full border border-white/30 bg-white/75 px-2 text-[11px] font-black shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
                         {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <span aria-hidden="true" className="text-[10px] leading-none">⌄</span>
                       </button>
