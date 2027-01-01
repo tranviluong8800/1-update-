@@ -371,6 +371,7 @@ export interface ViLuongBridgePlugin {
   openNativeVideoPlayer?: (options: {
     url: string; title: string; artist?: string; mimeType?: string; generation?: number;
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
+  pickLocalVideoFromStorage?: () => Promise<{ opened: boolean; cancelled?: boolean; title?: string; mimeType?: string; error?: string }>;
   setWebViewMediaPlaybackActive?: (options: { playing: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
   getBrowserBackgroundMediaEnabled?: () => Promise<{ ok: boolean; enabled?: boolean }>;
   setBrowserBackgroundMediaEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
@@ -3002,6 +3003,20 @@ export async function nativeConsumePendingLocalVideo(): Promise<{ available: boo
     return await ViLuongBridge.consumePendingLocalVideo();
   } catch {
     return { available: false };
+  }
+}
+
+export async function nativePickLocalVideoFromStorage(): Promise<{ opened: boolean; cancelled?: boolean; title?: string; mimeType?: string; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.pickLocalVideoFromStorage) {
+    return { opened: false, error: 'Bộ chọn video trong bộ nhớ chỉ có trên APK Android.' };
+  }
+  try {
+    return await ViLuongBridge.pickLocalVideoFromStorage();
+  } catch (error) {
+    return {
+      opened: false,
+      error: error instanceof Error ? error.message : 'Không mở được bộ chọn video trong bộ nhớ.',
+    };
   }
 }
 
