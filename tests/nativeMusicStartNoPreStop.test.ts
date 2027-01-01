@@ -131,7 +131,7 @@ assert.ok(mediaSearch.includes('items = androidYouTubeMusicFallback.map((track) 
   && mediaSearch.includes('playableInApp: true') && mediaSearch.includes('isSearchOnly: false'),
   'Verified YouTube search results must enter the in-app music queue as IFrame tracks.');
 assert.ok(musicPlayer.includes('<audio ref={audioRef}'), 'Browser audio preview playback must retain its mounted media element.');
-assert.ok(musicPlayer.includes('Background playback remains subject to YouTube'), 'YouTube IFrame playback does not claim unrestricted background playback.');
+assert.ok(musicPlayer.includes('YouTube\'s own embedding and account restrictions still apply'), 'YouTube IFrame background playback remains subject to YouTube embedding and account restrictions.');
 assert.ok(!musicPlayer.includes('-left-[9999px]') && !musicPlayer.includes('h-[2px] w-[2px]'), 'YouTube music is not hidden off-screen or reduced to an invisible 2px player.');
 assert.ok(musicPlayer.includes('stopMusicEngines(Boolean(cmd.byUser) && isNativeAndroid());'), 'User Stop always reaches the native service on Android.');
 assert.ok(musicPlayer.includes('(forceNativeStop || nativeSessionMayExist)'), 'Explicit Stop does not depend on a stale JS readiness flag.');
