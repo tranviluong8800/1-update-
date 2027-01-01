@@ -8,7 +8,7 @@ const onePlay = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const store = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 
-// Assistant music owns a dedicated screen; movie commands open the normal Web-tab inline player.
+// Assistant music and movies own separate app routes; neither media command selects the Web tab.
 const requestStart = assistant.indexOf('const runAssistantMediaRequest = async');
 const requestEnd = assistant.indexOf('const speakAndGlow =', requestStart);
 assert.ok(requestStart >= 0 && requestEnd > requestStart, 'Assistant media request router must exist.');
@@ -31,6 +31,7 @@ assert.ok(movieRequest.includes("playOrSearchMedia(query, 'movie'"), 'Movie must
 assert.ok(movieRequest.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Resolved movies must open the independent OnePlay app route.');
 assert.ok(!movieRequest.includes("onNavigateTab('web'"), 'A movie voice command must not select or navigate to the Web tab.');
 assert.ok(movieRequest.includes('setShowMiniBrowser(false)'), 'The Mini Browser must be hidden while OnePlay owns the screen.');
+assert.ok(!movieRequest.includes('onSetWebMediaPlayerVisible(true)'), 'OnePlay must not depend on the normal Web-tab player visibility flag.');
 assert.ok(movieRequest.includes('resumeVideo(false)'), 'The resolved movie must receive an explicit autoplay request.');
 assert.ok(movieRequest.includes('target: \'standalone-oneplay-inline\', fullscreen: false'), 'Assistant movie autoplay targets the independent inline OnePlay route, not fullscreen.');
 
