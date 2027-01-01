@@ -917,6 +917,22 @@ function switchVideoTrackInPlace(nextIndex: number): MediaTrackItem | null {
   return track;
 }
 
+/** Append more related video results without restarting the currently playing track. */
+export function appendVideoQueue(items: MediaTrackItem[]): number {
+  const existingIds = new Set(state.video.queue.map((item) => item.id));
+  const additions = items
+    .filter((item) => item.playableInApp && !item.isSearchOnly && !existingIds.has(item.id))
+    .map((item) => ({ ...item, kind: 'movie' as const }));
+  if (additions.length === 0) return 0;
+  const nextVideo: MediaChannelState = {
+    ...state.video,
+    queue: [...state.video.queue, ...additions],
+  };
+  state = withProjection(state.music, nextVideo, 'video', state.musicViewMode, state.videoExpanded);
+  emitState();
+  return additions.length;
+}
+
 export function nextVideoTrack(): MediaTrackItem | null {
   if (state.video.queue.length <= 1) return null;
   return switchVideoTrackInPlace((state.video.currentIndex + 1) % state.video.queue.length);
