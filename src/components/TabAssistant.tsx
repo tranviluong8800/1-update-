@@ -1205,7 +1205,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       return;
     }
 
-    // Movie requests use the exact Web-tab layout: inline 16:9 player,
+    // Movie requests use the same verified search/playback router as every other
+    // media request, then open the exact Web-tab layout: inline 16:9 player,
     // controls, seek bar, related videos and the selected Web navigation tab.
     // Never open the standalone OnePlay route or fullscreen automatically.
     try {
