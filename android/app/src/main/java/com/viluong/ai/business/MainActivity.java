@@ -1295,9 +1295,9 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
 
         // TabWeb's YouTube iframe runs in Capacitor's MAIN WebView, not the
-        // separate WebView owned by EmbeddedBrowserManager. BridgeActivity pauses
-        // the main WebView in super.onPause(); restore only that same instance
-        // when its YouTube playback flag is active so Chromium can continue audio.
+        // separate WebView owned by EmbeddedBrowserManager. Reassert the resumed
+        // state only for that same main WebView while its YouTube session is active;
+        // never use the embedded-browser WebView as a substitute for the player.
         if (ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive()
                 && !isFinishing() && !isDestroyed()) {
             try {
