@@ -252,6 +252,15 @@ public final class NativeVideoPlayerActivity extends Activity {
         fullscreen.setOnClickListener(v -> toggleImmersive());
         topBar.addView(fullscreen);
 
+        TextView settings = button("⚙");
+        settings.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        settings.setContentDescription("Cài đặt trình phát");
+        settings.setBackground(rubySettingsBackground());
+        settings.setOnClickListener(v -> showPlayerSettings());
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(dp(46), dp(42));
+        settingsParams.setMargins(dp(6), 0, dp(6), 0);
+        topBar.addView(settings, settingsParams);
+
         root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
     }
 
@@ -932,6 +941,93 @@ public final class NativeVideoPlayerActivity extends Activity {
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
         view.setGravity(Gravity.CENTER_VERTICAL);
         return view;
+    }
+
+    private void showPlayerSettings() {
+        final android.content.SharedPreferences prefs =
+            getSharedPreferences("vl_native_player_settings", MODE_PRIVATE);
+        final String[] options = {
+            "Tự ẩn thanh điều khiển sau 3,5 giây",
+            "Giữ màn hình sáng khi xem",
+            "Bật điều khiển bằng cử chỉ",
+            "Tự động phát lại video hiện tại"
+        };
+        final String[] keys = {
+            "auto_hide_controls", "keep_screen_on", "gesture_controls", "repeat_video"
+        };
+        boolean[] checked = new boolean[] {
+            prefs.getBoolean(keys[0], true),
+            prefs.getBoolean(keys[1], true),
+            prefs.getBoolean(keys[2], true),
+            prefs.getBoolean(keys[3], false)
+        };
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("⚙  CÀI ĐẶT TRÌNH PHÁT")
+            .setMultiChoiceItems(options, checked, (d, which, isChecked) -> {
+                prefs.edit().putBoolean(keys[which], isChecked).apply();
+                if (which == 0) {
+                    if (isChecked) scheduleHideControls();
+                    else handler.removeCallbacks(hideControls);
+                } else if (which == 1) {
+                    if (isChecked) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            })
+            .setPositiveButton("Tính năng khác", (d, which) -> showMorePlayerSettings())
+            .setNegativeButton("Đóng", null)
+            .create();
+        dialog.show();
+    }
+
+    private void showMorePlayerSettings() {
+        new AlertDialog.Builder(this)
+            .setTitle("Tính năng trình phát")
+            .setItems(new String[]{"Hẹn giờ tắt phát", "Âm thanh và phụ đề", "Thông tin video"}, (d, which) -> {
+                if (which == 0) showSleepTimerMenu();
+                else if (which == 1) showAudioSubtitleMenu();
+                else showVideoInfo();
+            })
+            .setNegativeButton("Đóng", null)
+            .show();
+    }
+
+    private void showSleepTimerMenu() {
+        final String[] labels = {"15 phút", "30 phút", "45 phút", "60 phút", "90 phút"};
+        final long[] delays = {15L, 30L, 45L, 60L, 90L};
+        new AlertDialog.Builder(this).setTitle("Hẹn giờ dừng phát")
+            .setItems(labels, (d, which) -> {
+                handler.removeCallbacks(sleepTimer);
+                handler.postDelayed(sleepTimer, delays[which] * 60_000L);
+                showGestureHint("Đã hẹn dừng sau " + labels[which]);
+            })
+            .setNeutralButton("Hủy hẹn giờ", (d, which) -> {
+                handler.removeCallbacks(sleepTimer);
+                showGestureHint("Đã hủy hẹn giờ");
+            }).setNegativeButton("Đóng", null).show();
+    }
+
+    private final Runnable sleepTimer = () -> {
+        if (controller != null) controller.pause();
+        showGestureHint("Đã dừng phát theo hẹn giờ");
+    };
+
+    private void showVideoInfo() {
+        if (controller == null) return;
+        String info = "Thời lượng: " + formatTime(safeDuration())
+            + "\\nTốc độ phát: " + controller.getPlaybackParameters().speed + "×"
+            + "\\nTrạng thái: " + (controller.isPlaying() ? "Đang phát" : "Đang tạm dừng");
+        new AlertDialog.Builder(this).setTitle("Thông tin video")
+            .setMessage(info).setPositiveButton("Đóng", null).show();
+    }
+
+    private GradientDrawable rubySettingsBackground() {
+        GradientDrawable shape = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFFFFA0AD, 0xFFE00036, 0xFF79001F}
+        );
+        shape.setCornerRadius(dp(15));
+        shape.setStroke(dp(1), 0xFFFFD4DC);
+        return shape;
     }
 
     private GradientDrawable panelBackground() {
