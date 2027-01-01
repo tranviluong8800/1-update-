@@ -1093,7 +1093,7 @@ public final class EmbeddedBrowserManager {
         return browserMediaBackgroundEnabled
             && (browserMediaPlaybackPending
                 || (browserMediaActive && browserMediaPlaying)
-                || WebViewMediaKeepAliveService.isActive());
+                || WebViewMediaKeepAliveService.isOwnerActive("embedded-browser"));
     }
 
     public boolean isBackgroundMediaEnabled() {
@@ -1130,7 +1130,7 @@ public final class EmbeddedBrowserManager {
                 try {
                     android.content.Context app = webView.getContext().getApplicationContext();
                     androidx.core.content.ContextCompat.startForegroundService(
-                        app, WebViewMediaKeepAliveService.startIntent(app));
+                        app, WebViewMediaKeepAliveService.startIntent(app, "embedded-browser"));
                 } catch (Throwable error) {
                     android.util.Log.w("ViLuongWebView", "Could not resume background media guard", error);
                 }
@@ -1153,7 +1153,7 @@ public final class EmbeddedBrowserManager {
         browserMediaDurationMs = 0L;
         if (ownsMediaSession) {
             AiForegroundService.clearMediaSessionState();
-            WebViewMediaKeepAliveService.requestStopAfterGrace();
+            WebViewMediaKeepAliveService.requestStopAfterGrace("embedded-browser");
         }
     }
 
@@ -1218,7 +1218,7 @@ public final class EmbeddedBrowserManager {
                 if (app != null) {
                     try {
                         androidx.core.content.ContextCompat.startForegroundService(
-                            app, WebViewMediaKeepAliveService.startIntent(app));
+                            app, WebViewMediaKeepAliveService.startIntent(app, "embedded-browser"));
                         android.util.Log.i("ViLuongWebView",
                             "Media play signal received; foreground guard requested before main-thread state update");
                     } catch (Throwable error) {
@@ -1285,7 +1285,7 @@ public final class EmbeddedBrowserManager {
                     );
                 }
                 if (!playing) {
-                    WebViewMediaKeepAliveService.requestStopAfterGrace();
+                    WebViewMediaKeepAliveService.requestStopAfterGrace("embedded-browser");
                 }
             });
         }
