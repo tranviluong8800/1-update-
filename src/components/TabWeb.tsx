@@ -1927,7 +1927,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <div className="flex items-center gap-1.5 text-[10px]">
                   {videoFullscreen && (
                     <>
-
+                      <div className="relative vl-video-menu-anchor">
+                        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRateMenuOpen(false); setVideoQualityMenuOpen(false); setVideoRatioMenuOpen((open) => !open); }} aria-label="Chọn kiểu hiển thị video" aria-expanded={videoRatioMenuOpen} title="Khung hình" className="flex h-8 items-center justify-center gap-1 rounded-full border border-white/35 bg-slate-950/75 px-2.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-xl">
+                          Khung hình <span aria-hidden="true">⌄</span>
+                        </button>
+                        {videoRatioMenuOpen && (
+                          <div role="menu" aria-label="Kiểu hiển thị video toàn màn hình" className="vl-video-glass-menu absolute bottom-[calc(100%+9px)] right-0 z-[95] w-[156px] p-1.5">
+                            {([
+                              ['fit', 'Vừa màn hình'],
+                              ['fill', 'Lấp đầy'],
+                              ['stretch', 'Kéo giãn'],
+                              ['original', 'Nguyên tỷ lệ'],
+                            ] as const).map(([mode, label]) => (
+                              <button key={mode} type="button" role="menuitemradio" aria-checked={videoDisplayMode === mode} data-video-display-option={mode} onPointerDown={(event) => event.stopPropagation()} onClick={() => {
+                                setVideoDisplayMode(mode);
+                                try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ }
+                                setVideoRatioMenuOpen(false);
+                              }} className={`vl-video-glass-menu-item ${videoDisplayMode === mode ? 'is-selected' : ''}`}>
+                                <span>{label}</span><span className="vl-video-glass-menu-check">{videoDisplayMode === mode ? '✓' : ''}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </>
                   )}
                   {videoVolumeVisible && (
