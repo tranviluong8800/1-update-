@@ -12,8 +12,10 @@ const service = readFileSync(
 assert.ok(tabWeb.includes('data-vl-oneplay-ui="true"'));
 assert.ok(tabWeb.includes('data-vl-oneplay-controls="true"'));
 assert.ok(tabWeb.includes('Popup One Play') && tabWeb.includes('Trình phát One Play trong tab Web'));
-assert.ok(tabWeb.includes('Lùi ${videoSeekStep} giây') && tabWeb.includes('Tiến ${videoSeekStep} giây'),
-  'All One Play seek controls must display and use the selected 5/10/30 second interval.');
+assert.ok(!tabWeb.includes('aria-label={`Lùi ${videoSeekStep} giây`}') && !tabWeb.includes('aria-label={`Tiến ${videoSeekStep} giây`}'),
+  'The compact player toolbar must not show fixed backward/forward seek buttons.');
+assert.ok(tabWeb.includes('videoSeekStep === step') && tabWeb.includes('Điều khiển bằng cử chỉ'),
+  'Configurable seek intervals and gesture-based seeking must remain available in player settings.');
 assert.ok(tabWeb.includes('aria-label="Chọn tốc độ phát"')
   && tabWeb.includes('title="Tốc độ phát"')
   && tabWeb.includes('applyVideoPlaybackRate'),
