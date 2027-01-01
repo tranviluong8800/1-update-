@@ -99,11 +99,20 @@ assert.ok(activity.includes('MP4 một luồng'), 'The UI explains the single-st
 assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct video streams use Media3 PlayerView.');
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
-assert.ok(musicPlayer.includes('track.youtubeVideoId && isNativeAndroid()')
-  && musicPlayer.includes('an authorized direct audio URL') && musicPlayer.includes('only Media3 fullTrackAudioUrl may own background audio'),
-  'Android YouTube-only music must remain search/external-only rather than opening an embedded mini-player.');
-assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The existing non-Android web YouTube host remains available.');
-assert.ok(musicPlayer.includes('<div ref={ytHostRef} className="hidden"'), 'The Android layout keeps no visible YouTube IFrame surface.');
+assert.ok(musicPlayer.includes('Official YouTube IFrame is the foreground fallback on Android and web')
+  && musicPlayer.includes('YouTube IDs are never treated as audio URLs or sent to Media3'),
+  'Verified Android YouTube music must use the official foreground IFrame, never a fake native audio URL.');
+assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The existing YouTube IFrame host remains available.');
+assert.ok(musicPlayer.includes('aria-label="Trình phát YouTube tích hợp"') && musicPlayer.includes('aspect-video w-[min(296px,calc(100vw-24px))]'),
+  'Android YouTube playback must mount in a visible, usable internal player surface.');
+const assistantMusicStart = assistant.indexOf('if (kind === \'music\') {');
+const assistantMusicEnd = assistant.indexOf('// Movie requests use the same verified search/playback router', assistantMusicStart);
+const assistantMusicBlock = assistant.slice(assistantMusicStart, assistantMusicEnd);
+assert.ok(assistantMusicBlock.includes('openFull: true') && !assistantMusicBlock.includes("onNavigateTab('web')"),
+  'Voice music commands open the internal player without changing the current tab.');
+assert.ok(mediaSearch.includes('items = androidYouTubeMusicFallback.map((track) => ({')
+  && mediaSearch.includes('playableInApp: true') && mediaSearch.includes('isSearchOnly: false'),
+  'Verified YouTube search results must enter the in-app music queue as IFrame tracks.');
 assert.ok(musicPlayer.includes('<audio ref={audioRef}'), 'Browser audio preview playback must retain its mounted media element.');
 assert.ok(musicPlayer.includes('Background playback remains subject to YouTube'), 'YouTube IFrame playback does not claim unrestricted background playback.');
 assert.ok(!musicPlayer.includes('-left-[9999px]') && !musicPlayer.includes('h-[2px] w-[2px]'), 'YouTube music is not hidden off-screen or reduced to an invisible 2px player.');
