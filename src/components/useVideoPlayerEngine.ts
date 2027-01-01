@@ -30,7 +30,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const pendingPlaybackCommandRef = useRef<'play' | 'pause' | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
-  const resumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
+  const resumeSnapshotRef = useRef<{ trackId: string; engineGeneration: number; currentTimeSec: number; wasPlaying: boolean } | null>(null);
+  const observedEngineGenerationRef = useRef(playerState.video.engineGeneration);
   const activeTrackRef = useRef(playerState.video.currentTrack);
   const pendingTrackLoadRef = useRef<MediaTrackItem | null>(null);
   const isPlayingRef = useRef(false);
@@ -95,6 +96,25 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     }
     if (playerState.activeChannel !== 'video') { stopEngine(); return; }
 
+    // A new playlist request (including asking the Assistant to open the same
+    // movie again) increments engineGeneration. Never reuse the previous session's
+    // paused snapshot or pending Pause command for that new Play request.
+    if (observedEngineGenerationRef.current !== playerState.video.engineGeneration) {
+      observedEngineGenerationRef.current = playerState.video.engineGeneration;
+      pendingPlaybackCommandRef.current = null;
+      pauseRequestedByInterruptRef.current = false;
+      pauseRequestedByUserRef.current = false;
+      pauseRequestedByCommandRef.current = false;
+    }
+    const storedSnapshot = resumeSnapshotRef.current;
+    if (storedSnapshot && (
+      storedSnapshot.trackId !== track.id
+      || storedSnapshot.engineGeneration !== playerState.video.engineGeneration
+    )) {
+      resumeSnapshotRef.current = null;
+    }
+    const resumeSnapshot = resumeSnapshotRef.current;
+
     if (isNativeAndroid() && track.directPlaybackUrl) {
       let cancelled = false;
       directNativeVideoRef.current = true;
@@ -140,8 +160,6 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         }
       };
     }
-    if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
-    const resumeSnapshot = resumeSnapshotRef.current;
     const releaseLegacyNativeYouTube = isNativeAndroid()
       && singleWebViewYouTube
       && Boolean(track.youtubeVideoId)
@@ -332,9 +350,23 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         catch { pauseRequestedByInterruptRef.current = false; }
       },
       resumeFromInterrupt: () => {
-        if (!playerRef.current || !readyRef.current) return;
-        if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(true);
-        try { pauseRequestedByInterruptRef.current = false; playerRef.current.playVideo(); } catch { /* Ignore. */ }
+        const player = playerRef.current;
+        if (!player || !readyRef.current) return;
+        pauseRequestedByInterruptRef.current = false;
+        const resumeGeneration = ++lifecycleResumeGenerationRef.current;
+        const resume = () => {
+          if (cancelled || playerRef.current !== player || !readyRef.current
+              || lifecycleResumeGenerationRef.current !== resumeGeneration
+              || pauseRequestedByInterruptRef.current || pauseRequestedByUserRef.current) return;
+          try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); player.playVideo(); }
+          catch { /* Ignore. */ }
+        };
+        if (isNativeAndroid() && singleWebViewYouTube) {
+          void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+            if (ready) resume();
+            else _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Không mở được phiên phát nền của WebView.' });
+          });
+        } else resume();
       },
       applyEffectiveVolume: applyVolume,
       stopAndRelease: stopEngine,
@@ -423,13 +455,23 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 if (pendingPlaybackCommand === 'pause') {
                   event.target.pauseVideo();
                 } else if (pendingPlaybackCommand === 'play' || resumeSnapshot?.wasPlaying || forcePlayAfterRetry || !resumeSnapshot) {
-                  // Start the native keep-alive and remove WebView's gesture gate
-                  // before asking the iframe to play; waiting for PLAYING arrives too late
-                  // if Home/lock-screen happens immediately after the tap.
+                  // A fresh track generation is an explicit Assistant/user Play request.
+                  // Wait until Android confirms the main WebView gesture gate and FGS
+                  // request before sending playVideo; fire-and-forget races Chromium.
+                  const startPlayback = () => {
+                    if (cancelled || playerRef.current !== event.target || !readyRef.current) return;
+                    try { event.target.playVideo(); }
+                    catch (error) { reportMediaPlaybackError(error, 'useVideoPlayerEngine.onReady.play'); }
+                  };
                   if (isNativeAndroid() && singleWebViewYouTube) {
-                    void nativeSetWebViewMediaPlaybackActive(true);
-                  }
-                  event.target.playVideo();
+                    void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+                      if (ready) startPlayback();
+                      else _updateChannelTelemetry('video', {
+                        isPlaying: false, isLoading: false,
+                        errorMessage: 'Android chưa sẵn sàng giữ phiên phát video trong nền.',
+                      });
+                    });
+                  } else startPlayback();
                 } else {
                   event.target.pauseVideo();
                 }
@@ -502,15 +544,19 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                     if (cancelled || playerRef.current !== event.target
                         || lifecycleResumeGenerationRef.current !== pauseGeneration
                         || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
-                    void nativeSetWebViewMediaPlaybackActive(true);
-                    window.setTimeout(() => {
-                      if (cancelled || playerRef.current !== event.target
+                    void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+                      if (!ready || cancelled || playerRef.current !== event.target
                           || lifecycleResumeGenerationRef.current !== pauseGeneration
                           || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
-                      try {
-                        if (event.target.getPlayerState() !== 1) event.target.playVideo();
-                      } catch { /* Best-effort resume of the same iframe after Activity backgrounding. */ }
-                    }, 350);
+                      window.setTimeout(() => {
+                        if (cancelled || playerRef.current !== event.target
+                            || lifecycleResumeGenerationRef.current !== pauseGeneration
+                            || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                        try {
+                          if (event.target.getPlayerState() !== 1) event.target.playVideo();
+                        } catch { /* Best-effort resume of the same iframe after Activity backgrounding. */ }
+                      }, 350);
+                    });
                   };
 
                   void nativeIsAppInForeground().then((nativeAppInForeground) => {
@@ -611,9 +657,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (playerRef.current && readyRef.current) {
         try {
           const currentTimeSec = playerRef.current.getCurrentTime();
-          resumeSnapshotRef.current = { trackId: track.id, currentTimeSec: Number.isFinite(currentTimeSec) && currentTimeSec >= 0 ? currentTimeSec : 0, wasPlaying: isPlayingRef.current };
+          resumeSnapshotRef.current = { trackId: track.id, engineGeneration: playerState.video.engineGeneration, currentTimeSec: Number.isFinite(currentTimeSec) && currentTimeSec >= 0 ? currentTimeSec : 0, wasPlaying: isPlayingRef.current };
         } catch {
-          resumeSnapshotRef.current = { trackId: track.id, currentTimeSec: getMediaPlayerState().video.currentTimeSec || 0, wasPlaying: isPlayingRef.current };
+          resumeSnapshotRef.current = { trackId: track.id, engineGeneration: playerState.video.engineGeneration, currentTimeSec: getMediaPlayerState().video.currentTimeSec || 0, wasPlaying: isPlayingRef.current };
         }
       }
       audioTaskManager.unregisterMediaController(controller);
@@ -624,13 +670,29 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   useEffect(() => {
     const timer = window.setInterval(() => {
       const track = activeTrackRef.current;
-      if (!track || !playerRef.current || !readyRef.current) return;
+      const player = playerRef.current;
+      if (!track || !player || !readyRef.current) return;
       try {
-        const currentTimeSec = playerRef.current.getCurrentTime();
-        const durationSec = playerRef.current.getDuration();
-        if (Number.isFinite(currentTimeSec) && currentTimeSec >= 0) _updateChannelTelemetry('video', { currentTimeSec, durationSec: Number.isFinite(durationSec) && durationSec > 0 ? durationSec : undefined });
+        const rawPosition = player.getCurrentTime();
+        const durationSec = player.getDuration();
+        if (!Number.isFinite(rawPosition) || rawPosition < 0) return;
+        // Progress text is displayed as mm:ss. Publish only when that displayed
+        // second changes, rather than forcing the whole TabWeb tree to re-render
+        // 2+ times per second with fractional slider positions.
+        const currentTimeSec = Math.floor(rawPosition);
+        const current = getMediaPlayerState().video;
+        const nextDuration = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : undefined;
+        const positionChanged = Math.floor(Math.max(0, current.currentTimeSec)) !== currentTimeSec;
+        const durationChanged = nextDuration !== undefined
+          && (!current.durationSec || Math.abs(current.durationSec - nextDuration) >= 1);
+        if (positionChanged || durationChanged) {
+          _updateChannelTelemetry('video', {
+            ...(positionChanged ? { currentTimeSec } : {}),
+            ...(durationChanged ? { durationSec: nextDuration } : {}),
+          });
+        }
       } catch { /* Ignore transient polling errors. */ }
-    }, 450);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -720,11 +782,25 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (!playerRef.current || !readyRef.current) return;
       pendingPlaybackCommandRef.current = null;
       if (command.type === 'play') {
-        lifecycleResumeGenerationRef.current += 1;
+        const playGeneration = ++lifecycleResumeGenerationRef.current;
+        const player = playerRef.current;
         pauseRequestedByUserRef.current = false;
+        pauseRequestedByInterruptRef.current = false;
         pauseRequestedByCommandRef.current = false;
-        if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(true);
-        try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
+        const playWhenReady = () => {
+          if (playerRef.current !== player || !readyRef.current
+              || lifecycleResumeGenerationRef.current !== playGeneration
+              || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current
+              || pauseRequestedByCommandRef.current) return;
+          try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); player.playVideo(); }
+          catch (error) { reportMediaPlaybackError(error, 'useVideoPlayerEngine.command.play'); }
+        };
+        if (isNativeAndroid() && singleWebViewYouTube) {
+          void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+            if (ready) playWhenReady();
+            else _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Android chưa sẵn sàng giữ phiên phát video trong nền.' });
+          });
+        } else playWhenReady();
       } else {
         lifecycleResumeGenerationRef.current += 1;
         pauseRequestedByUserRef.current = Boolean(command.byUser);
