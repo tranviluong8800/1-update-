@@ -2188,6 +2188,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </h3>
                 <p className="text-[11px] app-text-muted truncate">
                   {musicTrack.sourceLabel}
+                  {' · Engine: '}
+                  {isNativeAndroid() && musicTrack.fullTrackAudioUrl
+                    ? 'Native Media3 (Android)'
+                    : isNativeAndroid() && musicTrack.youtubeVideoId
+                      ? 'YouTube ID (Android không phát trong player này)'
+                      : isNativeAndroid() && musicTrack.audioPreviewUrl
+                        ? 'AAC Preview (Android đã chặn)'
+                        : musicTrack.fullTrackAudioUrl
+                          ? 'Web Audio · direct stream'
+                          : musicTrack.youtubeVideoId
+                            ? 'YouTube IFrame'
+                            : musicTrack.audioPreviewUrl
+                              ? 'Web Audio · AAC Preview'
+                              : 'chưa xác định'}
                   {isDucked ? ' · Đang giảm âm nhường giọng Trợ lý' : ''}
                   {musicHideCountdownSec !== null ? ` · Tự ẩn sau ${musicHideCountdownSec}s` : ''}
                 </p>
