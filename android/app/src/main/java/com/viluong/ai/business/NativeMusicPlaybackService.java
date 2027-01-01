@@ -16,7 +16,10 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
@@ -131,7 +134,26 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         super.onCreate();
         Log.i(TAG, "MEDIA3_DIAG service_onCreate pid=" + android.os.Process.myPid());
         trackSelector = new DefaultTrackSelector(this);
-        player = new ExoPlayer.Builder(this)
+        String decoderMode = getSharedPreferences("vl_native_media3_settings", MODE_PRIVATE)
+            .getString("video_decoder_mode", "auto");
+        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector((mimeType, requiresSecureDecoder, requiresTunnelingDecoder) -> {
+                List<MediaCodecInfo> available = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                    mimeType, requiresSecureDecoder, requiresTunnelingDecoder);
+                if (mimeType == null || !mimeType.startsWith("video/")
+                        || "auto".equals(decoderMode)) return available;
+                List<MediaCodecInfo> preferred = new ArrayList<>();
+                for (MediaCodecInfo decoder : available) {
+                    if ("hardware".equals(decoderMode) && decoder.hardwareAccelerated) preferred.add(decoder);
+                    else if ("software".equals(decoderMode) && decoder.softwareOnly) preferred.add(decoder);
+                }
+                // Do not make a video unplayable just because the requested decoder
+                // class is not available on this device; prefer it, then safely fall back.
+                return preferred.isEmpty() ? available : preferred;
+            });
+        Log.i(TAG, "MEDIA3_DECODER requestedMode=" + decoderMode);
+        player = new ExoPlayer.Builder(this, renderersFactory)
             .setTrackSelector(trackSelector)
             // Keep the CPU awake while Media3 is actively rendering audio.
             // The mediaPlayback foreground service protects process priority;
