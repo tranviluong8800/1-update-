@@ -35,6 +35,15 @@ assert.ok(bridge.includes('continuationItemViewModel')
   && bridge.includes('X-Goog-Api-Format-Version')
   && bridge.includes('x-origin'),
   'WEB continuation parsing and request headers must follow the current InnerTube response shape.');
+const initialSearchStart = bridge.indexOf('private static YouTubeSearchOutcome fetchYouTubeInitialRelatedPage(');
+const initialSearchEnd = bridge.indexOf('private static YouTubeSearchOutcome fetchYouTubeInitialInnerTubeSearchPage(', initialSearchStart);
+const initialSearchBlock = bridge.slice(initialSearchStart, initialSearchEnd);
+const webClientUserAgent = 'Chrome/131.0.0.0 Safari/537.36';
+assert.ok(initialSearchBlock.includes(webClientUserAgent)
+  && bridge.includes(webClientUserAgent)
+  && !initialSearchBlock.includes('Android 14; Mobile'),
+  'The initial ytInitialData fetch and InnerTube continuation must use the same WEB client identity.');
+
 assert.ok(['compactVideoRenderer', 'gridVideoRenderer', 'videoCardRenderer', 'videoLockupRenderer']
   .every((key) => bridge.includes(key)),
   'Related-video parsing must support compact, grid and card renderer variants.');
