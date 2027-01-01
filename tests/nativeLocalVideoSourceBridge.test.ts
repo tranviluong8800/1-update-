@@ -37,6 +37,14 @@ assert.match(activity, /LocalVideoSourceResolver\.resolve\(/);
 assert.match(activity, /incomingVideoExecutor\.execute\(/);
 assert.match(activity, /launchResolvedVideoInMedia3\(source\)/);
 assert.match(activity, /serviceIntent\.putExtra\("uri", source\.uri\.toString\(\)\)/);
+const resolvedLaunch = activity.slice(
+  activity.indexOf('private void launchResolvedVideoInMedia3'),
+  activity.indexOf('@Override protected void onNewIntent', activity.indexOf('private void launchResolvedVideoInMedia3')),
+);
+assert.ok(!resolvedLaunch.includes('showGestureHint("Đã gửi video cho Media3")'),
+  'Successful local-video handoff must not display a toast over the playing video.');
+assert.match(resolvedLaunch, /catch \(Throwable error\)[\s\S]*?showGestureHint\(/,
+  'Real Media3 launch failures must still be shown to the user.');
 assert.match(activity, /LOCAL_VIDEO_RESOLVE_FAILED/);
 assert.match(activity, /onPlayerError\(PlaybackException error\)/);
 
