@@ -635,11 +635,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
     return () => setMediaFullscreenOwner('video-ui', false);
   }, [videoUiOwnsFullscreen]);
 
+  const hasCurrentVideoTrack = Boolean(playerState.video.currentTrack);
   useEffect(() => {
-    if (!isTabActive || !playerState.video.currentTrack) {
+    if (!isTabActive || !hasCurrentVideoTrack) {
       setUnifiedVideoFullscreen(false);
     }
-  }, [isTabActive, playerState.video.currentTrack]);
+    // A track change inside the same queue must not exit fullscreen. Only leave
+    // fullscreen when the Web tab is hidden or the video session is cleared.
+  }, [isTabActive, hasCurrentVideoTrack]);
 
   // When an Assistant-launched movie session ends, remove fixed player layers
   // before the source tab becomes interactive again. Playback state is untouched.
@@ -1047,8 +1050,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setVideoBrightnessDraft((current) => current);
     }
     const isFullscreenTap = Boolean(gesture && !gesture.mode && videoFullscreen);
+    const tapX = gesture ? (event.clientX - gesture.left) / Math.max(1, gesture.width) : 0;
+    const tapY = gesture ? (event.clientY - gesture.top) / Math.max(1, gesture.height) : 0;
+    // The center of the video is the native playback hit target. The fullscreen
+    // gesture layer sits above the YouTube iframe, so forward a clean center tap
+    // to the shared player command instead of swallowing the iframe's Play button.
+    const isCenterPlaybackTap = Boolean(isFullscreenTap && tapX >= 0.28 && tapX <= 0.72 && tapY >= 0.24 && tapY <= 0.76);
     const controlsWereVisible = gesture?.controlsWereVisible ?? videoControlsVisibleRef.current;
-    if (isFullscreenTap && controlsWereVisible) {
+    if (isCenterPlaybackTap) {
+      toggleVideoPlayPause(true);
+      setVideoFullscreenControlsVisible(true);
+      revealVideoFullscreenControls();
+    } else if (isFullscreenTap && controlsWereVisible) {
       if (videoFullscreenHideTimerRef.current !== null) {
         window.clearTimeout(videoFullscreenHideTimerRef.current);
         videoFullscreenHideTimerRef.current = null;
