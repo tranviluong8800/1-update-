@@ -36,8 +36,11 @@ const watchdogEnd = engine.indexOf('}, [', watchdogStart);
 const watchdog = engine.slice(watchdogStart, watchdogEnd);
 assert.ok(watchdog.includes('nativeSetWebViewMediaPlaybackActive(false)')
   && watchdog.includes('playback_watchdog_timeout')
-  && watchdog.includes('playerStateCode'),
-  'A failed 18-second YouTube startup must release the Android WebView media lease and log the actual player state.');
+  && watchdog.includes('playerStateCode')
+  && watchdog.includes('current.currentIndex < current.queue.length - 1')
+  && watchdog.includes('nextVideoTrack()')
+  && watchdog.includes('playback_watchdog_skip'),
+  'A failed 18-second YouTube startup must try the next queued candidate, then release the Android WebView media lease and log the actual player state.');
 assert.match(engine, /const retryCurrentVideo = \(\) => \{[\s\S]*?isLoading: true,[\s\S]*?errorMessage: null,[\s\S]*?setRetryVersion\(\(version\) => version \+ 1\)/,
   'Retry action must reset failure telemetry and remount the player');
 assert.match(engine, /forcePlayOnRetryRef\.current = true/,
