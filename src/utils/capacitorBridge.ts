@@ -467,6 +467,7 @@ export interface ViLuongBridgePlugin {
   getNativeVideoTracks?: () => Promise<NativeVideoTracksResult>;
   setNativeVideoTrack?: (options: { trackType: number; groupIndex: number; trackIndex: number }) => Promise<{ ok: boolean; error?: string }>;
   captureNativeVideoFrame?: () => Promise<{ saved: boolean; fileName?: string; uri?: string; path?: string; error?: string }>;
+  setNativeVideoSubtitleStyle?: (options: { fontSize: number; textColor: string; backgroundColor: string }) => Promise<{ ok: boolean; error?: string }>;
   setNativeVideoDecoderMode?: (options: { mode: 'auto' | 'hardware' | 'software' }) => Promise<{ ok: boolean; mode?: string; appliesOnNextMedia3Session?: boolean; error?: string }>;
   setDeviceAlarm: (options: { hour: number; minute: number; message?: string; dayOffset?: number; weekday?: number }) => Promise<{ ok: boolean; requested?: boolean; dayOffset?: number; dateSpecificSupported?: boolean; fallbackOpened?: boolean; error?: string }>;
   setDeviceTimer: (options: { seconds: number; message?: string }) => Promise<{ ok: boolean; requested?: boolean; fallbackOpened?: boolean; error?: string }>;
@@ -3316,6 +3317,14 @@ export async function nativeCaptureVideoFrame(): Promise<{ saved: boolean; fileN
   if (!isNativeAndroid() || !ViLuongBridge?.captureNativeVideoFrame) return { saved: false, error: 'Chụp khung hình hiện chỉ hỗ trợ Media3 native trên Android.' };
   try { return await ViLuongBridge.captureNativeVideoFrame(); }
   catch (error) { return { saved: false, error: error instanceof Error ? error.message : 'Không chụp được khung hình.' }; }
+}
+
+export async function nativeSetVideoSubtitleStyle(options: { fontSize: number; textColor: 'white' | 'yellow' | 'cyan'; backgroundColor: 'transparent' | 'black' | 'blue' }): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setNativeVideoSubtitleStyle) {
+    return { ok: false, error: 'Chỉnh kiểu phụ đề chỉ hỗ trợ video Media3 native.' };
+  }
+  try { return await ViLuongBridge.setNativeVideoSubtitleStyle(options); }
+  catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Không đổi được kiểu phụ đề.' }; }
 }
 
 export async function nativeSetVideoDecoderMode(mode: 'auto' | 'hardware' | 'software'): Promise<{ ok: boolean; appliesOnNextMedia3Session?: boolean; error?: string }> {
