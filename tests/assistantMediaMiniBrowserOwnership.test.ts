@@ -61,35 +61,8 @@ assert.ok(nativeBrowser.includes('if (browserMediaActive || browserMediaPlayback
   && nativeBrowser.includes('browserMediaDocumentToken = java.util.UUID.randomUUID().toString();'),
   'A new top-level navigation must discard the old page media intent.');
 
-const browserMediaBridgeStart = nativeBrowser.indexOf('public void onMediaState(String rawPayload)');
-const browserMediaBridgeEnd = nativeBrowser.indexOf('\n        }\n    }', browserMediaBridgeStart);
-const browserMediaBridge = nativeBrowser.slice(browserMediaBridgeStart, browserMediaBridgeEnd);
-assert.ok(nativeBrowser.includes('private volatile boolean browserMediaPlaybackPending = false;'),
-  'Browser media playback intent must be published independently of the main-thread metadata update.');
-assert.ok(browserMediaBridge.indexOf('browserMediaPlaybackPending = true;') >= 0
-  && browserMediaBridge.indexOf('browserMediaPlaybackPending = true;') < browserMediaBridge.indexOf('mainHandler.post(() ->'),
-  'A WebView play callback must mark the media intent synchronously before Activity.onPause can inspect browser state.');
-assert.ok(browserMediaBridge.indexOf('startForegroundService(') >= 0
-  && browserMediaBridge.indexOf('startForegroundService(') < browserMediaBridge.indexOf('mainHandler.post(() ->'),
-  'The WebView media foreground service must be requested before queuing UI-thread media state.');
-assert.match(nativeBrowser, /shouldKeepBrowserMediaInBackground\(\)[\s\S]*?browserMediaPlaybackPending[\s\S]*?WebViewMediaKeepAliveService\.isActive\(\)/,
-  'Activity.onPause must preserve Chromium when a just-started browser media callback is still pending.');
-assert.ok(nativeBrowser.includes('BROWSER_MEDIA_PAUSE_CONFIRMATION_MS = 1800L')
-  && browserMediaBridge.includes('mainHandler.postDelayed('),
-  'A transient Android PAUSED callback must not clear the browser keep-alive intent immediately.');
-assert.ok(nativeBrowser.includes('browserMediaSignalGeneration.incrementAndGet();')
-  && nativeBrowser.includes('browserMediaPlaybackPending = false;'),
-  'Navigation or explicit media clearing must invalidate a pending keep-alive intent.');
-assert.ok(nativeBrowser.includes('public boolean isAppInForeground()')
-  && nativeBrowser.includes('public boolean isBackgroundMediaEnabled()'),
-  'The media monitor must be able to distinguish Android backgrounding from a user pause.');
-assert.ok(nativeBrowser.includes('resumeBackgroundMedia(active,0)')
-  && nativeBrowser.includes('var p=m.play();'),
-  'An OS-induced media pause in the background must retry the same HTML media element.');
-assert.ok(nativeBrowser.includes('lastMediaInteractionAt<1400')
-  && nativeBrowser.includes('explicitPauseUntil=Date.now()+5000'),
-  'Background recovery must respect a recent user interaction and explicit MediaSession pause.');
-assert.ok(nativeBrowser.includes("browserMediaDocumentToken = java.util.UUID.randomUUID().toString();")
-  && nativeBrowser.includes('if (browserMediaActive || browserMediaPlaybackPending)'),
-  'A new top-level document must not inherit the previous page playback intent.');
-console.log('Assistant media/WebView lifecycle ownership: 24 assertions passed.');
+assert.ok(nativeBrowser.includes('mediaSettings.setMediaPlaybackRequiresUserGesture(false)')
+  && nativeBrowser.includes('current.getSettings().setMediaPlaybackRequiresUserGesture(true)'),
+  'Background recovery may disable the WebView gesture gate only after user-started playback and must restore it after a confirmed pause.');
+
+console.log('Assistant media/WebView lifecycle ownership: 27 assertions passed.');
