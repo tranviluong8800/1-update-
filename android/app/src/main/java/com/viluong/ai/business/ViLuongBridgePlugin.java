@@ -1589,12 +1589,12 @@ public class ViLuongBridgePlugin extends Plugin {
                 if (playing) {
                     android.content.Context context = getContext().getApplicationContext();
                     androidx.core.content.ContextCompat.startForegroundService(
-                        context, WebViewMediaKeepAliveService.startIntent(context));
+                        context, WebViewMediaKeepAliveService.startIntent(context, "main-webview"));
                     Log.i("VLWebViewMedia", "bridge applied media gesture policy and requested foreground keep-alive");
                 } else {
                     // Keep the service alive briefly: WebView.onPause() can emit a
                     // transient YouTube PAUSED event while Android backgrounds the Activity.
-                    WebViewMediaKeepAliveService.requestStopAfterGrace();
+                    WebViewMediaKeepAliveService.requestStopAfterGrace("main-webview");
                 }
                 JSObject result = new JSObject();
                 result.put("ok", true);
