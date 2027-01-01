@@ -84,6 +84,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     private Uri pendingVideoUri;
     private String pendingVideoTitle;
     private String pendingVideoMime;
+    private boolean resumeAfterPermissionSettings;
     private static final int REQUEST_VIDEO_ACCESS_PERMISSION = 7412;
     private static final int REQUEST_VIDEO_DOCUMENT_PICKER = 7413;
     private SeekBar seekBar;
@@ -712,9 +713,26 @@ public final class NativeVideoPlayerActivity extends Activity {
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:" + getPackageName())
             );
+            resumeAfterPermissionSettings = true;
             startActivity(settings);
         } catch (Throwable error) {
+            resumeAfterPermissionSettings = false;
             showGestureHint("Không mở được cài đặt quyền ứng dụng.");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!resumeAfterPermissionSettings) return;
+        resumeAfterPermissionSettings = false;
+        if (hasVideoMediaPermission()) {
+            retryPendingVideoResolution();
+        } else {
+            showAccessRecoveryPanel(
+                "Quyền truy cập video vẫn chưa được bật. Hãy cấp quyền hoặc chọn lại video.",
+                true
+            );
         }
     }
 
