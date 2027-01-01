@@ -276,8 +276,24 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
   const [videoMiniPlayerWidth, setVideoMiniPlayerWidth] = useState(260);
-  const videoMiniPlayerResizeRef = useRef<{ active: boolean; pointerId: number; startX: number; startY: number; startWidth: number }>({
-    active: false, pointerId: -1, startX: 0, startY: 0, startWidth: 260,
+  const videoMiniPlayerResizeRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startOffsetX: number;
+    startOffsetY: number;
+    minDeltaX: number;
+    maxDeltaX: number;
+    minDeltaY: number;
+    maxDeltaY: number;
+  }>({
+    active: false, moved: false, pointerId: -1,
+    startX: 0, startY: 0, startWidth: 260,
+    startOffsetX: 0, startOffsetY: 0,
+    minDeltaX: 0, maxDeltaX: 0, minDeltaY: 0, maxDeltaY: 0,
   });
   const [videoHeadphoneMode, setVideoHeadphoneMode] = useState(false);
   const [relatedVideosLoading, setRelatedVideosLoading] = useState(false);
@@ -305,6 +321,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     originY: 0,
     x: 0,
     y: 0,
+    minX: 0,
+    maxX: 0,
     minY: 0,
     maxY: 0,
   });
@@ -728,16 +746,32 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, [playerState.activeChannel]);
 
   const handleMiniPlayerResizeStart = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (!videoPopupCollapsed || event.pointerType === 'mouse' && event.button !== 0) return;
+    if (!videoPopupCollapsed || (event.pointerType === 'mouse' && event.button !== 0)) return;
     event.preventDefault();
     event.stopPropagation();
+
+    const el = videoPopupRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
     const resize = videoMiniPlayerResizeRef.current;
+    const drag = videoPopupDragRef.current;
+
     resize.active = true;
+    resize.moved = false;
     resize.pointerId = event.pointerId;
     resize.startX = event.clientX;
     resize.startY = event.clientY;
     resize.startWidth = videoMiniPlayerWidth;
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Android WebView capture fallback. */ }
+    resize.startOffsetX = drag.x;
+    resize.startOffsetY = drag.y;
+    // Record the available movement from the actual popup rectangle, not
+    // from a symmetric center estimate that can collapse to zero on narrow screens.
+    resize.minDeltaX = 12 - rect.left;
+    resize.maxDeltaX = window.innerWidth - 12 - rect.right;
+    resize.minDeltaY = 12 - rect.top;
+    resize.maxDeltaY = window.innerHeight - 12 - rect.bottom;
+
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Android WebView fallback. */ }
   };
 
   const handleMiniPlayerResizeMove = (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -745,18 +779,40 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (!resize.active || resize.pointerId !== event.pointerId) return;
     event.preventDefault();
     event.stopPropagation();
-    // Dragging the bottom-right ruby handle outward grows the player; inward shrinks it.
-    const maxWidth = Math.max(180, Math.min(460, window.innerWidth - 24));
-    const nextWidth = Math.round(Math.max(180, Math.min(maxWidth, resize.startWidth + ((event.clientX - resize.startX) + (event.clientY - (resize.startY ?? event.clientY))) / 2)));
-    setVideoMiniPlayerWidth(nextWidth);
+
+    const dx = event.clientX - resize.startX;
+    const dy = event.clientY - resize.startY;
+    if (!resize.moved && Math.hypot(dx, dy) < 7) return;
+    resize.moved = true;
+
+    const drag = videoPopupDragRef.current;
+    const el = videoPopupRef.current;
+    if (!el) return;
+
+    // The ruby corner is also a reliable drag grip: horizontal and vertical
+    // movement both reposition the whole popup, including when it starts at an edge.
+    const boundedDx = Math.max(resize.minDeltaX, Math.min(resize.maxDeltaX, dx));
+    const boundedDy = Math.max(resize.minDeltaY, Math.min(resize.maxDeltaY, dy));
+    drag.x = resize.startOffsetX + boundedDx;
+    drag.y = resize.startOffsetY + boundedDy;
+    el.style.transform = 'translate(calc(-50% + ' + drag.x + 'px), ' + drag.y + 'px)';
   };
 
   const handleMiniPlayerResizeEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
     const resize = videoMiniPlayerResizeRef.current;
     if (!resize.active || resize.pointerId !== event.pointerId) return;
+    const wasMoved = resize.moved;
+    const startWidth = resize.startWidth;
     resize.active = false;
+    resize.moved = false;
     resize.pointerId = -1;
     event.stopPropagation();
+
+    // A tap toggles between compact and expanded sizes. A drag moves the popup.
+    if (event.type === 'pointerup' && !wasMoved) {
+      const maxWidth = Math.max(180, Math.min(460, window.innerWidth - 24));
+      setVideoMiniPlayerWidth(startWidth >= maxWidth - 4 ? 260 : maxWidth);
+    }
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
   };
 
@@ -771,8 +827,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
     d.startY = e.clientY;
     d.originX = d.x;
     d.originY = d.y;
-    // Clamp against the popup's actual viewport rectangle. The collapsed player
-    // is bottom-anchored, so its vertical transform must be a delta, not -50%.
+    // Keep the full popup inside all four viewport edges.
+    d.minX = 12 - rect.left;
+    d.maxX = window.innerWidth - 12 - rect.right;
     d.minY = 12 - rect.top;
     d.maxY = window.innerHeight - 12 - rect.bottom;
     e.preventDefault();
@@ -784,12 +841,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (!d.active || !el) return;
     const dx = e.clientX - d.startX;
     const dy = e.clientY - d.startY;
-    const maxX = Math.max(0, (window.innerWidth - el.offsetWidth) / 2 - 8);
-    d.x = Math.max(-maxX, Math.min(maxX, d.originX + dx));
-    d.y = Math.max(d.minY, Math.min(d.maxY, d.originY + dy));
+    d.x = d.originX + Math.max(d.minX, Math.min(d.maxX, dx));
+    d.y = d.originY + Math.max(d.minY, Math.min(d.maxY, dy));
     el.style.transform = videoPopupCollapsed
-      ? `translate(calc(-50% + ${d.x}px), ${d.y}px)`
-      : `translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px))`;
+      ? 'translate(calc(-50% + ' + d.x + 'px), ' + d.y + 'px)'
+      : 'translate(calc(-50% + ' + d.x + 'px), calc(-50% + ' + d.y + 'px))';
   };
   const handleVideoPopupPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     videoPopupDragRef.current.active = false;
@@ -2636,15 +2692,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <button
                 type="button"
                 data-vl-mini-player-resize="true"
-                aria-label="Giữ và kéo để thay đổi kích thước mini-player"
-                title="Giữ và kéo để phóng to hoặc thu nhỏ"
+                aria-label="Chạm để phóng to hoặc thu gọn; giữ và kéo để di chuyển mini-player"
+                title="Chạm để đổi kích thước · Giữ và kéo để di chuyển"
                 onPointerDown={handleMiniPlayerResizeStart}
                 onPointerMove={handleMiniPlayerResizeMove}
                 onPointerUp={handleMiniPlayerResizeEnd}
                 onPointerCancel={handleMiniPlayerResizeEnd}
                 onLostPointerCapture={() => { videoMiniPlayerResizeRef.current.active = false; videoMiniPlayerResizeRef.current.pointerId = -1; }}
                 className="absolute bottom-0 right-0 z-[80] flex h-7 w-7 touch-none select-none items-center justify-center rounded-tl-xl border-l border-t border-rose-100/90 bg-gradient-to-br from-rose-300 via-red-600 to-rose-950 text-[19px] font-black leading-none text-white shadow-[-3px_-3px_12px_rgba(225,29,72,.42),inset_0_1px_2px_rgba(255,255,255,.85)] active:brightness-125"
-                style={{ touchAction: 'none', cursor: 'nwse-resize' }}
+                style={{ touchAction: 'none', cursor: 'move' }}
               >↘</button>
             )}
             {videoPopupCollapsed && videoPopupOpen && (
