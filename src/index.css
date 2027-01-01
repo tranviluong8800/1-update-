@@ -1785,8 +1785,8 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
 
 
 
-/* Keep long related-video feeds cheap to scroll on Android WebView.
-   Offscreen rows retain an estimated size and are skipped by layout/paint. */
+/* Related-video rows are mounted through a bounded virtual window in TabWeb.
+   Keep this area free of content-visibility sizing that can vary across WebViews. */
 
 /* Compact landscape One Play card in the Web tab.
    The video remains the same live WebView/Media3 surface; only its controls
