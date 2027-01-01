@@ -745,7 +745,7 @@ export interface ViLuongBridgePlugin {
     }>;
     error?: string;
   }>;
-  resolveYouTubeRelatedPage?: (options: { query: string; limit?: number; page?: number }) => Promise<{
+  resolveYouTubeRelatedPage?: (options: { query: string; limit?: number; continuationToken?: string }) => Promise<{
     ok: boolean;
     items: Array<{
       videoId: string;
@@ -754,7 +754,7 @@ export interface ViLuongBridgePlugin {
       thumbnailUrl?: string;
       externalUrl?: string;
     }>;
-    nextPage?: number | null;
+    nextPageToken?: string | null;
     error?: string;
   }>;
   getBrowserState?: (options: { stateKey: string }) => Promise<{ found: boolean; payloadJson?: string; updatedAt?: number; error?: string }>;
@@ -2721,8 +2721,8 @@ export async function nativeResolveYouTubeTrack(
 
 export async function nativeResolveYouTubeRelatedPage(
   query: string,
-  page = 2,
-  limit = 12
+  continuationToken?: string | null,
+  limit = 20
 ): Promise<{
   ok: boolean;
   items: Array<{
@@ -2732,33 +2732,33 @@ export async function nativeResolveYouTubeRelatedPage(
     thumbnailUrl?: string;
     externalUrl?: string;
   }>;
-  nextPage: number | null;
+  nextPageToken: string | null;
   error?: string;
 }> {
   const clean = String(query || '').trim();
-  const safePage = Math.max(2, Math.min(50, Math.floor(page) || 2));
-  const safeLimit = Math.max(1, Math.min(25, Math.floor(limit) || 12));
+  const safeLimit = Math.max(1, Math.min(25, Math.floor(limit) || 20));
   if (!clean || !isNativeAndroid() || !ViLuongBridge?.resolveYouTubeRelatedPage) {
-    return { ok: false, items: [], nextPage: null, error: 'Native YouTube pagination is unavailable.' };
+    return { ok: false, items: [], nextPageToken: null, error: 'Native YouTube continuation is unavailable.' };
   }
   try {
     const result = await ViLuongBridge.resolveYouTubeRelatedPage({
       query: clean,
       limit: safeLimit,
-      page: safePage,
+      continuationToken: continuationToken || undefined,
     });
     return {
       ok: Boolean(result?.ok),
       items: Array.isArray(result?.items) ? result.items : [],
-      nextPage: typeof result?.nextPage === 'number' ? result.nextPage : null,
+      nextPageToken: typeof result?.nextPageToken === 'string' && result.nextPageToken
+        ? result.nextPageToken : null,
       error: result?.error,
     };
   } catch (error) {
     return {
       ok: false,
       items: [],
-      nextPage: null,
-      error: error instanceof Error ? error.message : 'Native YouTube pagination failed.',
+      nextPageToken: null,
+      error: error instanceof Error ? error.message : 'Native YouTube continuation request failed.',
     };
   }
 }
