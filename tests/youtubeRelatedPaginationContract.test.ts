@@ -30,7 +30,7 @@ assert.ok(tabWeb.includes('Thử tải video tiếp theo'));
 assert.ok(tabWeb.includes('onClick={() => void loadMoreRelatedVideos(true)}'));
 assert.ok(tabWeb.includes('setRelatedVideosHasMore(true)')
   && tabWeb.includes('setRelatedVideosLoadError(page.error)')
-  && tabWeb.includes('relatedVideosSeenTokensRef.current.delete(requestKey)'),
+  && tabWeb.includes('relatedVideosSeenTokensRef.current.delete(currentRequestKey)'),
   'A partial page without a continuation token must remain visible and retryable.');
 
 assert.ok(tabWeb.includes('const MAX_EMPTY_CONTINUATION_PAGES = 4')
