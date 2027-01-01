@@ -25,7 +25,7 @@ const resultHandlerStart = voice.indexOf('recognition.onresult =');
 const resultHandlerEnd = voice.indexOf('recognition.onerror =', resultHandlerStart);
 const resultHandler = voice.slice(resultHandlerStart, resultHandlerEnd);
 assert.ok(resultHandlerStart >= 0 && resultHandlerEnd > resultHandlerStart, 'Recognition result handler must exist.');
-assert.doesNotMatch(resultHandler, /handleAiParseText\\(/,
+assert.doesNotMatch(resultHandler, /handleAiParseText/,
   'Intermediate recognition results must not trigger order analysis.');
 
 console.log('Voice order continuous dictation regression: all assertions passed.');
