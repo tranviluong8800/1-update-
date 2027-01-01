@@ -112,6 +112,8 @@ interface TabWebProps {
   bottomNavHidden?: boolean;
   assistantMovieSessionActive?: boolean;
   assistantMediaSafeMode?: boolean;
+  standalonePlayerMode?: boolean;
+  onCloseStandalonePlayer?: () => void;
   onUserScroll?: (event?: React.UIEvent<HTMLElement>) => void;
   onContentSwipe?: (direction: 'up' | 'down') => void;
   onBrowserFullScreenChange?: (enabled: boolean) => void;
@@ -142,6 +144,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   bottomNavHidden = false,
   assistantMovieSessionActive = false,
   assistantMediaSafeMode = false,
+  standalonePlayerMode = false,
+  onCloseStandalonePlayer,
   onUserScroll,
   onContentSwipe,
   onBrowserFullScreenChange,
@@ -678,9 +682,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (!videoFullscreen || !isTabActive) return;
     return registerBackModalHandler('tab-web-video-fullscreen', () => {
       setUnifiedVideoFullscreen(false);
+      if (standalonePlayerMode) onCloseStandalonePlayer?.();
       return true;
     });
-  }, [videoFullscreen, isTabActive]);
+  }, [videoFullscreen, isTabActive, standalonePlayerMode, onCloseStandalonePlayer]);
 
   // If Android cannot confirm landscape, cancel CSS fullscreen instead of
   // leaving the user on a black portrait screen.
@@ -907,6 +912,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
       browserFullscreenOwnedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!standalonePlayerMode || !videoTrack || playerState.activeChannel !== 'video') return;
+    setVideoPopupOpen(true);
+    setVideoPopupCollapsed(false);
+    setUnifiedVideoFullscreen(true);
+  }, [standalonePlayerMode, videoTrack?.id, playerState.activeChannel]);
+
+  const closeStandaloneOnePlay = () => {
+    setVideoSettingsOpen(false);
+    setUnifiedVideoFullscreen(false);
+    if (standalonePlayerMode) onCloseStandalonePlayer?.();
+    else closeVideoPopup(true);
+  };
 
   const revealVideoFullscreenControls = () => {
     setVideoFullscreenControlsVisible(true);
@@ -2651,7 +2670,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     className="vl-video-3d-control vl-video-3d-settings flex h-12 w-12 items-center justify-center rounded-[15px] border border-rose-100/90 bg-gradient-to-br from-rose-300 via-red-600 to-rose-950 text-white shadow-[0_7px_20px_rgba(225,29,72,.62),inset_0_1px_3px_rgba(255,255,255,.85)]">
                     <Settings className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.5)]" />
                   </button>
-                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoSettingsOpen(false); closeVideoPopup(true); }} aria-label="Đóng cửa sổ trình phát" title="Đóng cửa sổ trình phát" className="vl-video-3d-control vl-video-3d-close bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-rose-200/80 text-white shadow-[0_7px_18px_rgba(220,40,80,.38),inset_0_1px_2px_rgba(255,255,255,.75)]">
+                  <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={closeStandaloneOnePlay} aria-label={standalonePlayerMode ? "Đóng OnePlay" : "Đóng cửa sổ trình phát"} title={standalonePlayerMode ? "Đóng OnePlay" : "Đóng cửa sổ trình phát"} className="vl-video-3d-control vl-video-3d-close bg-white/10 flex h-12 w-12 items-center justify-center rounded-[15px] border border-rose-200/80 text-white shadow-[0_7px_18px_rgba(220,40,80,.38),inset_0_1px_2px_rgba(255,255,255,.75)]">
                     <X className="h-6 w-6 drop-shadow-[0_2px_3px_rgba(0,0,0,.45)]" />
                   </button>
                 </>
