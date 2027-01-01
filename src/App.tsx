@@ -8659,8 +8659,6 @@ export default function App() {
       >
         <MediaPlaybackErrorBoundary>
           <LiquidMediaPlayer
-            activeTab={activeTab}
-            onNavigateToTab={handleSelectTab}
             musicScreenOpen={dedicatedPlayerRoute === 'music'}
             onCloseMusicScreen={() => closeDedicatedMediaPlayer('music')}
           />
