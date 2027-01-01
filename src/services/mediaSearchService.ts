@@ -235,6 +235,63 @@ async function searchYouTubeDataApi(
   return results;
 }
 
+export interface YouTubeRelatedPage {
+  items: MediaTrackItem[];
+  nextPageToken: string | null;
+}
+
+/** Fetch the next real YouTube search page for the current movie/topic. */
+export async function searchYouTubeRelatedPage(
+  query: string,
+  pageToken?: string | null,
+  limit = 12
+): Promise<YouTubeRelatedPage> {
+  const ytKey = loadServiceApiKeys().youtube.trim();
+  const cleanQuery = String(query || '').trim();
+  if (!ytKey || !cleanQuery) return { items: [], nextPageToken: null };
+  const q = /phim|movie|trailer|full/i.test(cleanQuery) ? cleanQuery : `${cleanQuery} phim`;
+  const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+  const url =
+    `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${Math.max(1, Math.min(25, limit))}` +
+    `${tokenParam}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
+  const data = await fetchJsonWithTimeout<{
+    nextPageToken?: string;
+    items?: Array<{
+      id?: { videoId?: string };
+      snippet?: {
+        title?: string;
+        channelTitle?: string;
+        thumbnails?: { high?: { url?: string }; medium?: { url?: string }; default?: { url?: string } };
+      };
+    }>;
+  }>(url, 10000);
+  const items: MediaTrackItem[] = [];
+  for (const item of data?.items || []) {
+    const videoId = item.id?.videoId?.trim() || '';
+    if (!VALID_YT_ID.test(videoId)) continue;
+    const title = decodeHtmlEntities(item.snippet?.title || cleanQuery);
+    const artist = decodeHtmlEntities(item.snippet?.channelTitle || 'YouTube');
+    const thumbnailUrl = item.snippet?.thumbnails?.high?.url
+      || item.snippet?.thumbnails?.medium?.url
+      || item.snippet?.thumbnails?.default?.url;
+    items.push({
+      id: `yt-${videoId}`,
+      kind: 'movie',
+      title,
+      artist,
+      sourceId: 'youtube',
+      sourceLabel: 'YouTube (Chính thức)',
+      thumbnailUrl,
+      playableInApp: true,
+      isSearchOnly: false,
+      youtubeVideoId: videoId,
+      externalUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      externalOptions: buildOfficialExternalOptions(title, 'movie', videoId),
+    });
+  }
+  return { items, nextPageToken: data?.nextPageToken || null };
+}
+
 async function searchYouTubeFirst(
   rawQuery: string,
   kind: MediaItemKind,
