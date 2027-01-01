@@ -914,11 +914,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!standalonePlayerMode || !videoTrack || playerState.activeChannel !== 'video') return;
+    if (!standalonePlayerMode || !playerState.video.currentTrack || playerState.activeChannel !== 'video') return;
     setVideoPopupOpen(true);
     setVideoPopupCollapsed(false);
     setUnifiedVideoFullscreen(true);
-  }, [standalonePlayerMode, videoTrack?.id, playerState.activeChannel]);
+  }, [standalonePlayerMode, playerState.video.currentTrack?.id, playerState.activeChannel]);
 
   const closeStandaloneOnePlay = () => {
     setVideoSettingsOpen(false);
