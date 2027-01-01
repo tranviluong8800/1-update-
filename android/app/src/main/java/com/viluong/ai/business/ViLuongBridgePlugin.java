@@ -1507,6 +1507,14 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getAppLifecycleState(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("appInForeground", appInForeground && getLiveBridgeInstance() != null);
+        result.put("backgroundPlaybackServiceActive", WebViewMediaKeepAliveService.isActive());
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void setWebViewMediaPlaybackActive(PluginCall call) {
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
         try {
