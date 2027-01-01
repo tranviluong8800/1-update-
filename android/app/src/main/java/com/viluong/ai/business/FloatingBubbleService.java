@@ -2950,14 +2950,39 @@ public class FloatingBubbleService extends Service {
         title.setSingleLine(true);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(30), 1f));
 
-        TextView expand = new TextView(this);
-        expand.setText("⤢");
+        FrameLayout expand = new FrameLayout(this);
         expand.setContentDescription("Phóng to trình phát video");
-        expand.setTextColor(Color.WHITE);
-        expand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
-        expand.setGravity(Gravity.CENTER);
+        expand.setFocusable(true);
+        expand.setClickable(true);
         expand.setBackground(makeVideoOverlayButtonBackground());
-        LinearLayout.LayoutParams expandParams = new LinearLayout.LayoutParams(dp(32), dp(30));
+        View expandGlyph = new View(this) {
+            private final Paint glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                glyphPaint.setColor(Color.WHITE);
+                glyphPaint.setStyle(Paint.Style.STROKE);
+                glyphPaint.setStrokeWidth(dp(2));
+                glyphPaint.setStrokeCap(Paint.Cap.ROUND);
+                glyphPaint.setStrokeJoin(Paint.Join.ROUND);
+                float w = getWidth();
+                float h = getHeight();
+                float inset = dp(8);
+                float arm = dp(5);
+                // Four balanced corner brackets: a true centered expand glyph,
+                // independent of font metrics and OEM font substitution.
+                canvas.drawLine(inset, inset + arm, inset, inset, glyphPaint);
+                canvas.drawLine(inset, inset, inset + arm, inset, glyphPaint);
+                canvas.drawLine(w - inset - arm, inset, w - inset, inset, glyphPaint);
+                canvas.drawLine(w - inset, inset, w - inset, inset + arm, glyphPaint);
+                canvas.drawLine(inset, h - inset - arm, inset, h - inset, glyphPaint);
+                canvas.drawLine(inset, h - inset, inset + arm, h - inset, glyphPaint);
+                canvas.drawLine(w - inset - arm, h - inset, w - inset, h - inset, glyphPaint);
+                canvas.drawLine(w - inset, h - inset - arm, w - inset, h - inset, glyphPaint);
+            }
+        };
+        expand.addView(expandGlyph, new FrameLayout.LayoutParams(-1, -1));
+        expand.setElevation(dp(20));
+        LinearLayout.LayoutParams expandParams = new LinearLayout.LayoutParams(dp(34), dp(32));
         expandParams.rightMargin = dp(5);
         header.addView(expand, expandParams);
 
@@ -3058,15 +3083,18 @@ public class FloatingBubbleService extends Service {
         TextView resize = new TextView(this);
         resize.setText("◢");
         resize.setTextColor(Color.WHITE);
-        resize.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        resize.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
         resize.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         resize.setGravity(Gravity.CENTER);
         resize.setContentDescription("Kéo để thay đổi kích thước khung video");
         resize.setBackground(makeVideoOverlayResizeHandleBackground());
         resize.setAlpha(1f);
-        resize.setElevation(dp(12));
+        // The content panel is elevated at 18dp. Keep the resize handle above
+        // that panel so its ruby glass background cannot be covered by it.
+        resize.setElevation(dp(30));
+        resize.setTranslationZ(dp(4));
         FrameLayout.LayoutParams resizeParams =
-            new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM | Gravity.RIGHT);
+            new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.BOTTOM | Gravity.RIGHT);
         resizeParams.rightMargin = dp(2);
         resizeParams.bottomMargin = dp(2);
         root.addView(resize, resizeParams);
@@ -3183,9 +3211,9 @@ public class FloatingBubbleService extends Service {
     private GradientDrawable makeVideoOverlayResizeHandleBackground() {
         GradientDrawable shape = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            new int[]{0xF8FF7894, 0xF2E00046, 0xF0A90035});
-        shape.setCornerRadius(dp(13));
-        shape.setStroke(dp(2), 0xFFFFD9E3);
+            new int[]{0xFFFF8DA8, 0xF8FF174F, 0xF2C9003D});
+        shape.setCornerRadius(dp(15));
+        shape.setStroke(dp(2), 0xFFFFE6ED);
         return shape;
     }
 
