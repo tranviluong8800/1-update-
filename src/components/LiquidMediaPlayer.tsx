@@ -978,6 +978,14 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 </button>
                 <button type="button" disabled={!music.currentTrack || music.currentIndex >= music.queue.length - 1} onClick={() => nextMusicTrack()} aria-label="Bài tiếp theo" className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white disabled:opacity-35"><SkipForward className="h-5 w-5" /></button>
               </div>
+              <div className="mt-1 flex justify-center">
+                <button type="button" disabled={!music.currentTrack}
+                  onClick={() => stopMusic(true, true)}
+                  aria-label="Dừng hẳn nhạc" title="Dừng hẳn nhạc"
+                  className="flex items-center gap-2 rounded-full border border-rose-200/20 bg-rose-400/10 px-4 py-2 text-[11px] font-bold text-rose-100/85 disabled:opacity-35">
+                  <X className="h-3.5 w-3.5" /> Dừng nhạc
+                </button>
+              </div>
             </div>
             {isDucked && <div className="text-[10px] text-amber-100/80">Âm lượng đang được giảm tạm thời</div>}
             {music.queue.length > 1 && (
