@@ -1515,7 +1515,7 @@ public class MainActivity extends BridgeActivity {
                             .setMessage("Bạn có muốn đóng trình duyệt và quay lại tab Web không?")
                             .setNegativeButton("Ở lại", (dialog, which) -> dialog.dismiss())
                             .setPositiveButton("Đóng trình duyệt", (dialog, which) -> {
-                                browser.hideForSystemBack();
+                                browser.hideForSystemBack(MainActivity.this);
                                 try {
                                     android.webkit.WebView appWebView = getBridge() != null ? getBridge().getWebView() : null;
                                     if (appWebView != null) {
