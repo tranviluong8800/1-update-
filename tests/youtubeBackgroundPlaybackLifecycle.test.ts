@@ -115,10 +115,12 @@ assert.ok(userPlayStart >= 0
   && userPlay.indexOf('nativeSetWebViewMediaPlaybackActive(true)') < userPlay.indexOf('playWhenReady();'),
   'An explicit Play command must wait for the native keep-alive result before invoking the iframe play callback');
 const interruptResumeStart = source.lastIndexOf("resumeFromInterrupt: () => {");
-const interruptResumeEnd = source.indexOf("player.playVideo();", interruptResumeStart);
+const interruptResumeEnd = source.indexOf("applyEffectiveVolume: applyVolume", interruptResumeStart);
+const interruptResume = source.slice(interruptResumeStart, interruptResumeEnd);
 assert.ok(interruptResumeStart >= 0
-  && source.slice(interruptResumeStart, interruptResumeEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
-  'The main iframe controller resumed after an Assistant/AudioFocus interruption must restore its keep-alive before playVideo');
+  && interruptResume.includes('nativeSetWebViewMediaPlaybackActive(true)')
+  && interruptResume.indexOf('nativeSetWebViewMediaPlaybackActive(true)') < interruptResume.indexOf('if (ready) resume();'),
+  'The iframe controller must wait for native keep-alive before resuming after an Assistant/AudioFocus interruption');
 
 assert.ok(keepAliveMethod.includes('applyMainWebViewMediaGesturePolicy(playing, gesturePolicyApplied ->')
   && keepAliveMethod.includes('if (playing && !gesturePolicyApplied)')
