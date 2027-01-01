@@ -147,6 +147,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     private volatile MicMode micMode = MicMode.IDLE;
     private volatile boolean commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
     private volatile boolean commandOwnedByBackgroundBubble = false;
     private volatile boolean wakeListenerPaused = false;
     private volatile boolean appInForeground = false;
@@ -1806,6 +1807,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 cancelCommandWatchdogOnMain();
                 boolean hadCommand = commandMicBusy || micMode == MicMode.COMMAND_LISTENING;
                 commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                 if (hadCommand) {
                     destroyActiveRecognizerOnMain();
                     micMode = MicMode.IDLE;
@@ -1976,6 +1978,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             }
 
             commandMicBusy = true;
+            setNativeMicrophoneCaptureActive(true);
             commandOwnedByBackgroundBubble = ownedByBackgroundBubble;
             micMode = MicMode.COMMAND_LISTENING;
             final long sessionId = commandSessionCounter.incrementAndGet();
@@ -1989,6 +1992,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     commandSessionCounter.incrementAndGet();
                     destroyActiveRecognizerOnMain();
                     commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                     commandOwnedByBackgroundBubble = false;
                     micMode = MicMode.IDLE;
                     abandonAudioFocus();
@@ -2071,6 +2075,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                         }
                         destroyActiveRecognizerOnMain();
                         commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                         commandOwnedByBackgroundBubble = false;
                         micMode = MicMode.IDLE;
 
@@ -2097,6 +2102,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                         cancelCommandWatchdogOnMain();
                         destroyActiveRecognizerOnMain();
                         commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                         commandOwnedByBackgroundBubble = false;
                         micMode = MicMode.IDLE;
                         ArrayList<String> matches = results != null
@@ -2155,6 +2161,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 preferDefaultRecognizerFallback = !preferDefaultRecognizerFallback;
                 destroyActiveRecognizerOnMain();
                 commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                 commandOwnedByBackgroundBubble = false;
                 micMode = MicMode.IDLE;
                 abandonAudioFocus();
@@ -2213,6 +2220,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             cancelCommandWatchdogOnMain();
             boolean wasCommand = commandMicBusy || micMode == MicMode.COMMAND_LISTENING;
             commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
             commandOwnedByBackgroundBubble = false;
             if (micMode == MicMode.COMMAND_LISTENING) {
                 destroyActiveRecognizerOnMain();
@@ -2491,6 +2499,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         }
 
         commandMicBusy = true;
+            setNativeMicrophoneCaptureActive(true);
         micMode = MicMode.COMMAND_LISTENING;
         final long sessionId = commandSessionCounter.incrementAndGet();
         destroyActiveRecognizerOnMain();
@@ -2541,6 +2550,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     terminated = true;
                     destroyActiveRecognizerOnMain();
                     commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                     micMode = MicMode.IDLE;
                     finishBridge();
                     if (delegateListener != null) delegateListener.onError(error);
@@ -2553,6 +2563,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     terminated = true;
                     destroyActiveRecognizerOnMain();
                     commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
                     micMode = MicMode.IDLE;
                     finishBridge();
                     if (delegateListener != null) delegateListener.onResults(results);
@@ -2589,6 +2600,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         } catch (Exception e) {
             destroyActiveRecognizerOnMain();
             commandMicBusy = false;
+                    setNativeMicrophoneCaptureActive(false);
             micMode = MicMode.IDLE;
             finishSystemRecognitionBridgeOnMain(requestId);
             if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_CLIENT);
