@@ -36,7 +36,7 @@ assert.ok(tabWeb.includes('videoFullscreen ? (') && tabWeb.includes('rounded-ful
 assert.ok(tabWeb.includes('useVideoPlayerEngine'));
 assert.ok(engine.includes('nativeOpenVideoPlayer'));
 assert.ok(service.includes('extends MediaSessionService'));
-assert.ok(service.includes('new ExoPlayer.Builder(this)'));
+assert.ok(service.includes('new ExoPlayer.Builder(this, renderersFactory)'));
 assert.ok(!tabWeb.includes('new ExoPlayer('),
   'One Play UI must reuse the existing Media3 owner and must not create another player engine.');
 
