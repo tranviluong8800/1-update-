@@ -1171,8 +1171,17 @@ public class AiForegroundService extends Service implements SensorEventListener 
         Context context, boolean active, boolean playing, boolean buffering,
         boolean video, String title, String artist, long positionMs, long durationMs
     ) {
+        updateBrowserMediaSessionState(context, active, playing, buffering, video, title, artist,
+            positionMs, durationMs, "");
+    }
+
+    public static void updateBrowserMediaSessionState(
+        Context context, boolean active, boolean playing, boolean buffering,
+        boolean video, String title, String artist, long positionMs, long durationMs,
+        String artworkUrl
+    ) {
         updateMediaSessionState(context, active, playing, buffering, video, title, artist,
-            positionMs, durationMs, false, false);
+            positionMs, durationMs, false, false, artworkUrl);
         mediaBrowser = active;
     }
 
