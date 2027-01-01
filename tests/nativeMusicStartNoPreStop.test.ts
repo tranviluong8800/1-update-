@@ -103,8 +103,9 @@ assert.ok(musicPlayer.includes('Official YouTube IFrame is the foreground fallba
   && musicPlayer.includes('YouTube IDs are never treated as audio URLs or sent to Media3'),
   'Verified Android YouTube music must use the official foreground IFrame, never a fake native audio URL.');
 assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The existing YouTube IFrame host remains available.');
-assert.ok(musicPlayer.includes('aria-label="Trình phát YouTube tích hợp"') && musicPlayer.includes('aspect-video w-[min(296px,calc(100vw-24px))]'),
-  'Android YouTube playback must mount in a visible, usable internal player surface.');
+assert.ok(musicPlayer.includes('aria-label="Nguồn phát nhạc YouTube tích hợp"') && musicPlayer.includes('aspect-video w-full')
+  && musicPlayer.includes('fixed inset-0 z-[2147483200]'),
+  'Android YouTube playback must mount in the dedicated app-level Music screen.');
 const assistantMusicStart = assistant.indexOf('if (kind === \'music\') {');
 const assistantMusicEnd = assistant.indexOf('// Movie requests use the same verified search/playback router', assistantMusicStart);
 const assistantMusicBlock = assistant.slice(assistantMusicStart, assistantMusicEnd);
