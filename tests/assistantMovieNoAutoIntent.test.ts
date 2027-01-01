@@ -21,7 +21,13 @@ assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Assistant music re
 assert.ok(flow.includes('fallbackOptions'), 'Unplayable movie searches must return honest source choices.');
 assert.ok(flow.includes('fallbackOptions'), 'If no playable source is found, assistant must return explicit source choices instead of claiming playback.');
 assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media playback must not leave the mini browser covering the in-app player.');
-assert.ok(flow.includes("onNavigateTab('web')"), 'Assistant must navigate to the Web tab for music and video.');
+const musicStart = flow.indexOf("if (kind === 'music') {");
+const movieStart = flow.indexOf('// Movie requests use the same verified search/playback router', musicStart);
+const musicFlow = flow.slice(musicStart, movieStart);
+assert.ok(musicFlow.includes('openFull: true') && !musicFlow.includes("onNavigateTab('web')"),
+  'Assistant music must open the internal player without navigating to Web.');
+assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"),
+  'Movie commands retain their dedicated Web-tab playback session.');
 assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Movie commands must enter the dedicated assistant-to-Web playback session.');
 assert.ok(appNavigation.includes("if (options?.assistantMovieSession && tabId === 'web')"),
   'Assistant movie sessions must be created from any source tab.');
