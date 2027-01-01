@@ -82,8 +82,9 @@ public final class UnansweredMessageReminderWorker extends Worker {
         String appName = getInputData().getString(KEY_APP_NAME);
         String sender = getInputData().getString(KEY_SENDER);
         String conversationKey = getInputData().getString(KEY_NOTIFICATION_KEY);
-        int persistedCount = NotificationReaderService.getUnansweredMessageBatchCount(context, conversationKey);
-        int messageCount = Math.max(persistedCount, getInputData().getInt(KEY_MESSAGE_COUNT, 1));
+        int messageCount = NotificationReaderService.getUnansweredMessageBatchCount(context, conversationKey);
+        // The durable batch is removed only by the explicit "Đã xử lý" action.
+        // A stale WorkManager input must never resurrect a cleared conversation.
         if (messageCount <= 0) return Result.success();
         String cleanApp = appName == null || appName.trim().isEmpty() ? packageName : appName.trim();
         String cleanSender = sender == null ? "" : sender.trim();
