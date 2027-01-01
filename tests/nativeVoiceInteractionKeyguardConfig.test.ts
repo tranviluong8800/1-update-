@@ -132,9 +132,11 @@ assert.ok(assistantMedia.includes("playOrSearchMedia(query, 'music'"),
   'Assistant music requests must use the shared media search/playback pipeline.');
 assert.ok(!assistantMedia.includes('youtube.com/results?search_query='),
   'Assistant requests must not stop at a YouTube search page.');
-assert.ok(assistantMedia.includes("kind === 'movie'") && assistantMedia.includes("onOpenDedicatedMediaPlayer('oneplay')")
-  && !assistantMedia.includes("onNavigateTab('web')"),
-  'Assistant movie requests must open standalone OnePlay without entering the Web tab.');
+assert.ok(assistantMedia.includes("kind === 'movie'")
+  && assistantMedia.includes("onNavigateTab('web', { assistantMovieSession: true })")
+  && assistantMedia.includes('onSetWebMediaPlayerVisible(true)')
+  && !assistantMedia.includes("onOpenDedicatedMediaPlayer('oneplay')"),
+  'Assistant movie requests must open the normal Web-tab inline player, not standalone fullscreen OnePlay.');
 
 const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const playSearchStart = mediaStore.indexOf('export async function playOrSearchMedia(');
