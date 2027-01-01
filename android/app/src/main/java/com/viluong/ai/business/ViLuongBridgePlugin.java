@@ -6775,11 +6775,17 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     private static YouTubeSearchOutcome fetchYouTubeSearchResultsInternal(String query, int limit) {
+        return fetchYouTubeSearchResultsInternal(query, limit, 1);
+    }
+
+    private static YouTubeSearchOutcome fetchYouTubeSearchResultsInternal(String query, int limit, int page) {
         YouTubeSearchOutcome out = new YouTubeSearchOutcome();
         HttpURLConnection conn = null;
         try {
             String encoded = URLEncoder.encode(query, "UTF-8");
-            URL url = new URL("https://www.youtube.com/results?search_query=" + encoded + "&sp=EgIQAQ%253D%253D");
+            int safePage = Math.max(1, Math.min(50, page));
+            URL url = new URL("https://www.youtube.com/results?search_query=" + encoded
+                + "&sp=EgIQAQ%253D%253D&page=" + safePage);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(6500);
@@ -6847,6 +6853,36 @@ public class ViLuongBridgePlugin extends Plugin {
             if (!res.errorMsg.isEmpty()) {
                 ret.put("error", res.errorMsg);
             }
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void resolveYouTubeRelatedPage(PluginCall call) {
+        final String query = call.getString("query", "").trim();
+        final int limit = Math.max(1, Math.min(25, call.getInt("limit", 12)));
+        final int page = Math.max(2, Math.min(50, call.getInt("page", 2)));
+        if (query.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("items", new JSArray());
+            ret.put("nextPage", JSONObject.NULL);
+            ret.put("error", "Thiếu từ khóa video liên quan.");
+            call.resolve(ret);
+            return;
+        }
+
+        BG_IO_EXECUTOR.execute(() -> {
+            YouTubeSearchOutcome res = fetchYouTubeSearchResultsInternal(query, limit, page);
+            JSObject ret = new JSObject();
+            ret.put("ok", res.items.length() > 0);
+            ret.put("items", res.items);
+            // Advance while YouTube returned a non-empty page. The JS queue filters
+            // duplicates and stops after repeated empty pages so a blocked/legacy
+            // YouTube page cannot create an endless retry loop.
+            ret.put("nextPage", res.items.length() > 0 && page < 50
+                ? page + 1 : JSONObject.NULL);
+            if (!res.errorMsg.isEmpty()) ret.put("error", res.errorMsg);
             call.resolve(ret);
         });
     }
