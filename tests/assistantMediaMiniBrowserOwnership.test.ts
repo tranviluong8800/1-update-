@@ -18,7 +18,13 @@ assert.ok(flow.includes("onSetAssistantMediaSafeMode(false)"), 'A YouTube reques
 assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media requests must not leave the mini browser covering the in-app player.');
 assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant media requests must expose the existing in-app playback surface.');
 assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Movie requests must expose the existing video player surface.');
-assert.ok(flow.includes("onNavigateTab('web')"), 'Music and video requests must navigate to the Web tab.');
+const musicStart = flow.indexOf("if (kind === 'music') {");
+const movieStart = flow.indexOf('// Movie requests use the same verified search/playback router', musicStart);
+const musicFlow = flow.slice(musicStart, movieStart);
+assert.ok(musicFlow.includes('openFull: true') && !musicFlow.includes("onNavigateTab('web')"),
+  'Voice music must open the internal player without changing the current tab.');
+assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"),
+  'Movie requests retain their existing Web-tab playback route.');
 assert.ok(!flow.includes('onSetAssistantMediaSafeMode(true)'), 'A media request must not trigger destructive diagnostic teardown.');
 assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media requests must not directly close the Native WebView.');
 
