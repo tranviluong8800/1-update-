@@ -7801,6 +7801,41 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setNativeVideoResizeMode(PluginCall call) {
+        PlayerView surface = nativeVideoSurfaceView;
+        String mode = call.getString("mode", "fit");
+        JSObject result = new JSObject();
+        if (surface == null || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3) {
+            result.put("ok", false);
+            result.put("error", "Tùy chọn tỷ lệ native chỉ hỗ trợ nguồn Media3.");
+            call.resolve(result);
+            return;
+        }
+        int resizeMode;
+        if ("fill".equals(mode)) {
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
+        } else if ("stretch".equals(mode)) {
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL;
+        } else if ("fit".equals(mode) || "original".equals(mode)) {
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
+        } else {
+            result.put("ok", false);
+            result.put("error", "Kiểu hiển thị không hợp lệ.");
+            call.resolve(result);
+            return;
+        }
+        try {
+            surface.setResizeMode(resizeMode);
+            result.put("ok", true);
+            result.put("mode", mode);
+        } catch (Throwable error) {
+            result.put("ok", false);
+            result.put("error", error.getMessage() == null ? "Không đổi được tỷ lệ Media3." : error.getMessage());
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void setNativeVideoSubtitleStyle(PluginCall call) {
         PlayerView surface = nativeVideoSurfaceView;
         JSObject result = new JSObject();
