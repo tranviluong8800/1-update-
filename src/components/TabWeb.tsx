@@ -1110,6 +1110,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
     void nativeGetVideoTracks().then((result) => {
       if (!active) return;
       setNativeVideoTracks(result);
+      if (result.available && getMediaPlayerState().video.currentTrack?.directPlaybackUrl) {
+        setAvailableVideoPlaybackRates([...VIDEO_PLAYBACK_RATES]);
+        if (typeof result.playbackSpeed === 'number' && Number.isFinite(result.playbackSpeed)) {
+          setVideoPlaybackRate(result.playbackSpeed);
+        }
+      }
       if (!result.available) setNativeVideoTracksError(result.reason || result.error || 'Nguồn hiện tại không cung cấp track Media3.');
     }).catch((error) => {
       if (active) setNativeVideoTracksError(error instanceof Error ? error.message : 'Không đọc được thông tin track.');
@@ -2282,6 +2288,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">PHÁT VIDEO</h3>
                     {renderRubyToggle('Tự phát video tiếp theo', 'Chuyển sang video kế khi video hiện tại kết thúc', videoAutoNextEnabled, toggleVideoAutoNext)}
+                    {videoTrack.directPlaybackUrl && video.queue.length <= 1 && <p className="rounded-xl border border-amber-200/20 bg-amber-950/20 p-2 text-[9px] text-amber-100/80">Nguồn video trực tiếp hiện tại là một tệp riêng lẻ, không có danh sách bài kế tiếp để tự chuyển.</p>}
                     {renderRubyToggle('Phát lặp video hiện tại', 'Tua về đầu và phát lại thay vì chuyển video kế', videoRepeatEnabled, toggleVideoRepeat)}
                     {renderRubyToggle('Ghi nhớ vị trí đang xem', 'Lần mở lại video này sẽ tiếp tục tại vị trí đã xem', videoRememberPositionEnabled, toggleVideoRememberPosition)}
                     <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
@@ -2348,10 +2355,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       </div>
                     ) : <p className="rounded-xl border border-amber-200/20 bg-amber-950/25 p-3 text-[10px] text-amber-100/85">{nativeVideoTracksError || 'Chọn track tiếng chỉ hỗ trợ nguồn Media3 native; YouTube iframe tự quản lý đường tiếng.'}</p>}
                     <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Âm lượng chính vẫn theo phím âm lượng và STREAM_MUSIC của điện thoại. Tăng âm lượng vượt 100% và đồng bộ lệch tiếng chưa hỗ trợ đồng nhất cho mọi nguồn.</p>
-                    {renderRubyToggle('Phát âm thanh nền', 'Ẩn video, giữ phiên phát và MediaSession khi chọn nút tai nghe', videoHeadphoneMode, () => {
-                      if (videoHeadphoneMode) { setVideoHeadphoneMode(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }
-                      else showFloatingToast({ severity: 'info', title: 'Chế độ tai nghe', message: 'Dùng nút tai nghe trên thanh ONE PLAY để chuyển sang phát nền.' });
-                    })}
+                    <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Phát nền đã tích hợp bằng nút tai nghe trên thanh ONE PLAY; khi bấm, video được ẩn nhưng phiên phát và MediaSession tiếp tục chạy.</p>
+                    <p className="rounded-xl border border-amber-200/20 bg-amber-950/20 p-2 text-[9px] text-amber-100/80">Tăng âm lượng vượt mức hệ thống và đồng bộ lệch tiếng/hình chưa được triển khai cho mọi loại nguồn. Không hiển thị công tắc giả.</p>
                   </section>
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">MÀN HÌNH</h3>
