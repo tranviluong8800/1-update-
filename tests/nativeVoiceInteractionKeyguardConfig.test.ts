@@ -161,10 +161,12 @@ assert.ok(assistantVideoEngine.includes('if (!track.youtubeVideoId)') &&
   'YouTube-only video must use the official IFrame fallback and not claim Native Media3 playback.');
 
 const nativeMedia = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java', 'utf8');
+const nativeMusicMedia = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
 assert.ok(nativeMedia.includes('ACTION_START_VIDEO') && nativeMedia.includes('startDirectVideo(intent)')
   && nativeMedia.includes('vl_native_video_state'),
   'Direct video must be accepted and persisted by its dedicated Native Media3 service.');
-assert.ok(nativeMedia.includes('startMusicQueue(intent)') &&
-  nativeMedia.includes('replaceQueue(accepted, mediaItems, queueIndex, "music", true)'),
-  'Authorized full music tracks must be started by the shared Native Media3 service.');
+assert.ok(nativeMusicMedia.includes('startMusicQueue(intent)') &&
+  nativeMusicMedia.includes('replaceQueue(accepted, mediaItems, queueIndex, "music", true)')
+  && !nativeMusicMedia.includes('ACTION_START_VIDEO'),
+  'Authorized full music tracks must be started by the independent music-only Media3 service.');
 console.log('Assistant music/video to Media3 routing: 8 assertions passed.');
