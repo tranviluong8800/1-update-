@@ -8,6 +8,7 @@ const native = readFileSync(
 const app = readFileSync('src/App.tsx', 'utf8');
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const shopProfile = readFileSync('src/services/shopLocationService.ts', 'utf8');
+const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
 
 assert.ok(native.includes('Lấy GPS hiện tại làm cửa hàng'), 'Native Settings must expose the shop GPS action.');
 assert.ok(native.includes('vl-native-settings-use-shop-gps'), 'Native Settings must dispatch the shared shop GPS action.');
@@ -21,4 +22,11 @@ assert.ok(app.includes('saveShopLocationProfile({'), 'The location action must p
 assert.ok(app.includes('shopAddressConfigured: true'), 'A successful location save must mark the shop address as configured.');
 assert.ok(bridge.includes('export async function nativeGetCurrentGps()'), 'The existing Native GPS API must remain the data source.');
 assert.ok(shopProfile.includes('export async function saveShopLocationProfile'), 'The existing shop profile store must be reused.');
-console.log('Native Settings shop GPS parity: 12 assertions passed.');
+
+assert.ok(tabWeb.includes('nativeIsGpsEnabled()'), 'Tab Web must observe Android GPS enabled/disabled state.');
+assert.ok(tabWeb.includes('nativeGetCurrentGps()'), 'Tab Web must request the current Android location while directions are visible.');
+assert.ok(tabWeb.includes("activeEmbed?.type !== 'maps_directions'"), 'GPS synchronization must be scoped to the directions map.');
+assert.ok(tabWeb.includes("parsed.searchParams.set(originKey, lat + ',' + lon)"), 'A successful GPS fix must update the map route origin coordinates.');
+assert.ok(tabWeb.includes('gpsSyncAttemptedRef.current = false'), 'GPS synchronization must be retryable after Android location is switched back on.');
+
+console.log('Native Settings and Tab Web GPS parity assertions passed.');
