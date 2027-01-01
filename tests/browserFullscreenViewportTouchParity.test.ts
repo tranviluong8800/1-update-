@@ -38,8 +38,8 @@ assert.ok(
   assistant.includes("await playOrSearchMedia(query, 'music', {")
     && assistant.includes('openSearchAutomatically: false')
     && assistant.includes('openFull: true')
-    && assistant.includes('onSetWebMediaPlayerVisible(true)')
-    && assistant.includes('setShowMiniBrowser(true)'),
+    && assistant.includes("onOpenDedicatedMediaPlayer('oneplay')")
+    && !assistant.includes("onNavigateTab('web'"),
   'Voice song requests must use the existing in-app player instead of only navigating to YouTube search results.',
 );
 assert.ok(
@@ -73,7 +73,7 @@ assert.ok(
   'Fullscreen and keyboard hide the dock; swipe auto-hide uses transform/opacity so its exit animation is not cut off.',
 );
 assert.ok(
-  app.includes("aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden || undefined}"),
+  app.includes("aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') || undefined}"),
   'The 7-tab bar must be removed from accessibility interaction while browser fullscreen is active.',
 );
 assert.ok(
