@@ -68,7 +68,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     const music = getMediaPlayerState().music;
     const musicOwnsWebViewLease = Boolean(music.currentTrack?.youtubeVideoId)
       && (music.isPlaying || music.isLoading);
-    if (!musicOwnsWebViewLease) releaseVideoWebViewMediaLease();
+    if (!musicOwnsWebViewLease) void nativeSetWebViewMediaPlaybackActive(false);
   };
 
   const stopEngine = () => {
