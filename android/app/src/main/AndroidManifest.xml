@@ -261,7 +261,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
             android:theme="@style/AppTheme.NoActionBar"
             android:supportsPictureInPicture="true"
-            android:screenOrientation="sensorLandscape">
+            android:screenOrientation="unspecified">
             <!--
                 Match both standard video MIME types and File Manager providers which
                 incorrectly label local videos as application/octet-stream. Spell out
