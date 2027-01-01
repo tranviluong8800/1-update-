@@ -1375,18 +1375,25 @@ public final class EmbeddedBrowserManager {
                         // in the left safe rail. Other horizontal swipes switch app tabs
                         // from anywhere outside Android's outer system-gesture strips.
                         if (leftSafeRail && dx > 0f) {
-                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return false;}})()";
+                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? (window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") ? 'allowed' : 'blocked') : 'missing';}catch(e){return 'missing';}})()";
                             evaluateJavascript(canUseEdgeBackExpression, value -> {
-                                if (Boolean.TRUE.toString().equals(value)) {
+                                // Native WebView pages do not guarantee the React document
+                                // gesture hook is installed. A missing hook must not swallow
+                                // the user's swipe; retain the browser-back rail behavior.
+                                if ("\"allowed\"".equals(value) || "\"missing\"".equals(value)) {
                                     tabSwipeDispatched = true;
                                     dispatchBrowserEdgeBack();
                                 }
                             });
                         } else if (!browserFullscreenMode) {
                             // Keep native page carousels/sideways scroll regions in control.
-                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return false;}})()";
+                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? (window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") ? 'allowed' : 'blocked') : 'missing';}catch(e){return 'missing';}})()";
                             evaluateJavascript(canSwitchExpression, value -> {
-                                if (Boolean.TRUE.toString().equals(value)) {
+                                // If the page hook is unavailable (common for cross-origin
+                                // content in the native WebView), fall back to app-tab paging.
+                                // A positive page-scroll result still keeps website carousels
+                                // and horizontal scrollers in control.
+                                if ("\"allowed\"".equals(value) || "\"missing\"".equals(value)) {
                                     tabSwipeDispatched = true;
                                     dispatchAppTabSwipe(dx);
                                 }
