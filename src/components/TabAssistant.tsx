@@ -1139,7 +1139,20 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           onSetWebMediaPlayerVisible(true);
           onNavigateTab('web');
         }
-        const fallbackOptions = started
+
+        // If Android has no licensed direct audio stream, use the verified
+        // official YouTube result in the existing in-app Web player. Never pass
+        // a YouTube watch URL to Media3 and never label it as background audio.
+        const youtubeOption = !started && outcome.searchResult.externalOptions
+          .find((option) => option.id === 'youtube');
+        const openedOfficialYouTube = Boolean(
+          youtubeOption && await openMediaExternalOption(youtubeOption)
+        );
+        if (openedOfficialYouTube) {
+          onSetWebMediaPlayerVisible(true);
+          onNavigateTab('web');
+        }
+        const fallbackOptions = started || openedOfficialYouTube
           ? []
           : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
               id: 'assistant-media-' + Date.now() + '-' + index,
@@ -1148,8 +1161,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             }));
         const reply = started
           ? outcome.spokenReply
-          : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.')
-            + (fallbackOptions.length ? ' Anh có thể chọn nguồn nghe bên dưới.' : '');
+          : openedOfficialYouTube
+            ? 'Em đã mở kết quả bài hát trên YouTube trong trình phát Web tích hợp. Anh phát trực tiếp khi đang mở ứng dụng nhé; nguồn này không được giả lập thành nhạc nền Media3.'
+            : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.')
+              + (fallbackOptions.length ? ' Anh có thể chọn nguồn nghe bên dưới.' : '');
 
         console.info('[VL-MEDIA-REQUEST-RESULT]', {
           kind, source, query, status: outcome.status, trackId: outcome.track?.id || null,
