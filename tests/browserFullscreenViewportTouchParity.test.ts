@@ -38,9 +38,9 @@ assert.ok(
   assistant.includes("await playOrSearchMedia(query, 'music', {")
     && assistant.includes('openSearchAutomatically: false')
     && assistant.includes('openFull: true')
-    && assistant.includes("onOpenDedicatedMediaPlayer('oneplay')")
+    && assistant.includes("onOpenDedicatedMediaPlayer('music')")
     && !assistant.includes("onNavigateTab('web'"),
-  'Voice song requests must use the existing in-app player instead of only navigating to YouTube search results.',
+  'Voice song requests must use the dedicated Music player instead of navigating to YouTube search results.',
 );
 assert.ok(
   mediaPlayer.includes('autoplay: 1') && mediaPlayer.includes('e.target.playVideo()'),
