@@ -408,7 +408,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 output.flush();
                 output.getFD().sync();
             }
-        } catch (Throwable error) {
+        } catch (Exception error) {
             // Do not leave a partial file that could be mistaken for a valid video.
             //noinspection ResultOfMethodCallIgnored
             staged.delete();
