@@ -44,9 +44,9 @@ assert.match(capacitorBridge, /nativeSetEmbeddedBrowserFullscreen/, 'React must 
 assert.match(miniBrowser, /payload\.event === 'browser_edge_back'/, 'Native left-edge Back must reach the browser controller.');
 assert.match(miniBrowser, /nativeSetEmbeddedBrowserFullscreen\(browserFullScreen\)/, 'Browser fullscreen state must disable native tab paging.');
 assert.match(browser, /window\.__vlCanSwitchTab\(/, 'The webpage must decide whether it retains horizontal swipes.');
-assert.match(browser, /window\\.__vlCanSwitchTab=function\\(dx,x,y\\)[\\s\\S]*?document\\.elementFromPoint\\(x,y\\)/,
+assert.match(browser, /window\.__vlCanSwitchTab=function\(dx,x,y\)[\s\S]*?document\.elementFromPoint\(x,y\)/,
   'Native swipe routing must hit-test viewport-relative WebView coordinates, even after the webpage has scrolled.');
-assert.doesNotMatch(browser, /elementFromPoint\\(x,y\\+window\\.scrollY\\)/,
+assert.doesNotMatch(browser, /elementFromPoint\(x,y\+window\.scrollY\)/,
   'Do not add document scroll offset to elementFromPoint viewport coordinates; this can reject valid tab swipes on scrolled pages.');
 assert.match(browser, /canvas,iframe,svg,\[draggable=true\].*?\[class\*=captcha i\]/,
   'Canvas, iframe, draggable and CAPTCHA surfaces must retain their full pointer/touch gesture without triggering app navigation.');
