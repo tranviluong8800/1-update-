@@ -233,6 +233,7 @@ export interface CommunicationFeatureDiagnosticsSnapshot {
 
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
+  consumePendingLocalVideo?: () => Promise<{ available: boolean; uri?: string; title?: string; mimeType?: string }>;
   showAppLiveUpdateNotice?: (options: { title?: string; message: string; severity?: string; durationMs?: number }) => Promise<{ posted: boolean; supported?: boolean }>;
   cancelAppLiveUpdateNotice?: () => Promise<{ cancelled: boolean }>;
   openNativeShell?: (options: { uid: string }) => Promise<{ opened: boolean }>;
@@ -2951,6 +2952,17 @@ export async function nativeControlMusicPlayback(
       return false;
     }
   });
+}
+
+export async function nativeConsumePendingLocalVideo(): Promise<{ available: boolean; uri?: string; title?: string; mimeType?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.consumePendingLocalVideo) {
+    return { available: false };
+  }
+  try {
+    return await ViLuongBridge.consumePendingLocalVideo();
+  } catch {
+    return { available: false };
+  }
 }
 
 export async function nativeOpenVideoPlayer(options: {
