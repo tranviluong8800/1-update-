@@ -46,7 +46,8 @@ assert.ok(app.includes("(visitedTabs.includes('web') || dedicatedPlayerRoute ===
 assert.ok(app.includes("standalonePlayerMode={dedicatedPlayerRoute === 'oneplay'}")
   && app.includes("musicScreenOpen={dedicatedPlayerRoute === 'music'}"),
   'Music and OnePlay screens must be controlled by separate app-level routes.');
-assert.ok(app.includes("activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'"), 'Safe mode must hide, not unmount, TabWeb.');
+assert.ok(app.includes("(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') && !assistantMediaSafeMode ? 'block' : 'hidden'"),
+  'Safe mode must hide TabWeb, while the standalone OnePlay route keeps its host visible outside the Web tab.');
 assert.ok(web.includes('enabled: !assistantMediaSafeMode'), 'The video iframe engine must suspend independently from WebView ownership.');
 assert.ok(engine.includes('if (!enabled) {') && engine.includes('stopEngine();'), 'Video iframe suspension must release the player without unmounting TabWeb.');
 assert.ok(mini.includes('nativePauseEmbeddedBrowserMedia();'), 'Hiding the mini browser must pause embedded media.');
