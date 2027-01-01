@@ -130,6 +130,7 @@ import {
   setMediaViewMode,
   subscribeMediaPlayerState,
   playOrSearchMedia,
+  playVideoTrackList,
 } from '../services/mediaPlayerStore';
 import {
   lookupLotteryPublic,
@@ -1284,6 +1285,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         actionSummary: started
           ? 'Phát phim: ' + (outcome.track?.title || query)
           : 'Tìm nguồn video: ' + query,
+        ...(started && outcome.track ? { mediaPlayback: { kind: 'movie' as const, track: outcome.track } } : {}),
       });
       if (!started) {
         showCapsuleNotice({
@@ -4395,6 +4397,30 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                 }`}
               >
                 <p className="leading-relaxed whitespace-pre-line">{msg.text}</p>
+
+                {msg.mediaPlayback?.kind === 'movie' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSetAssistantMediaSafeMode(false);
+                      closeAndStopMedia();
+                      setActiveEmbed(null);
+                      setShowMiniBrowser(false);
+                      onSetWebMediaPlayerVisible(true);
+                      onNavigateTab('web', { assistantMovieSession: true });
+                      const restored = playVideoTrackList([msg.mediaPlayback!.track], 0);
+                      if (restored) resumeVideo(true);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl border border-violet-300/50 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:bg-slate-800/55"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-700 text-white"><Film className="h-5 w-5" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-extrabold">{msg.mediaPlayback.track.title}</span>
+                      <span className="block truncate text-[10px] app-text-muted">Phim đã lưu · Chạm để phát lại ngay</span>
+                    </span>
+                    <PlayCircle className="h-6 w-6 shrink-0 text-violet-600" />
+                  </button>
+                )}
 
                 {msg.actionSummary && (
                   <p className="text-xs font-bold opacity-90 flex items-center gap-2 pt-1.5 border-t border-white/30">
