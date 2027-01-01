@@ -83,15 +83,14 @@ assert.ok(onePlay.includes('!standalonePlayerMode && (') , 'Normal Web-page cont
 assert.ok(onePlay.includes("registerBackModalHandler('standalone-oneplay-screen'"), 'Android Back must close the standalone route and return to the prior tab.');
 assert.ok(onePlay.includes('aria-label={standalonePlayerMode ? "OnePlay độc lập"'), 'The standalone surface is not labelled as a Web-tab player.');
 assert.ok(onePlay.includes('onCloseStandalonePlayer?.()'), 'The standalone player must close through the app-level route owner.');
-const assistantInlineStart = onePlay.indexOf('// Assistant movie commands intentionally land on the normal inline Web-tab');
-const assistantInlineEnd = onePlay.indexOf('// When an Assistant-launched movie session ends', assistantInlineStart);
-const assistantInlineEffect = onePlay.slice(assistantInlineStart, assistantInlineEnd);
-assert.ok(assistantInlineStart >= 0
-  && assistantInlineEffect.includes('if (!assistantMovieSessionActive || !isTabActive')
-  && assistantInlineEffect.includes('setVideoPopupOpen(false)')
-  && assistantInlineEffect.includes('setVideoPopupCollapsed(false)')
-  && assistantInlineEffect.includes('setUnifiedVideoFullscreen(false)'),
-  'An Assistant movie session must force the existing Web-tab video into inline mode, even if the same video was previously fullscreen.');
+const standaloneStart = onePlay.indexOf("if (!standalonePlayerMode || !playerState.video.currentTrack");
+const standaloneEnd = onePlay.indexOf("const closeStandaloneOnePlay =", standaloneStart);
+const standaloneEffect = onePlay.slice(standaloneStart, standaloneEnd);
+assert.ok(standaloneStart >= 0
+  && standaloneEffect.includes('setVideoPopupOpen(true)')
+  && standaloneEffect.includes('setVideoPopupCollapsed(false)')
+  && standaloneEffect.includes('setUnifiedVideoFullscreen(false)'),
+  'Opening standalone OnePlay must show the expanded inline player and explicitly keep fullscreen off.');
 assert.ok(onePlay.includes('VideoPlayerSurface') && onePlay.includes('data-vl-oneplay-controls="true"'), 'The existing OnePlay UI and controls are retained.');
 assert.ok(onePlay.includes('Video liên quan') && onePlay.includes('relatedVideosScrollRef'), 'The standalone screen must retain the related-video list below the player.');
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer') && store.includes("emitCommand({ target: 'video'"), 'The existing video engine and shared video controls remain the playback owners.');
