@@ -200,6 +200,7 @@ interface TabAssistantProps {
   onSetWebMediaPlayerVisible: (visible: boolean) => void;
   assistantMediaSafeMode: boolean;
   onSetAssistantMediaSafeMode: (active: boolean) => void;
+  onOpenDedicatedMediaPlayer: (kind: 'music' | 'oneplay') => void;
 }
 
 interface BrowserSpeechRecognition {
@@ -1122,6 +1123,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         setLoading(true);
         onSetAssistantMediaSafeMode(false);
         setActiveEmbed(null);
+        onOpenDedicatedMediaPlayer('music');
+        onSetShowMiniBrowser(false);
+        onSetWebMediaPlayerVisible(false);
         const outcome = await playOrSearchMedia(query, 'music', {
           openSearchAutomatically: false,
           openFull: true,
@@ -1187,14 +1191,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
       onSetAssistantMediaSafeMode(false);
-      // A movie request is a new playback session, not a pause of the old song.
-      // Clear both stale player projections before searching so a failed movie
-      // lookup can never reveal the previous music track again.
-      closeAndStopMedia();
+      // OnePlay is an app-level player route, separate from the Web tab.
+      // Keep the existing music queue/session intact; playVideoTrackList pauses
+      // the other media channel only after a verified video result is available.
       setActiveEmbed(null);
-      setShowMiniBrowser(false);
-      onSetWebMediaPlayerVisible(true);
-      onNavigateTab('web', { assistantMovieSession: true });
 
       const outcome = await playOrSearchMedia(query, 'movie', {
         openSearchAutomatically: false,
@@ -1202,6 +1202,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       });
       const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
       if (started) {
+        onOpenDedicatedMediaPlayer('oneplay');
+        onSetShowMiniBrowser(false);
+        onSetWebMediaPlayerVisible(false);
         // Explicitly issue Play after the new video track is installed. The
         // player engine queues this command if its YouTube iframe is not ready.
         const playRequested = resumeVideo(false);
