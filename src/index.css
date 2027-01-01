@@ -2087,6 +2087,10 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
 .vl-video-3d-headphones {
   background: linear-gradient(145deg, #58d8ff 0%, #3158e8 43%, #8527dc 76%, #d34bff 100%);
 }
+.vl-video-3d-quality {
+  background: linear-gradient(145deg, #55e4ff 0%, #168de8 42%, #2450c7 76%, #6656e8 100%);
+}
+
 .vl-video-3d-minimize {
   background: linear-gradient(145deg, #6bd9ff 0%, #2877e8 48%, #263fae 78%, #7c6bff 100%);
 }
