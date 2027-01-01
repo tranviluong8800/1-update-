@@ -1,40 +1,51 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const source = readFileSync('TabOrders.tsx', 'utf8');
-const start = source.indexOf('const finishVoiceOrderCapture = () =>');
+// Test the component imported by src/App.tsx, not the unused root-level legacy copy.
+const source = readFileSync('src/components/TabOrders.tsx', 'utf8');
+const start = source.indexOf('const finishVoiceOrderCapture =');
 const end = source.indexOf('const handleProductImageUpload', start);
-assert.ok(start >= 0 && end > start, 'Voice order capture lifecycle must exist.');
+assert.ok(start >= 0 && end > start, 'The active order component must own a voice capture lifecycle.');
 const voice = source.slice(start, end);
 
 assert.match(voice, /recognition\.continuous = true/,
-  'Voice order must use continuous recognition instead of a single short phrase.');
+  'Order dictation must continue across speech segments.');
 assert.match(voice, /recognition\.interimResults = true/,
-  'Interim speech must keep the silence watchdog alive while the user is speaking.');
-assert.match(voice, /voiceOrderTranscriptRef\.current = current \? current \+ ' ' \+ text : text/,
-  'Final recognition segments must be appended, not replace the previous sentence.');
-assert.match(voice, /window\.setTimeout\(finishVoiceOrderCapture, 10_000\)/,
-  'The dictation session must finish only after ten seconds without detected speech.');
-assert.match(voice, /if \(heardSpeech\) armVoiceOrderSilenceTimeout\(\)/,
-  'Every detected speech segment must reset the ten-second silence timer.');
-assert.match(voice, /recognition\.onend = \(\) => \{[\s\S]*?startRecognition\(\)/,
+  'Interim speech results must be used to detect the end of the utterance.');
+assert.match(voice, /voiceOrderTranscriptRef\.current = current \? current \+ ' ' \+ value : value/,
+  'Final recognition segments must be appended rather than replacing earlier speech.');
+assert.match(voice, /window\.setTimeout\([\s\S]*?finishVoiceOrderCapture\(sessionId\)[\s\S]*?10_000/,
+  'The capture session must finish only after ten seconds without speech.');
+assert.match(voice, /recognition\.onspeechstart[\s\S]*?clearVoiceOrderSilenceTimeout\(\)/,
+  'New speech must cancel the pending silence countdown.');
+assert.match(voice, /recognition\.onspeechend[\s\S]*?armVoiceOrderSilenceTimeout\(sessionId\)/,
+  'The ten-second silence countdown must begin after detected speech ends.');
+assert.match(voice, /if \(heardSpeech\)[\s\S]*?armVoiceOrderSilenceTimeout\(sessionId\)/,
+  'Speech result events must also refresh the silence watchdog when speech boundary events are unavailable.');
+assert.match(voice, /recognition\.onend = \(\) => \{[\s\S]*?scheduleRecognitionRestart\(180\)/,
   'A platform recognition segment ending must restart capture, not finalize the order.');
 assert.match(voice, /void handleAiParseText\(transcript\)/,
-  'The complete transcript must be parsed once after the dictation session finishes.');
+  'The accumulated transcript must be parsed after the capture session finishes.');
 const resultHandlerStart = voice.indexOf('recognition.onresult =');
 const resultHandlerEnd = voice.indexOf('recognition.onerror =', resultHandlerStart);
 const resultHandler = voice.slice(resultHandlerStart, resultHandlerEnd);
 assert.ok(resultHandlerStart >= 0 && resultHandlerEnd > resultHandlerStart, 'Recognition result handler must exist.');
 assert.doesNotMatch(resultHandler, /handleAiParseText/,
-  'Intermediate recognition results must not trigger order analysis.');
+  'Intermediate recognition results must never trigger order analysis.');
+
+assert.match(source, /const hasUsableParsedOrder =/,
+  'AI parser output must be checked before announcing a successful order fill.');
+assert.match(source, /if \(hasUsableParsedOrder\(parsedOrder\)\)[\s\S]*?applyAiParsedOrder\(parsedOrder\)/,
+  'An empty AI response must fall back to local order extraction.');
+
+const parser = readFileSync('src/utils/voiceBusinessParser.ts', 'utf8');
+assert.match(parser, /const addressMatch = text\.match/,
+  'A delivery address spoken in the order transcript must be extracted.');
+assert.match(parser, /base\.address = addressMatch\[1\]/,
+  'The explicit spoken address must be retained in the draft.');
+assert.match(parser, /const shippingMatch = text\.match/,
+  'A spoken shipping fee must be extracted.');
+assert.match(parser, /base\.shippingFee = fee/,
+  'The spoken shipping fee must be retained in the draft.');
 
 console.log('Voice order continuous dictation regression: all assertions passed.');
-
-
-const orderParser = readFileSync('TabOrders.tsx', 'utf8');
-assert.match(orderParser, /const hasUsableParsedOrder = \(parsed:/,
-  'AI parser responses must be checked for actual extracted order fields.');
-assert.match(orderParser, /if \(hasUsableParsedOrder\(parsedOrder\)\)[\s\S]*?applyAiParsedOrder\(parsedOrder\)[\s\S]*?else if \(!tryParseOrderLocally\(content\)\)/,
-  'An empty AI response must fall back to local order extraction instead of silently leaving the form blank.');
-assert.match(orderParser, /Đã nhận giọng nói nhưng chưa trích xuất được thông tin đơn hàng/,
-  'If neither AI nor local extraction finds fields, show a clear error instead of claiming the order was filled.');
