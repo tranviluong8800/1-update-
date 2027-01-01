@@ -221,4 +221,15 @@ assert.ok(musicSource.includes("musicPauseRequestedByCommandRef.current = true;"
   && musicSource.includes('musicPauseRequestedByUserRef.current = Boolean(cmd.byUser)'),
   'Explicit music Pause commands must be recorded before calling the YouTube IFrame.');
 
+assert.match(source,
+  /const releaseVideoWebViewMediaLease = \(\) => \{[\s\S]*?const musicOwnsWebViewLease = Boolean\(music\.currentTrack\?\.youtubeVideoId\)[\s\S]*?music\.isPlaying \|\| music\.isLoading[\s\S]*?if \(!musicOwnsWebViewLease\) void nativeSetWebViewMediaPlaybackActive\(false\)/,
+  'Video pause/error/teardown must preserve the shared WebView lease while YouTube music is playing or loading.');
+assert.match(musicSource,
+  /const releaseMusicWebViewMediaLease = \(\) => \{[\s\S]*?const videoOwnsWebViewLease = Boolean\(video\.currentTrack\?\.youtubeVideoId\)[\s\S]*?video\.isPlaying \|\| video\.isLoading[\s\S]*?if \(!videoOwnsWebViewLease\) void nativeSetWebViewMediaPlaybackActive\(false\)/,
+  'Music pause/error/teardown must preserve the shared WebView lease while YouTube video is playing or loading.');
+assert.equal((source.match(/nativeSetWebViewMediaPlaybackActive\(false\)/g) || []).length, 1,
+  'Video must release the shared WebView lease only through its ownership guard.');
+assert.equal((musicSource.match(/nativeSetWebViewMediaPlaybackActive\(false\)/g) || []).length, 1,
+  'Music must release the shared WebView lease only through its ownership guard.');
+
 console.log('YouTube background playback lifecycle: expanded regression assertions passed.');
