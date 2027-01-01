@@ -250,23 +250,27 @@ public final class NativeYouTubePlayerManager {
 
     /** Called after Activity.onPause(); only the active YouTube WebView is retained. */
     public void onActivityPause() {
-        main.post(() -> {
+        Runnable pause = () -> {
             activityBackgrounded = true;
             if (playbackActive && webView != null) {
                 ensureKeepAliveService();
                 webView.onResume();
                 android.util.Log.i("VLWebViewMedia", "Native YouTube WebView retained across Activity pause");
             }
-        });
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) pause.run();
+        else main.post(pause);
     }
 
     /** Restore the native YouTube WebView when the app returns to the foreground. */
     public void onActivityResume() {
-        main.post(() -> {
+        Runnable resume = () -> {
             activityBackgrounded = false;
             if (webView != null) webView.onResume();
             if (playbackActive) ensureKeepAliveService();
-        });
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) resume.run();
+        else main.post(resume);
     }
 
     public void control(String action, double value, String quality) {
