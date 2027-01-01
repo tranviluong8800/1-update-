@@ -7846,12 +7846,6 @@ export default function App() {
               }}
               onCloseMiniBrowser={() => setShowMiniBrowser(false)}
               onHideMediaPlayer={() => setShowWebMediaPlayer(false)}
-              onShowMediaPlayer={() => {
-                handleSelectTab('web');
-                setActiveEmbed(null);
-                setShowMiniBrowser(false);
-                setShowWebMediaPlayer(true);
-              }}
               miniBrowserRef={miniBrowserRef}
               activeEmbed={activeEmbed}
               onSetActiveEmbed={setActiveEmbed}
