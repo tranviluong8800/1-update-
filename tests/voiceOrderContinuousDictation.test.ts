@@ -62,7 +62,7 @@ assert.equal(parsedSpokenOrder.address, '33 đường 1 a Vĩnh Lộc b, bình c
   'The explicit spoken delivery address must be extracted.');
 assert.equal(parsedSpokenOrder.shippingFee, 300_000,
   'The spoken shipping fee must be extracted.');
-assert.equal(parsedSpokenOrder.phone, '0766660309',
+assert.equal(parsedSpokenOrder.phone, '+84766660309',
   'The spoken customer phone number must be extracted.');
 
 console.log('Voice order continuous dictation regression: all assertions passed.');
