@@ -28,6 +28,15 @@ const pauseHandler = source.slice(pauseStart, pauseEnd);
 assert.ok(pauseHandler.includes('document.hidden || nativeAppInForeground === false')
   && pauseHandler.includes('nativeIsAppInForeground()'),
   'Lifecycle pause detection must use native Activity state as well as document visibility, because visibilitychange can arrive late');
+assert.ok(pauseHandler.includes('&& !userPaused && !commandPaused && !interrupted')
+  && pauseHandler.includes('const commandPaused = pauseRequestedByCommandRef.current;'),
+  'Programmatic pause commands such as shell handoff and sleep timer must not be mistaken for Android lifecycle pauses');
+assert.ok(source.includes('pauseRequestedByCommandRef.current = true;')
+  && source.includes('pauseRequestedByCommandRef.current = false;'),
+  'Explicit command intent must be tracked independently from user pause and AudioFocus interruption intent');
+assert.ok(source.includes('if (command.type === \'loadTrack\') {\n      lifecycleResumeGenerationRef.current += 1;'),
+  'Loading a new track must invalidate pending resume callbacks from the previous track');
+
 assert.ok(pauseHandler.includes('&& !userPaused && !interrupted'),
   'An explicit user pause or audio interruption must never be auto-resumed');
 assert.ok(pauseHandler.includes('nativeSetWebViewMediaPlaybackActive(true)'),
@@ -79,4 +88,4 @@ assert.match(activityPause,
 assert.ok(mainActivity.includes('ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive()'),
   'The Activity pause branch must use the native main-WebView playback ownership flag');
 
-console.log('YouTube background playback lifecycle: 18 assertions passed.');
+console.log('YouTube background playback lifecycle: 21 assertions passed.');
