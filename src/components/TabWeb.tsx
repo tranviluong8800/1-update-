@@ -61,6 +61,7 @@ import {
   nativeSetVideoTrack,
   nativeCaptureVideoFrame,
   nativeSetVideoSubtitleStyle,
+  nativeSetVideoResizeMode,
   nativeSetVideoDecoderMode,
   nativeSetVideoSurfaceBounds,
   nativeSetYouTubeSurfaceBounds,
@@ -1319,6 +1320,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   const toggleVideoAutoNext = () => { const next = !videoAutoNextEnabled; setVideoAutoNextEnabled(next); persistVideoFlag('vl_video_auto_next_enabled', next); };
 
+  const selectVideoDisplayMode = (mode: VideoDisplayMode) => {
+    setVideoDisplayMode(mode);
+    try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Optional preference. */ }
+    const track = getMediaPlayerState().video.currentTrack;
+    if (isNativeAndroid() && track?.directPlaybackUrl
+        && (mode === 'fit' || mode === 'fill' || mode === 'stretch' || mode === 'original')) {
+      void nativeSetVideoResizeMode(mode).then((result) => {
+        if (!result.ok) showFloatingToast({ severity: 'warning', title: 'Không đổi được tỷ lệ video', message: result.error || 'Nguồn Media3 không hỗ trợ kiểu hiển thị này.' });
+      });
+    }
+  };
+
   const selectVideoPlaybackRate = (rate: number) => {
     const track = getMediaPlayerState().video.currentTrack;
     if (isNativeAndroid() && track?.directPlaybackUrl) {
@@ -2378,7 +2391,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                           ['original', 'Nguyên tỷ lệ'],
                         ] as const).map(([mode, label]) => (
                           <button key={mode} type="button" aria-pressed={videoDisplayMode === mode}
-                            onClick={() => { setVideoDisplayMode(mode); try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Optional preference. */ } }}
+                            onClick={() => selectVideoDisplayMode(mode)}
                             className={`rounded-xl border px-2 py-2 text-[10px] font-bold transition-all ${videoDisplayMode === mode ? 'border-rose-100 bg-gradient-to-br from-rose-300 via-red-600 to-rose-900 text-white shadow-[0_0_12px_rgba(225,29,72,.4)]' : 'border-white/20 bg-white/5 text-white/80'}`}>
                             {label}
                           </button>
