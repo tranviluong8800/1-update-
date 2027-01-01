@@ -484,6 +484,21 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
         // Release the previous source before attaching the new one. Each
         // teardown step is isolated so an OEM state exception cannot skip clear.
         clearPlayerSafely(false);
+        // Network video needs both the CPU and Wi-Fi locks while background
+        // playback buffers/plays. Staged content:// and file:// sources stay on
+        // LOCAL mode so local playback never holds an unnecessary Wi-Fi lock.
+        JSONObject activeItem = newQueue.optJSONObject(
+            Math.max(0, Math.min(startIndex, newQueue.length() - 1)));
+        String activeSource = activeItem == null
+            ? "" : activeItem.optString("fullTrackAudioUrl", "").trim();
+        String activeScheme = Uri.parse(activeSource).getScheme();
+        boolean networkSource = "http".equalsIgnoreCase(activeScheme)
+            || "https".equalsIgnoreCase(activeScheme);
+        int wakeMode = networkSource ? C.WAKE_MODE_NETWORK : C.WAKE_MODE_LOCAL;
+        player.setWakeMode(wakeMode);
+        Log.i(TAG, "MEDIA3_WAKE_MODE channel=" + newChannel
+            + " source=" + (networkSource ? "NETWORK" : "LOCAL")
+            + " mode=" + wakeMode);
         AudioAttributes sourceAttributes = new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType("video".equals(newChannel)

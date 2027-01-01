@@ -390,6 +390,13 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         // Release the previous source before attaching the new one. Each
         // teardown step is isolated so an OEM state exception cannot skip clear.
         clearPlayerSafely(false);
+        // Native music accepts direct HTTP(S) full-track streams only. Keep
+        // CPU + Wi-Fi awake while a stream is buffering or playing off-screen;
+        // Media3 releases both locks when playback is paused or the player is idle.
+        int wakeMode = "music".equals(newChannel) ? C.WAKE_MODE_NETWORK : C.WAKE_MODE_LOCAL;
+        player.setWakeMode(wakeMode);
+        Log.i(TAG, "MEDIA3_WAKE_MODE channel=" + newChannel
+            + " mode=" + (wakeMode == C.WAKE_MODE_NETWORK ? "NETWORK" : "LOCAL"));
         AudioAttributes sourceAttributes = new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType("video".equals(newChannel)

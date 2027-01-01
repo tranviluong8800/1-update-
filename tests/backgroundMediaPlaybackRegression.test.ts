@@ -6,6 +6,7 @@ const browser = readFileSync('android/app/src/main/java/com/viluong/ai/business/
 const webKeepAlive = readFileSync('android/app/src/main/java/com/viluong/ai/business/WebViewMediaKeepAliveService.java', 'utf8');
 const music = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
 const video = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java', 'utf8');
+const videoActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 
 for (const permission of [
   'android.permission.FOREGROUND_SERVICE',
@@ -26,12 +27,26 @@ for (const serviceName of ['NativeMusicPlaybackService', 'NativeVideoPlaybackSer
 
 for (const [name, source] of [['music', music], ['video', video]]) {
   assert.ok(source.includes('.setWakeMode(C.WAKE_MODE_LOCAL)'),
-    `${name} Media3 player must keep its playback CPU wake mode`);
+    `${name} Media3 player must retain a CPU-only fallback wake mode`);
+  assert.ok(source.includes('player.setWakeMode(wakeMode)'),
+    `${name} Media3 player must apply the source-aware wake mode before playback`);
+  assert.ok(source.includes('C.WAKE_MODE_NETWORK') && source.includes('C.WAKE_MODE_LOCAL'),
+    `${name} Media3 player must support network and local playback wake modes`);
   assert.ok(source.includes('setAudioAttributes(attributes, true)'),
     `${name} Media3 player must let ExoPlayer manage audio focus`);
   assert.ok(source.includes('extends MediaSessionService'),
     `${name} must expose a system MediaSessionService for lock-screen controls`);
 }
+
+assert.ok(music.includes('"music".equals(newChannel) ? C.WAKE_MODE_NETWORK : C.WAKE_MODE_LOCAL'),
+  'Full-track HTTP(S) music must use NETWORK wake mode while other channels retain LOCAL mode.');
+assert.ok(video.includes('"http".equalsIgnoreCase(activeScheme)')
+  && '"https".equalsIgnoreCase(activeScheme)',
+  'Only HTTP(S) video sources may acquire the Wi-Fi wake lock; staged local files must not.');
+assert.ok(videoActivity.includes('if (!isChangingConfigurations() && !isInPictureInPictureMode())')
+  && videoActivity.includes('if (playerView != null) playerView.setPlayer(null);')
+  && videoActivity.includes('playerView.setPlayer(controller);'),
+  'Video background must detach its visual surface and reattach it on return, while leaving PiP visible.');
 
 assert.ok(browser.includes('protected void onWindowVisibilityChanged(int visibility)'),
   'The embedded WebView must preserve Chromium window visibility while browser media is active.');
