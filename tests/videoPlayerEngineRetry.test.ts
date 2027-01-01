@@ -52,8 +52,15 @@ assert.match(nativeBridge, /getAppLifecycleState\(PluginCall call\)[\s\S]*?appIn
   'The native bridge must expose the current Android Activity foreground state.');
 assert.match(bridge, /nativeIsAppInForeground\(\)[\s\S]*?getAppLifecycleState/,
   'The TypeScript bridge must read the native Activity lifecycle state.');
-assert.match(mainActivity, /setAppInForeground\(false\);\s*try\s*\{\s*EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause/,
-  'MainActivity must publish backgrounding before the WebView lifecycle can emit a transient PAUSED event.');
+assert.match(mainActivity, /setAppInForeground\(false\);\s*super\.onPause\(\);[\s\S]*?EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause/,
+  'MainActivity must publish backgrounding before Chromium emits PAUSED, then hand off after super.onPause().');
+assert.doesNotMatch(mainActivity, /appWebView\.onResume\(\)/,
+  'MainActivity must not directly resume the WebView in parallel with EmbeddedBrowserManager.');
+const browserManager = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java'), 'utf8');
+assert.match(browserManager, /public void onActivityPause\(boolean preserveMediaForPictureInPicture\)[\s\S]*?if \(Looper\.myLooper\(\) == Looper\.getMainLooper\(\)\)\s*\{\s*pauseTask\.run\(\);/,
+  'EmbeddedBrowserManager must apply the WebView pause decision synchronously on the Activity main thread to avoid lifecycle races.');
+assert.match(browserManager, /browserMediaBackgroundEnabled[\s\S]*?WebViewMediaKeepAliveService\.isActive\(\)/,
+  'The browser keep-alive guard must remain the condition for preserving Chromium media.');
 assert.match(mainActivity, /onResume\(\)[\s\S]*?activityResumed = true;[\s\S]*?setAppInForeground\(true\)/,
   'MainActivity must publish foregrounding immediately on resume to avoid stale background state.');
 assert.match(engine, /nativeIsAppInForeground\(\)\.then\(\(nativeAppInForeground\) =>[\s\S]*?document\.hidden \|\| nativeAppInForeground === false/,
