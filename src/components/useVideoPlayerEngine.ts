@@ -925,10 +925,21 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       let playerStateCode = -1;
       try { playerStateCode = playerRef.current?.getPlayerState() ?? -1; } catch { /* Keep unknown state. */ }
       if (playerStateCode === 1) return;
+      // A track-scoped autoplay watchdog has confirmed this session never reached
+      // PLAYING. Release Android's WebView media FGS/gesture lease instead of leaving
+      // a persistent foreground notification and wake lock behind a failed iframe.
+      if (isNativeAndroid() && singleWebViewYouTube) {
+        void nativeSetWebViewMediaPlaybackActive(false);
+      }
+      console.warn('[VL-VIDEO-TRACE] playback_watchdog_timeout', {
+        trackId, videoId: track.youtubeVideoId,
+        engineGeneration: current.engineGeneration,
+        playerState: playerStateCode,
+      });
       _updateChannelTelemetry('video', {
         isPlaying: false,
         isLoading: false,
-        errorMessage: 'YouTube đã tải khung video nhưng không bắt đầu phát sau 18 giây. Có thể video bị chặn nhúng hoặc WebView không được YouTube xác thực.',
+        errorMessage: 'YouTube đã tải khung video nhưng không bắt đầu phát sau 18 giây. Có thể video chặn nhúng, autoplay bị chặn hoặc WebView không được xác thực.',
       });
     }, 18000);
     return () => window.clearTimeout(timer);
