@@ -50,5 +50,14 @@ assert.match(bridge, /getNativeVideoTracks\(PluginCall call\)/, 'Native Media3 m
 assert.match(bridge, /setNativeVideoTrack\(PluginCall call\)/, 'Native Media3 must support selecting an available track.');
 assert.match(bridge, /captureNativeVideoFrame\(PluginCall call\)/, 'Native Media3 must expose a frame-capture action.');
 assert.match(bridge, /setNativeVideoResizeMode\(PluginCall call\)/, 'Aspect ratio changes must reach native PlayerView.');
+assert.match(source, /current\.endedAtMs !== null[\s\S]*?localStorage\.removeItem\(storageKey\)/, 'Completed videos must not restore a position near the end.');
+assert.match(source, /savedSeconds >= duration - 10[\s\S]*?localStorage\.removeItem\(storageKey\)/, 'Near-complete saved positions must be cleared before resume.');
+assert.match(source, /Phụ đề tự động[\s\S]*?selectNativeVideoTrack\(3, -1, -2\)/, 'Media3 settings must allow returning subtitle selection to automatic.');
+assert.match(source, /setVideoSleepTimer\(null\)/, 'Restore defaults must cancel an active sleep timer.');
+assert.match(source, /saveMediaQualityPreference\('video', 'auto-max'\)/, 'Restore defaults must reset the persisted video quality preference.');
+assert.match(source, /nativeSetVideoTrack\(\{ trackType: 1, groupIndex: -1, trackIndex: -2 \}\)/, 'Restore defaults must return audio selection to automatic.');
+assert.match(source, /nativeSetVideoTrack\(\{ trackType: 3, groupIndex: -1, trackIndex: -2 \}\)/, 'Restore defaults must return subtitle selection to automatic.');
+assert.match(source, /selectVideoDisplayMode\(mode\)/, 'Toolbar and panel ratio choices must use the same display-mode controller.');
+assert.match(source, /enterVideoHeadphoneMode\(\)/, 'Background-audio button must use the existing headphone playback action.');
 
-console.log('Fullscreen Liquid Glass toolbar and synchronized Ruby settings: 39 assertions passed.');
+console.log('Fullscreen Liquid Glass toolbar and synchronized Ruby settings: 49 assertions passed.');
