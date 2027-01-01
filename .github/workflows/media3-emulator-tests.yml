@@ -37,6 +37,12 @@ on:
       - 'tests/nativeMedia3VideoSurfaceControls.test.ts'
       - 'tests/nativeYouTubePlayerMigration.test.ts'
       - 'tests/videoPlayerEngineRetry.test.ts'
+      - 'src/components/TabWeb.tsx'
+      - 'src/index.css'
+      - 'src/services/mediaPlayerStore.ts'
+      - 'src/utils/relatedVideoWindow.ts'
+      - 'tests/onePlayTabWebIntegration.test.ts'
+      - 'tests/relatedVideoVirtualization.test.ts'
   workflow_dispatch:
 
 concurrency:
@@ -72,7 +78,7 @@ jobs:
           test -d node_modules/@capacitor/splash-screen/android
 
       - name: Run Web tab gesture regression checks
-        run: bun test tests/webTabGestureRegression.test.ts tests/bottomNavigationHybrid.test.ts tests/appViewportNavigationRegression.test.ts
+        run: bun test tests/webTabGestureRegression.test.ts tests/bottomNavigationHybrid.test.ts tests/appViewportNavigationRegression.test.ts tests/onePlayTabWebIntegration.test.ts tests/relatedVideoVirtualization.test.ts
 
       - name: Run fullscreen viewport regression checks
         run: bun test tests/videoFullscreenViewport.test.ts
