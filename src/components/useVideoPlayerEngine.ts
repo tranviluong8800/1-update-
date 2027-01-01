@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
+import type { MediaTrackItem } from '../services/mediaSearchService';
 import {
   _updateChannelTelemetry, getMediaPlayerState, markChannelPlaybackEnded,
   MediaPlayerState, nextVideoTrack, playVideoTrackList, subscribeMediaPlayerCommands,

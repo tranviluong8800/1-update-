@@ -16,7 +16,7 @@ assert.match(app, /activeTab === 'assistant'[^\n]*'block h-full min-h-0' : 'hidd
 assert.match(app, /activeTab === 'orders' \? 'block' : 'hidden'/, 'Sales tab wrapper must not overlap Web or Assistant.');
 
 // Video fullscreen and popup must relinquish their document/native window ownership on tab exit.
-assert.match(web, /if \(!isTabActive \|\| !playerState\.video\.currentTrack\) \{\s*setUnifiedVideoFullscreen\(false\);/,
+assert.match(web, /const hasCurrentVideoTrack = Boolean\(playerState\.video\.currentTrack\);[\s\S]*?if \(!isTabActive \|\| !hasCurrentVideoTrack\) \{\s*setUnifiedVideoFullscreen\(false\);/,
   'Leaving Web must synchronously request video fullscreen exit.');
 assert.match(web, /if \(assistantMovieSessionActive \|\| isTabActive\) return;[\s\S]*?setVideoPopupOpen\(false\);[\s\S]*?setUnifiedVideoFullscreen\(false\);/,
   'Leaving Web after an Assistant movie session must remove the floating and fullscreen video layers.');

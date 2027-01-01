@@ -34,15 +34,15 @@ assert.ok(stageMatch[1].includes('position: absolute !important;')
   'Generic fullscreen stage must retain its original black backing.');
 assert.ok(tabWeb.includes('vl-video-fullscreen-shell'),
   'TabWeb must continue to apply the fullscreen shell to the active player');
-const popupClass = tabWeb.match(/: videoPopupOpen\s*\?\s*'([^']+)'/);
-assert.ok(popupClass, 'The Popup button must have a dedicated floating-player layout.');
-assert.ok(popupClass[1].includes('fixed left-1/2 top-[46%]')
-  && popupClass[1].includes('w-[min(82vw,340px)]')
-  && popupClass[1].includes('max-h-[58dvh]')
-  && popupClass[1].includes('rounded-[20px]'),
-  'Popup must open as a bounded floating mini-player, not a full-screen panel.');
+const popupClass = tabWeb.match(/videoPopupCollapsed\s*\?\s*'([^']+)'/);
+assert.ok(popupClass, 'The collapsed Popup state must have a dedicated floating-player layout.');
+assert.ok(popupClass[1].includes('fixed bottom-24')
+  && popupClass[1].includes('w-[min(52vw,208px)]')
+  && popupClass[1].includes('max-w-[208px]')
+  && popupClass[1].includes('rounded-[16px]'),
+  'Collapsed Popup must open as a bounded floating mini-player, not a full-screen panel.');
 assert.doesNotMatch(popupClass[1], /inset-0|w-screen|h-\[100dvh\]/,
-  'Popup must never occupy the full app viewport.');
+  'Collapsed Popup must never occupy the full app viewport.');
 assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px))'),
   'The floating popup must remain draggable while preserving its centered anchor.');
 
