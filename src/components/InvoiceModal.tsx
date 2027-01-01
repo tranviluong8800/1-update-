@@ -550,18 +550,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     }
   };
 
-  // Prepare the expensive invoice raster during idle time, so Save JPG/PDF can
-  // reuse the cached canvas instead of starting html2canvas after the tap.
-  useEffect(() => {
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (!cancelled) void captureSheetCanvas().catch(() => undefined);
-    }, 500);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [captureSheetCacheKey]);
+  // Rasterize the invoice only after an explicit JPG/PDF save action.
+  // Avoid background html2canvas work while the user is previewing or closing the print screen.
 
   const handleSavePdf = async () => {
     if (savingPdf) return;
