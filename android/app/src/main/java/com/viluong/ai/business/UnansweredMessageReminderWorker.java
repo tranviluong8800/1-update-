@@ -21,6 +21,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
     public static final String KEY_APP_NAME = "app_name";
     public static final String KEY_SENDER = "sender";
     public static final String KEY_MESSAGE = "message";
+    public static final String KEY_MESSAGE_COUNT = "message_count";
     public static final String KEY_START_REPEAT = "start_repeat";
 
     private static final String CHANNEL_ID = "vl_proactive_work";
@@ -80,14 +81,21 @@ public final class UnansweredMessageReminderWorker extends Worker {
 
         String appName = getInputData().getString(KEY_APP_NAME);
         String sender = getInputData().getString(KEY_SENDER);
+        String conversationKey = getInputData().getString(KEY_NOTIFICATION_KEY);
+        int persistedCount = NotificationReaderService.getUnansweredMessageBatchCount(context, conversationKey);
+        int messageCount = Math.max(persistedCount, getInputData().getInt(KEY_MESSAGE_COUNT, 1));
+        if (messageCount <= 0) return Result.success();
         String cleanApp = appName == null || appName.trim().isEmpty() ? packageName : appName.trim();
         String cleanSender = sender == null ? "" : sender.trim();
         String displaySender = cleanSender.isEmpty() ? "người gửi chưa rõ" : cleanSender;
+        String countLabel = messageCount + " tin nhắn";
 
-        String title = "Nhắc lại tin nhắn chưa đọc";
-        String body = displaySender + " · " + cleanApp + ". Anh mở ứng dụng để kiểm tra tin nhắn.";
-        String speech = "Trợ lý AI Vĩ Lương Business phát hiện anh có tin nhắn "
-                + cleanApp + " từ " + displaySender + " chưa đọc. Anh kiểm tra giúp em nhé.";
+        String title = "Nhắc lại " + countLabel + " chưa xử lý";
+        String body = displaySender + " · " + cleanApp + " đã gửi " + countLabel
+                + ". Anh mở ứng dụng để kiểm tra và phản hồi.";
+        String speech = "Trợ lý AI Vĩ Lương Business phát hiện " + displaySender
+                + " trên " + cleanApp + " đã gửi " + countLabel
+                + " nhưng anh chưa xác nhận xử lý. Anh vui lòng kiểm tra nhé.";
 
         try {
             NotificationManager manager =
@@ -152,6 +160,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
                     .putString(KEY_APP_NAME, getInputData().getString(KEY_APP_NAME))
                     .putString(KEY_SENDER, getInputData().getString(KEY_SENDER))
                     .putString(KEY_MESSAGE, getInputData().getString(KEY_MESSAGE))
+                    .putInt(KEY_MESSAGE_COUNT, messageCount)
                     .putBoolean(KEY_START_REPEAT, false)
                     .build();
             androidx.work.PeriodicWorkRequest repeatRequest =
