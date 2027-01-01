@@ -1134,11 +1134,18 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           // then issue an explicit Play command. The Music player queues it if the
           // YouTube IFrame has not reported onReady yet.
           await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-          const playRequested = resumeMusic(false);
+          // A direct full-track URL has already been handed to NativeMusicPlaybackService
+          // by LiquidMediaPlayer. Do not race its ACTION_START with a second PLAY command;
+          // Media3 starts the queue itself and owns the lock-screen MediaSession.
+          const nativeMedia3Track = isNativeAndroid()
+            && Boolean(outcome.track?.fullTrackAudioUrl)
+            && /^https?:\/\//i.test(String(outcome.track?.fullTrackAudioUrl || ''));
+          const playRequested = nativeMedia3Track ? true : resumeMusic(false);
           console.info('[VL-MUSIC-AUTOPLAY]', {
             query, trackId: outcome.track?.id,
             sourceId: outcome.track?.sourceId,
             youtubeVideoId: outcome.track?.youtubeVideoId || null,
+            nativeMedia3Track,
             playRequested,
           });
         }
