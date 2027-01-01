@@ -1092,17 +1092,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   ]);
 
   const openMovieInApp = (query: string, url?: string): void => {
-    const cleanQuery = query.trim() || 'video';
-    setShowMiniBrowser(true);
-    onSetWebMediaPlayerVisible(false);
-    onNavigateTab('web');
-    window.setTimeout(() => {
-      const action = url
-        ? { type: 'open_url' as const, url, label: cleanQuery, speechReply: '', actionLabel: `Mở trong trình duyệt nội bộ: ${cleanQuery}` }
-        : { type: 'search' as const, query: cleanQuery, source: 'youtube' as const, speechReply: '', actionLabel: `Tìm video trong ứng dụng: ${cleanQuery}` };
-      const result = miniBrowserRef.current?.dispatchAction(action);
-      if (!result?.ok) showCapsuleNotice({ severity: 'warning', title: 'Chưa mở được trình duyệt nội bộ', message: 'Anh vào tab Web và mở lại kết quả video giúp em.' });
-    }, 120);
+    const cleanQuery = String(query || '').trim() || 'video';
+    // Movie recommendations use the same OnePlay route as voice commands.
+    // Only a verified direct media file URL is passed as the lookup request;
+    // ordinary watch/search URLs are resolved from the movie title instead.
+    const directMediaUrl = String(url || '').trim();
+    const directFile = /\.(mp4|m4v|mov|webm|m3u8|mpd)(?:[?#]|$)/i.test(directMediaUrl);
+    void runAssistantMediaRequest('movie', directFile ? directMediaUrl : cleanQuery, '', 'ai-action');
   };
 
   const runAssistantMediaRequest = async (
