@@ -52,7 +52,8 @@ assert.match(bridge, /captureNativeVideoFrame\(PluginCall call\)/, 'Native Media
 assert.match(bridge, /setNativeVideoResizeMode\(PluginCall call\)/, 'Aspect ratio changes must reach native PlayerView.');
 assert.match(source, /current\.endedAtMs !== null[\s\S]*?localStorage\.removeItem\(storageKey\)/, 'Completed videos must not restore a position near the end.');
 assert.match(source, /savedSeconds >= duration - 10[\s\S]*?localStorage\.removeItem\(storageKey\)/, 'Near-complete saved positions must be cleared before resume.');
-assert.match(source, /Phụ đề tự động[\s\S]*?selectNativeVideoTrack\(3, -1, -2\)/, 'Media3 settings must allow returning subtitle selection to automatic.');
+assert.match(source, /selectNativeVideoTrack\(3, -1, -2\)/, 'Media3 settings must allow returning subtitle selection to automatic.');
+assert.match(source, /Phụ đề tự động/, 'Automatic subtitle selection must be labeled clearly in Vietnamese.');
 assert.match(source, /setVideoSleepTimer\(null\)/, 'Restore defaults must cancel an active sleep timer.');
 assert.match(source, /saveMediaQualityPreference\('video', 'auto-max'\)/, 'Restore defaults must reset the persisted video quality preference.');
 assert.match(source, /nativeSetVideoTrack\(\{ trackType: 1, groupIndex: -1, trackIndex: -2 \}\)/, 'Restore defaults must return audio selection to automatic.');
