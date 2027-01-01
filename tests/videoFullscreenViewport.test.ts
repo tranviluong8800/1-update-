@@ -56,8 +56,11 @@ assert.ok(mainActivity.includes('setImmersiveVideoMode(boolean enabled'),
   'Android must still own immersive bars and orientation for fullscreen video.');
 const videoSurfaceSource = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
 assert.ok(videoSurfaceSource.includes('nativeSetImmersiveVideoMode(true)')
-  && videoSurfaceSource.includes('nativeSetVideoOrientation(\'landscape\')'),
-  'The single app-WebView player must retain native immersive fullscreen and landscape rotation.');
+  && videoSurfaceSource.includes("nativeSetVideoOrientation(lockLandscape ? 'landscape' : 'auto')")
+  && videoSurfaceSource.includes('nativeSetVideoKeepScreenOn(keepScreenOn)')
+  && tabWeb.includes('lockLandscape={videoLockLandscape}')
+  && tabWeb.includes('keepScreenOn={videoKeepScreenOn}'),
+  'The single app-WebView player must retain immersive fullscreen and synchronize the user-selected landscape and keep-awake settings.');
 assert.doesNotMatch(videoSurfaceSource, /vl-native-youtube-underlay-active|nativeYouTubeFullscreen/,
   'Fullscreen must not make the app WebView transparent to reveal a second YouTube WebView.');
 assert.ok(tabWeb.includes('singleWebViewYouTube: isNativeAndroid()')
