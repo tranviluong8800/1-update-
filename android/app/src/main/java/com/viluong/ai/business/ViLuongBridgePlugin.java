@@ -6870,17 +6870,31 @@ public class ViLuongBridgePlugin extends Plugin {
 
     private static JSONObject extractYouTubeInitialDataObject(String html) {
         if (html == null || html.isEmpty()) return null;
-        String[] markers = new String[]{"var ytInitialData = ", "window[\"ytInitialData\"] = "};
+        // YouTube changes the bootstrap assignment between app/web and desktop/mobile.
+        String[] markers = new String[]{
+            "var ytInitialData = ",
+            "window[\"ytInitialData\"] = ",
+            "window.ytInitialData = ",
+            "ytInitialData = ",
+            "ytInitialData="
+        };
         for (String marker : markers) {
-            int markerIndex = html.indexOf(marker);
-            if (markerIndex < 0) continue;
-            int jsonStart = html.indexOf('{', markerIndex + marker.length());
-            if (jsonStart < 0) continue;
-            int jsonEnd = findBalancedJsonEnd(html, jsonStart);
-            if (jsonEnd <= jsonStart) continue;
-            try {
-                return new JSONObject(html.substring(jsonStart, jsonEnd + 1));
-            } catch (Exception ignored) {
+            int searchFrom = 0;
+            while (searchFrom < html.length()) {
+                int markerIndex = html.indexOf(marker, searchFrom);
+                if (markerIndex < 0) break;
+                int jsonStart = html.indexOf('{', markerIndex + marker.length());
+                if (jsonStart < 0 || jsonStart - markerIndex > 512) {
+                    searchFrom = markerIndex + marker.length();
+                    continue;
+                }
+                int jsonEnd = findBalancedJsonEnd(html, jsonStart);
+                if (jsonEnd > jsonStart) {
+                    try {
+                        return new JSONObject(html.substring(jsonStart, jsonEnd + 1));
+                    } catch (Exception ignored) {}
+                }
+                searchFrom = markerIndex + marker.length();
             }
         }
         return null;
@@ -7040,12 +7054,18 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     /**
-     * Read the first search page only to obtain YouTube's real continuation token.
-     * A numeric ?page=2 parameter is not a YouTube pagination contract and can
-     * return the same first page repeatedly.
+     * Fetch the first real YouTube video-search page and its continuation state.
+     * InnerTube POST is the primary path; parsed ytInitialData is the fallback.
      */
-    private static String fetchInitialYouTubeContinuationState(String query) {
+    private static YouTubeSearchOutcome fetchYouTubeInitialRelatedPage(String query, int limit) {
+        YouTubeSearchOutcome htmlFallback = new YouTubeSearchOutcome();
         HttpURLConnection connection = null;
+        String html = "";
+        JSONObject initialData = null;
+        JSONObject clientContext = null;
+        String apiKey = "";
+        String clientVersion = "";
+        String visitorData = "";
         try {
             String encoded = URLEncoder.encode(query, "UTF-8");
             URL url = new URL(
@@ -7054,7 +7074,7 @@ public class ViLuongBridgePlugin extends Plugin {
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(9000);
-            connection.setReadTimeout(10000);
+            connection.setReadTimeout(12000);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty(
                 "User-Agent",
@@ -7062,64 +7082,175 @@ public class ViLuongBridgePlugin extends Plugin {
             );
             connection.setRequestProperty("Accept-Language", "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7");
             connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
-                Log.w(TAG, "YouTube initial continuation page HTTP " + status);
-                return "";
+                htmlFallback.errorMsg = "YouTube trang tìm kiếm trả về HTTP " + status + ".";
+                Log.w(TAG, htmlFallback.errorMsg);
+            } else {
+                html = readYouTubeResponseBody(connection, 3_500_000);
             }
-
-            String html = readYouTubeResponseBody(connection, 1_200_000);
-            JSONObject initialData = extractYouTubeInitialDataObject(html);
-            if (initialData == null) {
-                Log.w(TAG, "YouTube initial page did not contain ytInitialData.");
-                return "";
-            }
-
-            String continuation = findPrimaryYouTubeSearchContinuation(initialData);
-            JSONObject config = extractYouTubeConfigObject(html);
-            String apiKey = config != null
-                ? config.optString("INNERTUBE_API_KEY", "")
-                : extractYouTubeConfigString(html, "INNERTUBE_API_KEY");
-            String clientVersion = config != null
-                ? config.optString("INNERTUBE_CLIENT_VERSION", "")
-                : extractYouTubeConfigString(html, "INNERTUBE_CLIENT_VERSION");
-            String visitorData = config != null
-                ? config.optString("VISITOR_DATA", "")
-                : extractYouTubeConfigString(html, "VISITOR_DATA");
-            if (visitorData.isEmpty()) {
-                JSONObject responseContext = initialData.optJSONObject("responseContext");
-                if (responseContext != null) visitorData = responseContext.optString("visitorData", "");
-            }
-            JSONObject clientContext = config != null ? config.optJSONObject("INNERTUBE_CONTEXT") : null;
-            if (clientContext == null) {
-                JSONObject client = new JSONObject();
-                client.put("clientName", "WEB");
-                client.put("clientVersion", clientVersion);
-                client.put("hl", "vi");
-                client.put("gl", "VN");
-                if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
-                clientContext = new JSONObject();
-                clientContext.put("client", client);
-            }
-
-            if (continuation.isEmpty() || apiKey.isEmpty() || clientVersion.isEmpty()) {
-                Log.w(TAG, "YouTube continuation context incomplete: token="
-                    + !continuation.isEmpty() + " apiKey=" + !apiKey.isEmpty()
-                    + " clientVersion=" + !clientVersion.isEmpty());
-                return "";
-            }
-            return buildYouTubeContinuationState(
-                continuation, apiKey, clientVersion, visitorData, clientContext
-            );
         } catch (Exception error) {
-            Log.w(TAG, "Could not obtain YouTube continuation token", error);
-            return "";
+            htmlFallback.errorMsg = "Không đọc được trang khởi tạo YouTube: "
+                + (error.getMessage() != null ? error.getMessage() : "lỗi mạng");
+            Log.w(TAG, htmlFallback.errorMsg, error);
         } finally {
             if (connection != null) {
                 try { connection.disconnect(); } catch (Exception ignored) {}
             }
         }
+
+        if (!html.isEmpty()) {
+            initialData = extractYouTubeInitialDataObject(html);
+            JSONObject config = extractYouTubeConfigObject(html);
+            apiKey = config != null
+                ? config.optString("INNERTUBE_API_KEY", "")
+                : extractYouTubeConfigString(html, "INNERTUBE_API_KEY");
+            clientVersion = config != null
+                ? config.optString("INNERTUBE_CLIENT_VERSION", "")
+                : extractYouTubeConfigString(html, "INNERTUBE_CLIENT_VERSION");
+            visitorData = config != null
+                ? config.optString("VISITOR_DATA", "")
+                : extractYouTubeConfigString(html, "VISITOR_DATA");
+
+            if (initialData != null) {
+                collectVideoRenderersFromJson(initialData, htmlFallback.items,
+                    new HashSet<>(), Math.max(1, limit));
+                if (visitorData.isEmpty()) {
+                    JSONObject responseContext = initialData.optJSONObject("responseContext");
+                    if (responseContext != null) visitorData = responseContext.optString("visitorData", "");
+                }
+            }
+
+            if (config != null) clientContext = config.optJSONObject("INNERTUBE_CONTEXT");
+            if (clientContext == null && !clientVersion.isEmpty()) {
+                try {
+                    JSONObject client = new JSONObject();
+                    client.put("clientName", "WEB");
+                    client.put("clientVersion", clientVersion);
+                    client.put("hl", "vi");
+                    client.put("gl", "VN");
+                    if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
+                    clientContext = new JSONObject();
+                    clientContext.put("client", client);
+                } catch (Exception ignored) {}
+            }
+
+            String htmlToken = initialData == null ? "" : findPrimaryYouTubeSearchContinuation(initialData);
+            if (!htmlToken.isEmpty() && !apiKey.isEmpty() && !clientVersion.isEmpty()) {
+                htmlFallback.nextPageToken = buildYouTubeContinuationState(
+                    htmlToken, apiKey, clientVersion, visitorData, clientContext
+                );
+            }
+        }
+
+        if (!apiKey.isEmpty() && !clientVersion.isEmpty() && clientContext != null) {
+            YouTubeSearchOutcome innerTubePage = fetchYouTubeInitialInnerTubeSearchPage(
+                query, limit, apiKey, clientVersion, visitorData, clientContext
+            );
+            if (innerTubePage.items.length() > 0) {
+                if (innerTubePage.nextPageToken.isEmpty()) {
+                    innerTubePage.nextPageToken = htmlFallback.nextPageToken;
+                }
+                if (!innerTubePage.nextPageToken.isEmpty() || htmlFallback.items.length() == 0) {
+                    return innerTubePage;
+                }
+            }
+            if (htmlFallback.items.length() == 0 && htmlFallback.nextPageToken.isEmpty()) {
+                return innerTubePage;
+            }
+            Log.w(TAG, "YouTube InnerTube first-page request fell back to parsed HTML: "
+                + innerTubePage.errorMsg);
+        }
+
+        if (htmlFallback.items.length() > 0) {
+            if (htmlFallback.nextPageToken.isEmpty()) {
+                htmlFallback.errorMsg = "YouTube trả video nhưng không cấp continuation token cho trang kế tiếp.";
+            }
+            return htmlFallback;
+        }
+        if (apiKey.isEmpty() || clientVersion.isEmpty()) {
+            htmlFallback.errorMsg = "YouTube không cung cấp cấu hình InnerTube để phân trang (có thể trang bị giới hạn hoặc đổi mẫu HTML).";
+        } else if (htmlFallback.errorMsg.isEmpty()) {
+            htmlFallback.errorMsg = "Không trích xuất được video hoặc continuation token từ YouTube.";
+        }
+        return htmlFallback;
+    }
+
+    private static YouTubeSearchOutcome fetchYouTubeInitialInnerTubeSearchPage(
+        String query,
+        int limit,
+        String apiKey,
+        String clientVersion,
+        String visitorData,
+        JSONObject context
+    ) {
+        YouTubeSearchOutcome out = new YouTubeSearchOutcome();
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(
+                "https://www.youtube.com/youtubei/v1/search?key="
+                    + URLEncoder.encode(apiKey, "UTF-8") + "&prettyPrint=false"
+            );
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setConnectTimeout(9000);
+            connection.setReadTimeout(12000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Origin", "https://www.youtube.com");
+            connection.setRequestProperty("Referer", "https://www.youtube.com/");
+            connection.setRequestProperty("X-YouTube-Client-Name", "1");
+            connection.setRequestProperty("X-YouTube-Client-Version", clientVersion);
+            connection.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+            );
+            if (visitorData != null && !visitorData.isEmpty()) {
+                connection.setRequestProperty("X-Goog-Visitor-Id", visitorData);
+            }
+
+            JSONObject payload = new JSONObject();
+            payload.put("context", context);
+            payload.put("query", query);
+            payload.put("params", "EgIQAQ==");
+            byte[] requestBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(requestBytes);
+                output.flush();
+            }
+
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                out.errorMsg = "YouTube InnerTube tìm trang đầu trả về HTTP " + status + ".";
+                Log.w(TAG, out.errorMsg);
+                return out;
+            }
+
+            JSONObject response = new JSONObject(readYouTubeResponseBody(connection, 2_000_000));
+            collectVideoRenderersFromJson(response, out.items, new HashSet<>(), Math.max(1, limit));
+            String nextToken = findYouTubeContinuationToken(response);
+            if (!nextToken.isEmpty()) {
+                out.nextPageToken = buildYouTubeContinuationState(
+                    nextToken, apiKey, clientVersion, visitorData, context
+                );
+            }
+            if (out.items.length() == 0) {
+                out.errorMsg = "YouTube InnerTube không trả video cho từ khóa này.";
+            } else if (out.nextPageToken.isEmpty()) {
+                out.errorMsg = "YouTube trả video nhưng không có continuation token tiếp theo.";
+            }
+        } catch (Exception error) {
+            out.errorMsg = "Không tải được trang tìm kiếm InnerTube của YouTube: "
+                + (error.getMessage() != null ? error.getMessage() : "lỗi không xác định");
+            Log.w(TAG, out.errorMsg, error);
+        } finally {
+            if (connection != null) {
+                try { connection.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+        return out;
     }
 
     private static YouTubeSearchOutcome fetchYouTubeContinuationPage(String continuationState, int limit) {
@@ -7301,15 +7432,9 @@ public class ViLuongBridgePlugin extends Plugin {
         }
 
         BG_IO_EXECUTOR.execute(() -> {
-            String state = continuationToken.isEmpty()
-                ? fetchInitialYouTubeContinuationState(query)
-                : continuationToken;
-            YouTubeSearchOutcome res = state.isEmpty()
-                ? new YouTubeSearchOutcome()
-                : fetchYouTubeContinuationPage(state, limit);
-            if (state.isEmpty()) {
-                res.errorMsg = "Không lấy được continuation token từ YouTube.";
-            }
+            YouTubeSearchOutcome res = continuationToken.isEmpty()
+                ? fetchYouTubeInitialRelatedPage(query, limit)
+                : fetchYouTubeContinuationPage(continuationToken, limit);
             JSObject ret = new JSObject();
             ret.put("ok", res.items.length() > 0);
             ret.put("items", res.items);
