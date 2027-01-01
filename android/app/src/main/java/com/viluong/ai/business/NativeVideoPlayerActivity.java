@@ -222,7 +222,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                 }
                 @Override public boolean onScale(ScaleGestureDetector detector) {
                     if (playerView == null) return false;
-                    pinchScale = clampFloat(pinchScale * detector.getScaleFactor(), 1f, 3f);
+                    pinchScale = clampFloat(pinchScale * detector.getScaleFactor(), 0.5f, 3f);
                     playerView.setScaleX(pinchScale);
                     playerView.setScaleY(pinchScale);
                     showGestureHint("ZOOM  " + Math.round(pinchScale * 100f) + "%");
@@ -487,6 +487,12 @@ public final class NativeVideoPlayerActivity extends Activity {
             android.util.Log.w("VLNativeVideo", "External video intent did not contain a URI.");
             showGestureHint("Ứng dụng nguồn không gửi đường dẫn video");
             return;
+        }
+        // A newly opened local file starts at the natural fit scale.
+        pinchScale = 1f;
+        if (playerView != null) {
+            playerView.setScaleX(1f);
+            playerView.setScaleY(1f);
         }
 
         String requestedTitle = videoUri.getLastPathSegment();
