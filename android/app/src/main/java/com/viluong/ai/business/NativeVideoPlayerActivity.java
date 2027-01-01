@@ -102,6 +102,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     private boolean zoomMode = false;
     private boolean longPressActive = false;
     private boolean stopRequested = false;
+    private boolean handingOffToFloatingOverlay = false;
     private int gestureMode = 0; // 0 tap, 1 horizontal seek, 2 brightness, 3 volume, 4 long press
     private float downX;
     private float downY;
@@ -267,6 +268,18 @@ public final class NativeVideoPlayerActivity extends Activity {
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
         titleParams.setMargins(dp(8), 0, dp(6), 0);
         topBar.addView(titleView, titleParams);
+
+        TextView floating = button("Nổi");
+        floating.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        floating.setOnClickListener(v -> {
+            if (!FloatingBubbleService.showVideoOverlay(this)) {
+                showGestureHint("Cần cấp quyền hiển thị trên ứng dụng khác để mở video nổi");
+                return;
+            }
+            handingOffToFloatingOverlay = true;
+            finish();
+        });
+        topBar.addView(floating);
 
         TextView quality = button("Chất lượng");
         quality.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -961,7 +974,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         // video frames in the background. Explicit close and Recents removal
         // still stop the shared session.
         if (!isChangingConfigurations() && !isInPictureInPictureMode()) {
-            if (isFinishing()) {
+            if (isFinishing() && !handingOffToFloatingOverlay) {
                 stopSharedSession();
             }
             if (playerView != null) playerView.setPlayer(null);

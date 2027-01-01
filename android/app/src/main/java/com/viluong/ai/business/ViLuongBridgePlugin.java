@@ -7612,6 +7612,7 @@ public class ViLuongBridgePlugin extends Plugin {
     public static void emitNativeVideoActivityActive(boolean active) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst == null) return;
+        if (!active && FloatingBubbleService.isVideoOverlayVisible()) return;
         Activity activity = inst.getActivity();
         if (active && activity != null) {
             Runnable suspend = () -> {

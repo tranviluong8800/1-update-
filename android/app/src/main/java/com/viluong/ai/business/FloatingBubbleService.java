@@ -13,6 +13,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -48,7 +49,16 @@ import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
+
+import androidx.media3.common.Player;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.PlayerView;
+
+import com.google.common.util.concurrent.ListenableFuture;
 
 import java.text.Normalizer;
 import java.text.SimpleDateFormat;
@@ -110,6 +120,10 @@ public class FloatingBubbleService extends Service {
         "com.viluong.ai.business.BUBBLE_DISMISS";
     public static final String ACTION_SHOW_MACHINE_PAYMENT_ALERT =
         "com.viluong.ai.business.BUBBLE_SHOW_MACHINE_PAYMENT_ALERT";
+    public static final String ACTION_SHOW_VIDEO_OVERLAY =
+        "com.viluong.ai.business.BUBBLE_SHOW_VIDEO_OVERLAY";
+    public static final String ACTION_HIDE_VIDEO_OVERLAY =
+        "com.viluong.ai.business.BUBBLE_HIDE_VIDEO_OVERLAY";
 
     private static final String EXTRA_PAYMENT_NOTIFICATION_ID = "payment_notification_id";
     private static final String EXTRA_PAYMENT_PROFILE_ID = "payment_profile_id";
@@ -183,6 +197,31 @@ public class FloatingBubbleService extends Service {
     private int paymentSavedWindowY;
     private int[] paymentSavedChildVisibility = new int[0];
 
+    // Floating video reuses the existing MediaSession; it never creates another ExoPlayer.
+    private FrameLayout videoOverlayRoot;
+    private PlayerView videoOverlayPlayerView;
+    private LinearLayout videoOverlayPanel;
+    private TextView videoOverlayPlayButton;
+    private SeekBar videoOverlaySeekBar;
+    private WindowManager.LayoutParams videoOverlayLayoutParams;
+    private MediaController videoOverlayController;
+    private ListenableFuture<MediaController> videoOverlayControllerFuture;
+    private boolean videoOverlayScrubbing = false;
+    private final Player.Listener videoOverlayPlayerListener = new Player.Listener() {
+        @Override public void onIsPlayingChanged(boolean isPlaying) {
+            if (videoOverlayPlayButton != null) videoOverlayPlayButton.setText(isPlaying ? "Ⅱ" : "▶");
+        }
+        @Override public void onPlaybackStateChanged(int state) { updateVideoOverlayProgressOnMain(); }
+        @Override public void onEvents(Player player, Player.Events events) { updateVideoOverlayProgressOnMain(); }
+    };
+    private final Runnable videoOverlayProgressTicker = new Runnable() {
+        @Override public void run() {
+            if (videoOverlayRoot == null) return;
+            updateVideoOverlayProgressOnMain();
+            mainHandler.postDelayed(this, 700L);
+        }
+    };
+
     private Runnable silenceTimeoutRunnable;
     private Runnable processingWatchdogRunnable;
     private Runnable bridgeAckTimeoutRunnable;
@@ -210,6 +249,38 @@ public class FloatingBubbleService extends Service {
 
     public static boolean isOverlayVisible() {
         return overlayAttached && activeService != null;
+    }
+
+    public static boolean isVideoOverlayVisible() {
+        FloatingBubbleService service = activeService;
+        return service != null && service.videoOverlayRoot != null;
+    }
+
+    /** Show the compact video window using the one existing Media3 session. */
+    public static boolean showVideoOverlay(Context context) {
+        if (context == null || !canDrawOverlaySafely(context)) return false;
+        Context app = context.getApplicationContext();
+        FloatingBubbleService service = activeService;
+        if (service != null && service.mainHandler != null) {
+            service.mainHandler.post(service::showVideoOverlayOnMain);
+            return true;
+        }
+        try {
+            Intent intent = new Intent(app, FloatingBubbleService.class);
+            intent.setAction(ACTION_SHOW_VIDEO_OVERLAY);
+            app.startService(intent);
+            return true;
+        } catch (Throwable error) {
+            Log.e(TAG, "Could not start existing overlay service for floating video", error);
+            return false;
+        }
+    }
+
+    public static void hideVideoOverlay() {
+        FloatingBubbleService service = activeService;
+        if (service != null && service.mainHandler != null) {
+            service.mainHandler.post(service::removeVideoOverlayOnMain);
+        }
     }
 
     /** Hide the assistant bubble while the in-app media player owns fullscreen. */
@@ -715,6 +786,12 @@ public class FloatingBubbleService extends Service {
                     notificationId, profileId, packageName, appName, sender, message, bankSource
             ));
 
+        } else if (ACTION_SHOW_VIDEO_OVERLAY.equals(action)) {
+            mainHandler.post(this::showVideoOverlayOnMain);
+
+        } else if (ACTION_HIDE_VIDEO_OVERLAY.equals(action)) {
+            mainHandler.post(this::removeVideoOverlayOnMain);
+
         } else if (ACTION_UPDATE_STATE.equals(action)) {
             long sid = intent.getLongExtra(EXTRA_SESSION_ID, 0L);
             String st = intent.getStringExtra(EXTRA_STATE);
@@ -738,6 +815,7 @@ public class FloatingBubbleService extends Service {
         // A superseded instance must never clear the active owner's session,
         // microphone or overlay flags during a rapid service restart.
         if (activeService == this) {
+            removeVideoOverlayOnMain();
             cancelAllSessionTimersOnMain();
             cancelResumeWakeTimerOnMain();
 
@@ -2808,6 +2886,235 @@ public class FloatingBubbleService extends Service {
             trashDropTarget = null;
             trashDropTargetAttached = false;
         }
+    }
+
+
+    // -------------------------------------------------------------------------
+    // Compact floating video window (shared Media3 session; no second player)
+    // -------------------------------------------------------------------------
+
+    private void showVideoOverlayOnMain() {
+        if (videoOverlayRoot != null) {
+            videoOverlayRoot.setVisibility(View.VISIBLE);
+            videoOverlayRoot.bringToFront();
+            return;
+        }
+        if (windowManager == null || !canDrawOverlaySafely(this)) {
+            Log.w(TAG, "Floating video overlay unavailable: overlay permission missing.");
+            return;
+        }
+
+        FrameLayout root = new FrameLayout(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(8), dp(7), dp(8), dp(7));
+        GradientDrawable glass = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0xF02C568D, 0xF027285B, 0xF0141B35}
+        );
+        glass.setCornerRadius(dp(18));
+        glass.setStroke(dp(1), 0xCC9CCBFF);
+        panel.setBackground(glass);
+        panel.setElevation(dp(18));
+        root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(this);
+        title.setText("VĨ LƯƠNG  ·  VIDEO");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setSingleLine(true);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(30), 1f));
+        TextView close = new TextView(this);
+        close.setText("✕");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        close.setGravity(Gravity.CENTER);
+        close.setBackground(makeVideoOverlayButtonBackground());
+        header.addView(close, new LinearLayout.LayoutParams(dp(34), dp(30)));
+        panel.addView(header);
+        header.setOnTouchListener(new View.OnTouchListener() {
+            private int startX, startY;
+            private float rawX, rawY;
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                if (videoOverlayLayoutParams == null || videoOverlayRoot == null) return false;
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    startX = videoOverlayLayoutParams.x;
+                    startY = videoOverlayLayoutParams.y;
+                    rawX = event.getRawX();
+                    rawY = event.getRawY();
+                    return true;
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    DisplayMetrics dm = getResources().getDisplayMetrics();
+                    videoOverlayLayoutParams.x = Math.max(dp(4), Math.min(dm.widthPixels - dp(300),
+                        startX + Math.round(event.getRawX() - rawX)));
+                    videoOverlayLayoutParams.y = Math.max(dp(32), Math.min(dm.heightPixels - dp(220),
+                        startY + Math.round(event.getRawY() - rawY)));
+                    try { windowManager.updateViewLayout(videoOverlayRoot, videoOverlayLayoutParams); }
+                    catch (Throwable ignored) {}
+                    return true;
+                }
+                return event.getActionMasked() == MotionEvent.ACTION_UP
+                    || event.getActionMasked() == MotionEvent.ACTION_CANCEL;
+            }
+        });
+        close.setOnClickListener(v -> removeVideoOverlayOnMain());
+
+        PlayerView playerView = new PlayerView(this);
+        playerView.setUseController(false);
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        playerView.setBackgroundColor(Color.BLACK);
+        panel.addView(playerView, new LinearLayout.LayoutParams(-1, dp(158)));
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(0, dp(3), 0, 0);
+        TextView play = new TextView(this);
+        play.setText("▶");
+        play.setTextColor(Color.WHITE);
+        play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        play.setGravity(Gravity.CENTER);
+        play.setBackground(makeVideoOverlayButtonBackground());
+        controls.addView(play, new LinearLayout.LayoutParams(dp(38), dp(32)));
+        SeekBar seek = new SeekBar(this);
+        seek.setMax(1000);
+        LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        seekParams.leftMargin = dp(5);
+        controls.addView(seek, seekParams);
+        panel.addView(controls);
+
+        play.setOnClickListener(v -> {
+            MediaController controller = videoOverlayController;
+            if (controller == null) return;
+            if (controller.isPlaying()) controller.pause();
+            else controller.play();
+        });
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {}
+            @Override public void onStartTrackingTouch(SeekBar bar) { videoOverlayScrubbing = true; }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                MediaController controller = videoOverlayController;
+                if (controller != null && controller.getDuration() > 0L) {
+                    controller.seekTo(controller.getDuration() * bar.getProgress() / 1000L);
+                }
+                videoOverlayScrubbing = false;
+                updateVideoOverlayProgressOnMain();
+            }
+        });
+
+        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+            dp(292), dp(218), type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.TOP | Gravity.START;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        params.x = Math.max(dp(4), dm.widthPixels - dp(304));
+        params.y = dp(120);
+
+        try {
+            windowManager.addView(root, params);
+            videoOverlayRoot = root;
+            videoOverlayPanel = panel;
+            videoOverlayPlayerView = playerView;
+            videoOverlayPlayButton = play;
+            videoOverlaySeekBar = seek;
+            videoOverlayLayoutParams = params;
+            connectVideoOverlayControllerOnMain();
+            mainHandler.removeCallbacks(videoOverlayProgressTicker);
+            mainHandler.post(videoOverlayProgressTicker);
+            root.setAlpha(0f);
+            root.animate().alpha(1f).setDuration(180L).start();
+        } catch (Throwable error) {
+            Log.e(TAG, "Could not attach floating video overlay", error);
+            removeVideoOverlayOnMain();
+        }
+    }
+
+    private GradientDrawable makeVideoOverlayButtonBackground() {
+        GradientDrawable shape = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFF3984D8, 0xFF563CC0});
+        shape.setCornerRadius(dp(12));
+        shape.setStroke(dp(1), 0x99D8EDFF);
+        return shape;
+    }
+
+    private void connectVideoOverlayControllerOnMain() {
+        if (videoOverlayRoot == null || videoOverlayPlayerView == null) return;
+        SessionToken token = new SessionToken(this,
+            new ComponentName(this, NativeMusicPlaybackService.class));
+        ListenableFuture<MediaController> future =
+            new MediaController.Builder(this, token).buildAsync();
+        videoOverlayControllerFuture = future;
+        future.addListener(() -> mainHandler.post(() -> {
+            if (videoOverlayRoot == null || future.isCancelled()) {
+                MediaController.releaseFuture(future);
+                return;
+            }
+            try {
+                MediaController controller = future.get();
+                videoOverlayController = controller;
+                videoOverlayPlayerView.setPlayer(controller);
+                controller.addListener(videoOverlayPlayerListener);
+                updateVideoOverlayProgressOnMain();
+            } catch (Throwable error) {
+                Log.e(TAG, "Floating video could not connect to the shared Media3 session", error);
+                removeVideoOverlayOnMain();
+            }
+        }), Runnable::run);
+    }
+
+    private void updateVideoOverlayProgressOnMain() {
+        MediaController controller = videoOverlayController;
+        SeekBar seek = videoOverlaySeekBar;
+        if (controller == null || seek == null || videoOverlayScrubbing) return;
+        long duration = controller.getDuration();
+        long position = controller.getCurrentPosition();
+        if (duration > 0L && duration != androidx.media3.common.C.TIME_UNSET) {
+            seek.setProgress((int) Math.max(0L, Math.min(1000L, position * 1000L / duration)));
+        } else {
+            seek.setProgress(0);
+        }
+        if (videoOverlayPlayButton != null) {
+            videoOverlayPlayButton.setText(controller.isPlaying() ? "Ⅱ" : "▶");
+        }
+    }
+
+    private void removeVideoOverlayOnMain() {
+        mainHandler.removeCallbacks(videoOverlayProgressTicker);
+        PlayerView view = videoOverlayPlayerView;
+        MediaController controller = videoOverlayController;
+        videoOverlayPlayerView = null;
+        videoOverlayController = null;
+        if (controller != null) {
+            try { controller.removeListener(videoOverlayPlayerListener); } catch (Throwable ignored) {}
+        }
+        if (view != null) {
+            try { view.setPlayer(null); } catch (Throwable ignored) {}
+        }
+        FrameLayout root = videoOverlayRoot;
+        videoOverlayRoot = null;
+        videoOverlayPanel = null;
+        videoOverlayPlayButton = null;
+        videoOverlaySeekBar = null;
+        videoOverlayLayoutParams = null;
+        if (root != null && windowManager != null) {
+            try { if (root.isAttachedToWindow()) windowManager.removeViewImmediate(root); }
+            catch (Throwable ignored) {}
+        }
+        ListenableFuture<MediaController> future = videoOverlayControllerFuture;
+        videoOverlayControllerFuture = null;
+        if (future != null) {
+            try { MediaController.releaseFuture(future); } catch (Throwable ignored) {}
+        }
+        if (root != null) ViLuongBridgePlugin.emitNativeVideoActivityActive(false);
     }
 
     private void removeOverlayImmediatelyOnMain() {
