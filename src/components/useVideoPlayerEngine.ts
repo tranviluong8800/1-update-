@@ -41,6 +41,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const nativeYouTubeSnapshotRef = useRef({ ready: false, playing: false, currentTime: 0, duration: 0, playbackRate: 1, playbackRates: [1] as number[], qualityLevels: [] as string[], quality: 'auto', playerState: -1 });
   const configRef = useRef({ savedVolume, videoMuted, videoPlaybackRate });
   configRef.current = { savedVolume, videoMuted, videoPlaybackRate };
+  const playbackOptionsRef = useRef({ repeatCurrentVideo, autoPlayNext });
+  playbackOptionsRef.current = { repeatCurrentVideo, autoPlayNext };
   activeTrackRef.current = playerState.video.currentTrack;
   isPlayingRef.current = playerState.video.isPlaying;
 
@@ -237,11 +239,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 isPlayingRef.current = false;
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const current = getMediaPlayerState().video;
-                if (repeatCurrentVideo && playerRef.current) {
+                if (playbackOptionsRef.current.repeatCurrentVideo && playerRef.current) {
                   playerRef.current.seekTo(0, true);
                   playerRef.current.playVideo();
                   _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, currentTimeSec: 0, endedAtMs: null });
-                } else if (autoPlayNext && current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
+                } else if (playbackOptionsRef.current.autoPlayNext && current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
                   _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
                   nextVideoTrack();
                 } else markChannelPlaybackEnded('video');
