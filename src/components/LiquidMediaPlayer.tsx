@@ -830,6 +830,16 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
                 const commitPausedState = () => {
                   if (isNativeAndroid()) {
+                    // Ignore a delayed PAUSED callback if a newer Play already
+                    // returned this same iframe to PLAYING before the grace check.
+                    try {
+                      if (e.target.getPlayerState() === 1) {
+                        nativeMusicYoutubeLeaseRef.current = true;
+                        void nativeSetWebViewMediaPlaybackActive(true);
+                        publishNativeMusicSession(true);
+                        return;
+                      }
+                    } catch { /* Fall through to the paused state when player state is unavailable. */ }
                     nativeMusicYoutubeLeaseRef.current = false;
                     void nativeSetWebViewMediaPlaybackActive(false);
                     publishNativeMusicSession(false);
