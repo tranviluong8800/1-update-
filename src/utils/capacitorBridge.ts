@@ -3072,12 +3072,15 @@ export async function nativeSetBrowserBackgroundMediaEnabled(enabled: boolean): 
   }
 }
 
-export async function nativeSetWebViewMediaPlaybackActive(playing: boolean): Promise<void> {
-  if (!isNativeAndroid() || !ViLuongBridge?.setWebViewMediaPlaybackActive) return;
+export async function nativeSetWebViewMediaPlaybackActive(playing: boolean): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  if (!ViLuongBridge?.setWebViewMediaPlaybackActive) return false;
   try {
-    await ViLuongBridge.setWebViewMediaPlaybackActive({ playing });
+    const result = await ViLuongBridge.setWebViewMediaPlaybackActive({ playing });
+    return Boolean(result?.ok && (!playing || result.gesturePolicyApplied === true));
   } catch (error) {
     console.warn('[VLWebViewMedia] Could not update background playback state:', error);
+    return false;
   }
 }
 
