@@ -740,10 +740,17 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               const blockedTrackId = current.currentTrack?.id;
               const generation = current.engineGeneration;
               if (autoplayBlockedRetryGenerationRef.current === generation) {
+                if (nativePlaybackLeaseActive) {
+                  nativePlaybackLeaseActive = false;
+                  void nativeSetWebViewMediaPlaybackActive(false);
+                }
+                console.error('[VL-VIDEO-TRACE] autoplay_blocked_after_retry', {
+                  trackId: blockedTrackId, videoId: track.youtubeVideoId, generation,
+                });
                 _updateChannelTelemetry('video', {
                   isPlaying: false,
                   isLoading: false,
-                  errorMessage: 'YouTube đã chặn tự phát trong WebView. Anh chạm nút Phát một lần để xác nhận phiên phát.',
+                  errorMessage: 'YouTube đã chặn cả lần tự phát thử lại. Anh chạm nút Phát một lần để xác nhận.',
                 });
                 return;
               }
@@ -847,7 +854,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               lifecycleResumeGenerationRef.current += 1;
               pauseRequestedByCommandRef.current = false;
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
-              if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
+              if (nativePlaybackLeaseActive) {
+                nativePlaybackLeaseActive = false;
+                void nativeSetWebViewMediaPlaybackActive(false);
+              } else if (isNativeAndroid() && singleWebViewYouTube) {
+                void nativeSetWebViewMediaPlaybackActive(false);
+              }
               const error = new Error('YouTube IFrame playback error code ' + String(errorCode));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
               audioTaskManager.notifyMediaPlaybackState(false, false);
