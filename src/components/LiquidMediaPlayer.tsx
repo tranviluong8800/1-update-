@@ -413,7 +413,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           durationSec: Number(item.durationSec),
         }));
       const nativeIndex = Math.max(0, nativeQueue.findIndex((item) => item.id === track.id));
-      nativeMusicTrackIdRef.current = track.id;
+      let nativeSessionReady = false;
+      nativeMusicTrackIdRef.current = null;
+      // Publish the replacement identity before registering the controller so
+      // the previous track's stopAndRelease can still detect a true replacement.
       nativeMusicControllerTrackId = track.id;
       setMusicAvailableQualities([]);
       setMusicQualityNote('Đang phát bằng Native Music Player · Media3 Foreground Service · Android MediaSession (hỗ trợ phát nền).');
@@ -421,9 +424,19 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       const nativeController: MediaPlaybackController = {
         kind: 'music',
         isPlaying: () => isMusicPlayingRef.current,
-        pauseForInterrupt: () => { void nativeControlMusicPlayback('pause', { byUser: false }); },
-        resumeFromInterrupt: () => { void nativeControlMusicPlayback('play', { byUser: false }); },
-        applyEffectiveVolume: (value) => { void nativeControlMusicPlayback('volume', { volume: Math.max(0, Math.min(100, Math.round(value))), byUser: false }); },
+        pauseForInterrupt: () => {
+          if (nativeSessionReady) void nativeControlMusicPlayback('pause', { byUser: false });
+        },
+        resumeFromInterrupt: () => {
+          if (nativeSessionReady) void nativeControlMusicPlayback('play', { byUser: false });
+        },
+        // registerMediaController synchronizes volume immediately. Do not launch
+        // a foreground MediaSessionService with an empty queue before ACTION_START.
+        // ACTION_START already receives the effective output volume.
+        applyEffectiveVolume: (value) => {
+          if (!nativeSessionReady) return;
+          void nativeControlMusicPlayback('volume', { volume: Math.max(0, Math.min(100, Math.round(value))), byUser: false });
+        },
         stopAndRelease: () => {
           // React may remount the visible player while the native service keeps playing.
           // Replacing the bridge controller for the same track must not stop that session.
@@ -449,6 +462,11 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         if (existing?.active && existing.trackId === track.id) {
           _applyNativeMusicState(existing);
           nativeMusicTrackIdRef.current = track.id;
+          nativeSessionReady = true;
+          void nativeControlMusicPlayback('volume', {
+            volume: Math.max(0, Math.min(100, Math.round(audioTaskManager.getEffectiveMediaVolume()))),
+            byUser: false,
+          });
           return;
         }
         const result = await nativeStartMusicPlayback({
@@ -472,6 +490,14 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
             severity: 'error',
             title: 'Không bật được nhạc nền',
             message: result.error || 'Android không cho khởi chạy dịch vụ phát nhạc nền.',
+          });
+        } else {
+          nativeSessionReady = true;
+          nativeMusicTrackIdRef.current = track.id;
+          nativeMusicControllerTrackId = track.id;
+          void nativeControlMusicPlayback('volume', {
+            volume: Math.max(0, Math.min(100, Math.round(audioTaskManager.getEffectiveMediaVolume()))),
+            byUser: false,
           });
         }
       })();

@@ -1120,7 +1120,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         console.info('[VL-MEDIA-REQUEST-START]', context);
         setLoading(true);
         onSetAssistantMediaSafeMode(false);
-        stopMusicCompletely();
+        pauseMedia(false);
         setActiveEmbed(null);
         setShowMiniBrowser(true);
         onSetWebMediaPlayerVisible(true);
@@ -1208,7 +1208,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
       onSetAssistantMediaSafeMode(false);
-      stopMusicCompletely();
+      pauseMedia(false);
       setActiveEmbed(null);
       setShowMiniBrowser(false);
       onSetWebMediaPlayerVisible(true);
@@ -4285,7 +4285,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               <span className="text-[10px] font-extrabold tracking-wide app-text-muted">NỘI DUNG ĐÃ PHÁT · CHẠM ĐỂ MỞ LẠI</span>
             </div>
             {mediaSnapshot.video.currentTrack && (
-              <button type="button" onClick={() => resumeVideo(true)}
+              <button type="button" onClick={() => {
+                  onSetAssistantMediaSafeMode(false);
+                  onSetWebMediaPlayerVisible(true);
+                  setShowMiniBrowser(false);
+                  onNavigateTab('web', { assistantMovieSession: true });
+                  resumeVideo(true);
+                }}
                 className="flex w-full items-center gap-3 rounded-xl border border-white/70 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:border-white/10 dark:bg-slate-800/55">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-700 text-white shadow-md"><Film className="h-5 w-5" /></span>
                 <span className="min-w-0 flex-1">
@@ -4296,7 +4302,14 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               </button>
             )}
             {mediaSnapshot.music.currentTrack && (
-              <button type="button" onClick={() => resumeMusic(true)}
+              <button type="button" onClick={() => {
+                  onSetAssistantMediaSafeMode(false);
+                  onSetWebMediaPlayerVisible(true);
+                  setShowMiniBrowser(true);
+                  onNavigateTab('web');
+                  setMediaViewMode('mini');
+                  resumeMusic(true);
+                }}
                 className="flex w-full items-center gap-3 rounded-xl border border-white/70 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:border-white/10 dark:bg-slate-800/55">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-md"><Music2 className="h-5 w-5" /></span>
                 <span className="min-w-0 flex-1">

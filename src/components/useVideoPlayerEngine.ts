@@ -100,7 +100,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         || (!track.youtubeVideoId && !track.directPlaybackUrl)) {
       stopEngine(); resumeSnapshotRef.current = null; return;
     }
-    if (playerState.activeChannel !== 'video') { stopEngine(); return; }
+    if (playerState.activeChannel !== 'video' && !playerRef.current && !directNativeVideoRef.current) return;
 
     // A new playlist request (including asking the Assistant to open the same
     // movie again) increments engineGeneration. Never reuse the previous session's
@@ -126,6 +126,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (isNativeAndroid() && track.directPlaybackUrl) {
       let cancelled = false;
       directNativeVideoRef.current = true;
+      pendingPlaybackCommandRef.current = null;
       const nativeController: MediaPlaybackController = {
         kind: 'movie',
         isPlaying: () => getMediaPlayerState().video.isPlaying,
@@ -163,7 +164,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           const latest = getMediaPlayerState();
           // Never let an old hook cleanup STOP a replacement video session.
           if (latest.video.currentTrack?.id === track.id && latest.activeChannel !== 'video') {
-            void nativeControlVideoPlayback('stop', { byUser: false });
+            void nativeControlVideoPlayback('pause', { byUser: false });
           }
         }
       };
@@ -698,7 +699,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       audioTaskManager.unregisterMediaController(controller);
       stopEngine();
     };
-  }, [enabled, singleWebViewYouTube, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
+  }, [enabled, singleWebViewYouTube, playerState.video.engineGeneration, retryVersion]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -813,7 +814,15 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (command.type === 'pause') clearAutoplayRetryTimers();
       pendingPlaybackCommandRef.current = command.type;
       audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
-      if (!playerRef.current || !readyRef.current) return;
+      if (!playerRef.current || !readyRef.current) {
+        // TabWeb may mount only after a saved video card is tapped. Request
+        // an engine mount on demand instead of dropping the Resume command.
+        if (command.type === 'play' && getMediaPlayerState().activeChannel === 'video'
+            && !playerRef.current) {
+          setRetryVersion((version) => version + 1);
+        }
+        return;
+      }
       pendingPlaybackCommandRef.current = null;
       if (command.type === 'play') {
         const playGeneration = ++lifecycleResumeGenerationRef.current;

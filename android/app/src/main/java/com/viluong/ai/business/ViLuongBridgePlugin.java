@@ -2230,13 +2230,32 @@ public class ViLuongBridgePlugin extends Plugin {
         Double volumeValue = call.getDouble("volume", 100.0);
         intent.putExtra("volume", volumeValue != null ? volumeValue.floatValue() : 100.0f);
         try {
-            if ("stop".equalsIgnoreCase(action)) {
-                getContext().startService(intent);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                getContext().startForegroundService(intent);
-            } else {
-                getContext().startService(intent);
+            if (!NativeMusicPlaybackService.isServiceRunning()) {
+                SharedPreferences prefs = getContext().getSharedPreferences("vl_native_music_state", Context.MODE_PRIVATE);
+                SharedPreferences.Editor edit = prefs.edit();
+                if ("pause".equalsIgnoreCase(action)) {
+                    edit.putBoolean("wants_play", false).putBoolean("is_playing", false);
+                    if (Boolean.TRUE.equals(call.getBoolean("byUser", false))) edit.putBoolean("user_paused", true);
+                } else if ("volume".equalsIgnoreCase(action)) {
+                    edit.putFloat("volume", volumeValue != null ? volumeValue.floatValue() : 100.0f);
+                } else if ("seek".equalsIgnoreCase(action)) {
+                    edit.putLong("position_ms", Math.max(0L, call.getLong("positionMs", 0L)));
+                } else if ("stop".equalsIgnoreCase(action)) {
+                    edit.clear().putBoolean("explicitly_stopped", true)
+                        .putBoolean("wants_play", false).putBoolean("is_playing", false)
+                        .putBoolean("user_paused", false).putString("channel", "music");
+                } else {
+                    JSObject ret = new JSObject(); ret.put("ok", false);
+                    ret.put("error", "Native Music service chưa có phiên phát đang hoạt động.");
+                    call.resolve(ret); return;
+                }
+                edit.apply();
+                JSObject ret = new JSObject(); ret.put("ok", true); ret.put("deferred", true);
+                call.resolve(ret); return;
             }
+            // The existing MediaSessionService is already foreground. Deliver
+            // controls without requesting another foreground-service promotion.
+            getContext().startService(intent);
             JSObject ret = new JSObject(); ret.put("ok", true); call.resolve(ret);
         } catch (Throwable error) {
             JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);
@@ -2256,13 +2275,30 @@ public class ViLuongBridgePlugin extends Plugin {
         Double volumeValue = call.getDouble("volume", 100.0);
         intent.putExtra("volume", volumeValue != null ? volumeValue.floatValue() : 100.0f);
         try {
-            if ("stop".equalsIgnoreCase(action)) {
-                getContext().startService(intent);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                getContext().startForegroundService(intent);
-            } else {
-                getContext().startService(intent);
+            if (!NativeVideoPlaybackService.isServiceRunning()) {
+                SharedPreferences prefs = getContext().getSharedPreferences("vl_native_video_state", Context.MODE_PRIVATE);
+                SharedPreferences.Editor edit = prefs.edit();
+                if ("pause".equalsIgnoreCase(action)) {
+                    edit.putBoolean("wants_play", false).putBoolean("is_playing", false);
+                    if (Boolean.TRUE.equals(call.getBoolean("byUser", false))) edit.putBoolean("user_paused", true);
+                } else if ("volume".equalsIgnoreCase(action)) {
+                    edit.putFloat("volume", volumeValue != null ? volumeValue.floatValue() : 100.0f);
+                } else if ("seek".equalsIgnoreCase(action)) {
+                    edit.putLong("position_ms", Math.max(0L, call.getLong("positionMs", 0L)));
+                } else if ("stop".equalsIgnoreCase(action)) {
+                    edit.clear().putBoolean("explicitly_stopped", true)
+                        .putBoolean("wants_play", false).putBoolean("is_playing", false)
+                        .putBoolean("user_paused", false).putString("channel", "video");
+                } else {
+                    JSObject ret = new JSObject(); ret.put("ok", false);
+                    ret.put("error", "Native Video service chưa có phiên phát đang hoạt động.");
+                    call.resolve(ret); return;
+                }
+                edit.apply();
+                JSObject ret = new JSObject(); ret.put("ok", true); ret.put("deferred", true);
+                call.resolve(ret); return;
             }
+            getContext().startService(intent);
             JSObject ret = new JSObject(); ret.put("ok", true); call.resolve(ret);
         } catch (Throwable error) {
             JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);

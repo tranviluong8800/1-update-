@@ -127,4 +127,16 @@ assert.ok(!bubbleMusicBlock.includes('launchMusicPlaybackNative'), 'Floating bub
 assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
 assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
 assert.ok(videoEngine.includes('nativeControlVideoPlayback') && !videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video controls only its own service and cannot stop or pause music.');
+assert.ok(!assistant.slice(assistant.indexOf('const runAssistantMediaRequest = async ('), assistant.indexOf('\n  const speakAndGlow')).includes('stopMusicCompletely()'),
+  'Assistant media requests must pause the previous channel instead of clearing both saved playback sessions.');
+assert.ok(assistant.includes("onNavigateTab('web', { assistantMovieSession: true })") && assistant.includes('resumeVideo(true)'),
+  'The saved-video card must reopen the Web player before sending Resume.');
+assert.ok(videoEngine.includes('playerState.video.engineGeneration, retryVersion]') && !videoEngine.includes('playerState.video.engineGeneration, playerState.activeChannel, retryVersion]'),
+  'Changing the active media channel must not tear down the paused video engine.');
+assert.ok(musicPlayer.includes('if (!nativeSessionReady) return;') && musicPlayer.includes('nativeSessionReady = true;'),
+  'Native music volume/pause controls must wait until ACTION_START has initialized its MediaSession.');
+assert.ok(plugin.includes('if (!NativeMusicPlaybackService.isServiceRunning())') && plugin.includes('if (!NativeVideoPlaybackService.isServiceRunning())'),
+  'Pause/volume controls must not start an empty foreground MediaSessionService.');
+assert.ok(musicService.includes('if (!otherRunning)') && videoService.includes('if (!otherRunning)'),
+  'Cross-channel pause must preserve the persisted queue when the other service is not running.');
 console.log('Independent Media3 music/video services, Android direct-stream-only music, deterministic Stop, direct video, gestures and fullscreen regression passed.');

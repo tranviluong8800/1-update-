@@ -46,6 +46,11 @@ import java.util.List;
 public final class NativeVideoPlaybackService extends MediaSessionService {
     private static final String TAG = "VLVideoMedia3Service";
     private static final String PREFS = "vl_native_video_state";
+    private static volatile boolean serviceRunning = false;
+
+    public static boolean isServiceRunning() {
+        return serviceRunning;
+    }
     public static final String ACTION_START_VIDEO = "vl.video.START";
 
     private static final String KEY_QUEUE = "queue_json";
@@ -130,6 +135,7 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
 
     @Override public void onCreate() {
         super.onCreate();
+        serviceRunning = true;
         Log.i(TAG, "MEDIA3_DIAG service_onCreate pid=" + android.os.Process.myPid());
         trackSelector = new DefaultTrackSelector(this);
         String decoderMode = getSharedPreferences("vl_native_media3_settings", MODE_PRIVATE)
@@ -649,10 +655,24 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
 
     private void stopOtherMediaServiceIfActive(String preferencesName, Class<?> serviceClass) {
         try {
-            JSONArray otherQueue = new JSONArray(
-                getSharedPreferences(preferencesName, MODE_PRIVATE).getString(KEY_QUEUE, "[]")
-            );
+            android.content.SharedPreferences otherPrefs = getSharedPreferences(preferencesName, MODE_PRIVATE);
+            JSONArray otherQueue = new JSONArray(otherPrefs.getString(KEY_QUEUE, "[]"));
             if (otherQueue.length() == 0) return;
+
+            boolean otherRunning = serviceClass == NativeVideoPlaybackService.class
+                ? NativeVideoPlaybackService.isServiceRunning()
+                : NativeMusicPlaybackService.isServiceRunning();
+            if (!otherRunning) {
+                // The saved queue can outlive the Service. Never create a new,
+                // empty MediaSessionService just to pause it: that would overwrite
+                // the persisted queue with this new instance's empty JSONArray.
+                otherPrefs.edit()
+                    .putBoolean(KEY_WANTS_PLAY, false)
+                    .putBoolean(KEY_IS_PLAYING, false)
+                    .apply();
+                return;
+            }
+
             Intent pauseIntent = new Intent(this, serviceClass);
             pauseIntent.putExtra("control", "pause");
             pauseIntent.putExtra("byUser", false);
@@ -790,6 +810,7 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
                 .apply();
         } catch (Throwable ignored) {}
         if (coordinator != null) coordinator.setMediaPlayingState(isOtherMediaServicePlaying());
+        serviceRunning = false;
         super.onDestroy();
     }
 
