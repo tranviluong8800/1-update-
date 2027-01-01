@@ -1418,6 +1418,20 @@ public final class EmbeddedBrowserManager {
         }
 
         WebView wv = new WebView(activity) {
+            /**
+             * Chromium may suspend HTML5 media when Android reports the host window hidden.
+             * While a user-started browser media session is active, keep Chromium's internal
+             * window-visibility signal alive; the actual WebView can still remain INVISIBLE
+             * to the user. Never apply this override after an explicit pause or when the
+             * browser media keep-alive preference is disabled.
+             */
+            @Override
+            protected void onWindowVisibilityChanged(int visibility) {
+                int chromiumVisibility = shouldKeepBrowserMediaInBackground()
+                    ? View.VISIBLE : visibility;
+                super.onWindowVisibilityChanged(chromiumVisibility);
+            }
+
             @Override
             public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback) {
                 return super.startActionMode(filterExternalTextActions(callback));
