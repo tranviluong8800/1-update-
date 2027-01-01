@@ -52,3 +52,19 @@ assert.ok(engine.includes('forcePlayOnRetryRef.current = true')
   && engine.includes('event.target.playVideo()'),
   'A fresh Assistant movie request must autoplay after YouTube IFrame readiness.');
 console.log('Assistant media YouTube handoff regression: all assertions passed.');
+
+assert.ok(engine.includes('failedEmbedVideoIdsRef.current.add(currentVideoId)')
+  && engine.includes('const embedDenied = errorCode === 101 || errorCode === 150')
+  && engine.includes('current.currentIndex < current.queue.length - 1')
+  && engine.includes('const next = nextVideoTrack()'),
+  'Videos that disable embedding must be skipped automatically to the next search result without wrapping the queue.');
+assert.ok(engine.includes('onAutoplayBlocked: (event) =>')
+  && engine.includes('autoplayBlockedRetryGenerationRef.current === generation')
+  && engine.includes('event.target.playVideo();'),
+  'A native autoplay block must get one guarded retry and then stop with a visible error instead of spinning.');
+assert.ok(engine.includes('after 18 giây')
+  && engine.includes('playerState.video.isLoading'),
+  'A video that never reaches PLAYING must exit the infinite loading state with a track-scoped timeout.');
+assert.ok(engine.includes('errorCode === 153')
+  && engine.includes('Referer/nhận diện ứng dụng'),
+  'YouTube error 153 must be reported separately from owner-disabled embedding.');
