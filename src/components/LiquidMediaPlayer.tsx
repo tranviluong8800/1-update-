@@ -332,6 +332,16 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     });
   }, [playerState.musicViewMode, onCloseMusicScreen]);
 
+  // Music and video YouTube share the main-WebView keep-alive service.
+  // A music pause/error/teardown must not stop the lease while video owns it.
+  const releaseMusicWebViewMediaLease = () => {
+    if (!isNativeAndroid()) return;
+    const video = getMediaPlayerState().video;
+    const videoOwnsWebViewLease = Boolean(video.currentTrack?.youtubeVideoId)
+      && (video.isPlaying || video.isLoading);
+    if (!videoOwnsWebViewLease) void nativeSetWebViewMediaPlaybackActive(false);
+  };
+
   const stopMusicEngines = (forceNativeStop = false, preserveNativeTrack = false) => {
     musicLifecycleResumeGenerationRef.current += 1;
     musicPauseRequestedByUserRef.current = false;
@@ -347,7 +357,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       // already taken ownership, cleaning up the previous music IFrame must not
       // clear the video session's foreground flag or schedule its keep-alive stop.
       if (isNativeAndroid() && !videoOwnsMainWebViewLease) {
-        void nativeSetWebViewMediaPlaybackActive(false);
+        releaseMusicWebViewMediaLease();
       }
     }
     const nativeSessionMayExist = Boolean(nativeMusicTrackIdRef.current);
@@ -661,7 +671,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           const leaseReady = await nativeSetWebViewMediaPlaybackActive(true);
           if (!leaseReady || cancelled) {
             if (leaseReady && cancelled) {
-              void nativeSetWebViewMediaPlaybackActive(false);
+              releaseMusicWebViewMediaLease();
             }
             if (!cancelled) {
               _updateChannelTelemetry('music', {
@@ -682,7 +692,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           }
           if (nativeMusicYoutubeLeaseRef.current) {
             nativeMusicYoutubeLeaseRef.current = false;
-            if (isNativeAndroid()) void nativeSetWebViewMediaPlaybackActive(false);
+            if (isNativeAndroid()) releaseMusicWebViewMediaLease();
           }
           if (!cancelled && !YT?.Player) {
             _updateChannelTelemetry('music', {
@@ -779,7 +789,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               });
               if (nativeMusicYoutubeLeaseRef.current) {
                 nativeMusicYoutubeLeaseRef.current = false;
-                if (isNativeAndroid()) void nativeSetWebViewMediaPlaybackActive(false);
+                if (isNativeAndroid()) releaseMusicWebViewMediaLease();
               }
               audioTaskManager.notifyMediaPlaybackState(false, false);
             },
@@ -850,7 +860,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                       }
                     } catch { /* Fall through to the paused state when player state is unavailable. */ }
                     nativeMusicYoutubeLeaseRef.current = false;
-                    void nativeSetWebViewMediaPlaybackActive(false);
+                    releaseMusicWebViewMediaLease();
                     publishNativeMusicSession(false);
                   }
                   _updateChannelTelemetry('music', { isPlaying: false, isLoading: false });
@@ -931,7 +941,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 if (nativeMusicYoutubeLeaseRef.current) {
                   nativeMusicYoutubeLeaseRef.current = false;
                   if (isNativeAndroid()) {
-                    void nativeSetWebViewMediaPlaybackActive(false);
+                    releaseMusicWebViewMediaLease();
                     nativeClearMediaSession();
                   }
                 }
@@ -962,7 +972,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               });
               if (nativeMusicYoutubeLeaseRef.current) {
                 nativeMusicYoutubeLeaseRef.current = false;
-                if (isNativeAndroid()) void nativeSetWebViewMediaPlaybackActive(false);
+                if (isNativeAndroid()) releaseMusicWebViewMediaLease();
               }
               audioTaskManager.notifyMediaPlaybackState(false, false);
             },
@@ -1080,7 +1090,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           }
           if (isNativeAndroid()) {
             nativeMusicYoutubeLeaseRef.current = false;
-            void nativeSetWebViewMediaPlaybackActive(false);
+            releaseMusicWebViewMediaLease();
             nativeUpdateMediaSession({
               title: track.title || 'YouTube Music',
               artist: track.artist || 'VĨ LƯƠNG BUSINESS',
