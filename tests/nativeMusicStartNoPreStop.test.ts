@@ -117,6 +117,13 @@ assert.ok(mediaStore.includes('if (!keepAndroidMusicInsideApp && options?.openSe
 
 assert.ok(!androidMusicBranch.includes('searchItunesMusicPreviews'), 'Guard against reintroducing the 30-second Android fallback.');
 assert.ok(service.includes('stopAndClear(true);'), 'Notification Stop is reported as a user stop so the UI clears.');
+assert.ok(musicPlayer.includes('clearMusicStateFromNative(stoppedTrackId)'),
+  'A real Native Media3 Stop clears the active native music card instead of being ignored as a non-preview track.');
+assert.ok(musicPlayer.includes('const currentTrackId = getMediaPlayerState().music.currentTrack?.id || null;')
+  && musicPlayer.includes('if (stoppedTrackId && currentTrackId && currentTrackId !== stoppedTrackId) return;'),
+  'A delayed native Stop must not clear a newly selected in-app track.');
+assert.ok(mediaStore.includes('thumbnailUrl: String(item.thumbnailUrl || \'\') || undefined'),
+  'Restoring an active native queue after WebView recreation preserves its real cover artwork.');
 const bubbleMusicStart = bubbleService.indexOf('if (isMusicIntent) {');
 const bubbleMusicEnd = bubbleService.indexOf('        return false;', bubbleMusicStart);
 const bubbleMusicBlock = bubbleService.slice(bubbleMusicStart, bubbleMusicEnd);
