@@ -181,6 +181,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoLastAudibleVolumeRef = useRef<number>(savedVolume);
   const videoGestureLayerRef = useRef<HTMLDivElement | null>(null);
   const [videoPinchZoom, setVideoPinchZoom] = useState(1);
+  const videoPinchZoomRef = useRef(videoPinchZoom);
+  videoPinchZoomRef.current = videoPinchZoom;
   const videoPinchGestureRef = useRef<{ startDistance: number; startZoom: number } | null>(null);
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
@@ -1202,7 +1204,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
           const first = event.touches[0];
           const second = event.touches[1];
           if (first && second) {
-            videoPinchGestureRef.current = { startDistance: touchDistance(first, second), startZoom: videoPinchZoom };
+            videoPinchGestureRef.current = { startDistance: touchDistance(first, second), startZoom: videoPinchZoomRef.current };
             videoGestureRef.current = null;
             videoGestureHandlersRef.current.clearLongPress(true);
             audioTaskManager.endUserMediaVolumeDrag();
