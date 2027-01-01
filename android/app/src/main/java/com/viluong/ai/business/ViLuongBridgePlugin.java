@@ -288,19 +288,33 @@ public class ViLuongBridgePlugin extends Plugin {
      * backgrounds the Activity. Restore the normal autoplay gesture gate when
      * that session is explicitly paused or ended.
      */
-    private void applyMainWebViewMediaGesturePolicy(boolean allowBackgroundResume) {
+    private void applyMainWebViewMediaGesturePolicy(
+            boolean allowBackgroundResume,
+            java.util.function.Consumer<Boolean> onApplied) {
         Activity activity = getActivity();
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            if (onApplied != null) onApplied.accept(false);
+            return;
+        }
         Runnable apply = () -> {
+            boolean applied = false;
             try {
                 android.webkit.WebView mainWebView =
                     getBridge() != null ? getBridge().getWebView() : null;
-                if (mainWebView == null || mainWebView.getSettings() == null) return;
-                mainWebView.getSettings().setMediaPlaybackRequiresUserGesture(!allowBackgroundResume);
-                Log.i("VLWebViewMedia", "Main WebView media gesture gate "
-                    + (allowBackgroundResume ? "opened for user-started background playback" : "restored after pause"));
+                if (mainWebView != null && mainWebView.getSettings() != null) {
+                    mainWebView.getSettings().setMediaPlaybackRequiresUserGesture(!allowBackgroundResume);
+                    applied = true;
+                    Log.i("VLWebViewMedia", "Main WebView media gesture gate "
+                        + (allowBackgroundResume ? "opened for user-started background playback" : "restored after pause"));
+                } else {
+                    Log.w("VLWebViewMedia", "Main WebView unavailable while applying media gesture policy");
+                }
             } catch (Throwable error) {
                 Log.w("VLWebViewMedia", "Could not update main WebView media gesture policy", error);
+            } finally {
+                // The JS Play request waits for this callback; it must never race
+                // ahead of WebView's actual mediaPlaybackRequiresUserGesture setting.
+                if (onApplied != null) onApplied.accept(applied);
             }
         };
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) apply.run();
@@ -1547,33 +1561,37 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void setWebViewMediaPlaybackActive(PluginCall call) {
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
-        // Publish synchronously before starting the FGS: MainActivity.onPause may run
-        // before Android invokes WebViewMediaKeepAliveService.onStartCommand().
+        // Publish synchronously so MainActivity.onPause can see the intended session
+        // even if Android pauses the Activity before the UI-thread callback runs.
         mainWebViewMediaPlaybackActive = playing;
-        // setMediaPlaybackRequiresUserGesture is the missing half of WebView
-        // background recovery: onResume/playVideo alone may be rejected after
-        // the user's original gesture has expired.
-        applyMainWebViewMediaGesturePolicy(playing);
-        try {
-            if (playing) {
-                android.content.Context context = getContext().getApplicationContext();
-                androidx.core.content.ContextCompat.startForegroundService(
-                    context, WebViewMediaKeepAliveService.startIntent(context));
-                Log.i("VLWebViewMedia", "bridge requested foreground keep-alive");
-            } else {
-                // Keep the service alive briefly: WebView.onPause() can emit a
-                // transient YouTube PAUSED event while Android backgrounds the Activity.
-                WebViewMediaKeepAliveService.requestStopAfterGrace();
+        applyMainWebViewMediaGesturePolicy(playing, gesturePolicyApplied -> {
+            if (playing && !gesturePolicyApplied) {
+                mainWebViewMediaPlaybackActive = false;
+                call.reject("Không mở được quyền phát media trên WebView chính.");
+                return;
             }
-            JSObject result = new JSObject();
-            result.put("ok", true);
-            result.put("active", playing);
-            call.resolve(result);
-        } catch (Throwable error) {
-            if (playing) mainWebViewMediaPlaybackActive = false;
-            Log.e("VLWebViewMedia", "Could not update WebView media keep-alive", error);
-            call.reject("Không thể duy trì phát media nền: " + String.valueOf(error.getMessage()));
-        }
+            try {
+                if (playing) {
+                    android.content.Context context = getContext().getApplicationContext();
+                    androidx.core.content.ContextCompat.startForegroundService(
+                        context, WebViewMediaKeepAliveService.startIntent(context));
+                    Log.i("VLWebViewMedia", "bridge applied media gesture policy and requested foreground keep-alive");
+                } else {
+                    // Keep the service alive briefly: WebView.onPause() can emit a
+                    // transient YouTube PAUSED event while Android backgrounds the Activity.
+                    WebViewMediaKeepAliveService.requestStopAfterGrace();
+                }
+                JSObject result = new JSObject();
+                result.put("ok", true);
+                result.put("active", playing);
+                result.put("gesturePolicyApplied", gesturePolicyApplied);
+                call.resolve(result);
+            } catch (Throwable error) {
+                if (playing) mainWebViewMediaPlaybackActive = false;
+                Log.e("VLWebViewMedia", "Could not update WebView media keep-alive", error);
+                call.reject("Không thể duy trì phát media nền: " + String.valueOf(error.getMessage()));
+            }
+        });
     }
 
     private NativeYouTubePlayerManager nativeYouTubePlayerManager;
