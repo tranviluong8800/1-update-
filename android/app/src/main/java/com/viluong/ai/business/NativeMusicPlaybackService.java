@@ -708,7 +708,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 .putString(KEY_QUEUE, queue.toString())
                 .putInt(KEY_INDEX, queueIndex)
                 .putLong(KEY_POSITION, position)
-                .putFloat(KEY_VOLUME, player == null ? 100f : player.getVolume() * 100f)
+                .putFloat(KEY_VOLUME, Math.max(0f, Math.min(1f, userVolume)) * 100f)
                 .putBoolean(KEY_WANTS_PLAY, active && player.getPlayWhenReady() && !userPaused)
                 .putBoolean(KEY_IS_PLAYING, active && player.isPlaying())
                 .putBoolean(KEY_EXPLICITLY_STOPPED, explicitlyStopped)
