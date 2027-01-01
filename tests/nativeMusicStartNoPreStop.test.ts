@@ -63,7 +63,7 @@ assert.ok(manifest.includes('android:supportsPictureInPicture="true"'), 'Native 
 assert.ok(activity.includes('setAutoEnterEnabled(controller != null && controller.isPlaying())'), 'Android 12+ enters PiP automatically only while video is playing.');
 assert.ok(activity.includes('enterPictureInPictureMode(buildPictureInPictureParams())'), 'Android 8–11 use explicit PiP when leaving the player.');
 assert.ok(activity.includes('onPictureInPictureModeChanged('), 'Native video player updates controls when entering or leaving PiP.');
-assert.ok(activity.includes('if (isFinishing()) {\n                stopSharedSession();\n            }'), 'Only an explicit Activity finish stops playback from onStop.');
+assert.ok(activity.includes('if (isFinishing() && !handingOffToFloatingOverlay) {\n                stopSharedSession();\n            }'), 'Only an explicit Activity finish outside a floating-overlay handoff stops playback from onStop.');
 assert.ok(activity.includes('playerView.setPlayer(null);'), 'Background Activity detaches its video surface while MediaSession audio continues.');
 assert.ok(activity.includes('if (playerView != null && controller != null && !isInPictureInPictureMode())'), 'Returning to the Activity reattaches the shared Media3 player surface.');
 assert.ok(service.includes('normalizeVolumePercent(requestedVolume)'), 'Native service maps the app 0–100 media volume to ExoPlayer 0–1.');
