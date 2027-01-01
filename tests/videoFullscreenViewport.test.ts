@@ -79,9 +79,11 @@ for (const [mode, label] of [
 ] as const) {
   assert.ok(tabWeb.includes(`['${mode}', '${label}']`),
     `Fullscreen display menu must offer ${label}.`);
-  assert.ok(tabWeb.includes(`data-video-display-option="${mode}"`) === false
-    || tabWeb.includes('role="menuitemradio"'),
-    `Fullscreen ${label} option must be an accessible selectable menu item.`);
+  assert.ok(tabWeb.includes('data-video-display-option={mode}')
+    && tabWeb.includes('role="menuitemradio"')
+    && tabWeb.includes('setVideoDisplayMode(mode)')
+    && tabWeb.includes("localStorage.setItem('vl_video_display_mode', mode)"),
+    `Fullscreen ${label} option must be an accessible choice that updates and persists the actual display mode.`);
   assert.ok(css.includes(`data-video-display="${mode}"`),
     `Fullscreen ${label} mode must have an actual iframe sizing rule.`);
 }
