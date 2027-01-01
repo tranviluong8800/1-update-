@@ -191,6 +191,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const ytHostRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef(false);
+  const pendingMusicPlayRef = useRef<{ trackId: string; byUser: boolean } | null>(null);
   const activeMusicTrackRef = useRef(playerState.music.currentTrack);
   const isMusicPlayingRef = useRef(false);
   const nativeMusicTrackIdRef = useRef<string | null>(null);
@@ -589,18 +590,29 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       // Background playback remains subject to YouTube's platform restrictions; do not promise unrestricted IFrame background playback.
       const videoId = track.youtubeVideoId;
       let startedPlayback = false;
+      let ytAutoplayBlocked = false;
       ytStartupTimer = window.setTimeout(() => {
-        if (cancelled || startedPlayback || isMusicPlayingRef.current) return;
+        if (cancelled || startedPlayback || isMusicPlayingRef.current || ytAutoplayBlocked) return;
+        const currentPlayerState = (() => {
+          try { return ytPlayerRef.current?.getPlayerState?.() ?? -1; } catch { return -1; }
+        })();
+        const audioSnapshot = audioTaskManager.getSnapshot();
+        console.warn('[VL-MUSIC-TRACE] startup_timeout', {
+          trackId: track.id, videoId, playerState: currentPlayerState,
+          iframeReady: ytReadyRef.current, autoplayBlocked: ytAutoplayBlocked,
+          isListening: audioSnapshot.isListening,
+          isAssistantSpeaking: audioSnapshot.isAssistantSpeaking,
+        });
         _updateChannelTelemetry('music', {
           isPlaying: false,
           isLoading: false,
-          errorMessage: 'Không tự phát được nhạc nhúng trong app. Chạm "Mở YouTube" để nghe ngay.',
+          errorMessage: 'YouTube chưa xác nhận phát trong ứng dụng. Có thể video chặn nhúng hoặc chính sách tự phát đã chặn lệnh Play.',
         });
         audioTaskManager.notifyMediaPlaybackState(false, false);
         showFloatingToast({
           severity: 'warning',
-          title: 'YouTube chưa cho phát nhúng',
-          message: `Không thể phát "${track.title}" bên trong ứng dụng. Video có thể đang chặn nhúng hoặc YouTube chưa tải xong. Ứng dụng không tự chuyển sang app bên ngoài.`,
+          title: 'YouTube chưa bắt đầu phát',
+          message: `Ứng dụng đã nạp bài "${track.title}" nhưng YouTube chưa chuyển sang trạng thái PLAYING. Anh có thể chạm Play hoặc mở YouTube để kiểm tra quyền phát nhúng.`,
         });
       }, 7500);
 
@@ -639,6 +651,18 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
             onReady: (e) => {
               if (cancelled) return;
               ytReadyRef.current = true;
+              const iframe = e.target.getIframe?.();
+              if (iframe) {
+                const allowTokens = new Set((iframe.getAttribute('allow') || '')
+                  .split(';').map((token) => token.trim()).filter(Boolean));
+                allowTokens.add('autoplay');
+                iframe.setAttribute('allow', Array.from(allowTokens).join('; '));
+                iframe.allowFullscreen = true;
+              }
+              console.info('[VL-MUSIC-TRACE] iframe_ready', {
+                trackId: track.id, videoId, playerState: e.target.getPlayerState?.() ?? -1,
+                iframeAllow: iframe?.getAttribute('allow') || null,
+              });
               const levels = e.target.getAvailableQualityLevels?.() || [];
               setMusicAvailableQualities(levels);
               const best = bestAvailableYouTubeQuality(levels);
@@ -657,12 +681,47 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                   _updateChannelTelemetry('music', { durationSec: realDur });
                 }
                 e.target.playVideo();
-              } catch {
-                // Ignore
+                const pending = pendingMusicPlayRef.current;
+                if (pending?.trackId === track.id) {
+                  pendingMusicPlayRef.current = null;
+                  console.info('[VL-MUSIC-TRACE] queued_play_consumed', {
+                    trackId: track.id, byUser: pending.byUser,
+                  });
+                }
+                console.info('[VL-MUSIC-TRACE] play_requested_on_ready', {
+                  trackId: track.id, videoId, playerState: e.target.getPlayerState?.() ?? -1,
+                });
+              } catch (error) {
+                console.warn('[VL-MUSIC-TRACE] play_on_ready_error', {
+                  trackId: track.id, message: error instanceof Error ? error.message : String(error),
+                });
               }
+            },
+            onAutoplayBlocked: (e) => {
+              if (cancelled) return;
+              ytAutoplayBlocked = true;
+              if (ytStartupTimer !== null) {
+                window.clearTimeout(ytStartupTimer);
+                ytStartupTimer = null;
+              }
+              console.warn('[VL-MUSIC-TRACE] autoplay_blocked', {
+                trackId: track.id, videoId,
+                playerState: (() => { try { return e.target.getPlayerState?.() ?? -1; } catch { return -1; } })(),
+                iframeAllow: e.target.getIframe?.()?.getAttribute('allow') || null,
+                audioState: audioTaskManager.getSnapshot(),
+              });
+              _updateChannelTelemetry('music', {
+                isPlaying: false,
+                isLoading: false,
+                errorMessage: 'YouTube hoặc chính sách tự phát của Android đã chặn lệnh phát tự động. Chạm nút Play để xác nhận phát.',
+              });
+              audioTaskManager.notifyMediaPlaybackState(false, false);
             },
             onStateChange: (e) => {
               if (cancelled) return;
+              console.info('[VL-MUSIC-TRACE] player_state', {
+                trackId: track.id, videoId, state: e.data,
+              });
               if (e.data === 1) {
                 startedPlayback = true;
                 if (ytStartupTimer !== null) {
@@ -721,7 +780,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         window.clearTimeout(ytStartupTimer);
       }
     };
-  }, [playerState.music.currentTrack?.id, playerState.activeChannel]);
+  }, [playerState.music.currentTrack?.id, playerState.music.engineGeneration, playerState.activeChannel]);
 
   // Poll real currentTime & duration for Music YT engine
   useEffect(() => {
@@ -782,6 +841,12 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           } catch {
             // Ignore
           }
+        } else if (track.youtubeVideoId) {
+          // Keep an Assistant Play request until the IFrame API reports ready.
+          pendingMusicPlayRef.current = { trackId: track.id, byUser: cmd.byUser };
+          console.info('[VL-MUSIC-TRACE] queue_play_until_ready', {
+            trackId: track.id, byUser: cmd.byUser,
+          });
         }
       } else if (cmd.type === 'pause') {
         audioTaskManager.notifyMediaPlaybackState(false, cmd.byUser);
