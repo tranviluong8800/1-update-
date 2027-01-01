@@ -134,7 +134,7 @@ assert.ok(tabWeb.includes('Đang tải video tiếp theo...'),
 
 assert.ok(tabWeb.includes('Vuốt xuống để thu gọn video'),
   'A downward swipe from the top edge of the video must collapse it into the mini-player.');
-assert.ok(tabWeb.includes('w-[min(68vw,260px)]') && tabWeb.includes('max-w-[260px]') && tabWeb.includes('Mở bảng điều khiển đầy đủ'),
+assert.ok(tabWeb.includes('max-w-[calc(100vw-24px)]') && tabWeb.includes('videoMiniPlayerWidth') && tabWeb.includes('Mở bảng điều khiển đầy đủ'),
   'Collapsed playback must become a compact bottom mini-player with a reopen action.');
 assert.ok(tabWeb.includes('aria-label="Kéo để di chuyển mini-player"'),
   'The YouTube mini-player must retain its video thumbnail.');
