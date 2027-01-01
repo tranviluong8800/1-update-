@@ -66,8 +66,8 @@ assert.match(nativeBridge, /getAppLifecycleState\(PluginCall call\)[\s\S]*?appIn
   'The native bridge must expose the current Android Activity foreground state.');
 assert.match(bridge, /nativeIsAppInForeground\(\)[\s\S]*?getAppLifecycleState/,
   'The TypeScript bridge must read the native Activity lifecycle state.');
-assert.match(mainActivity, /setAppInForeground\(false\);\s*super\.onPause\(\);[\s\S]*?EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause/,
-  'MainActivity must publish backgrounding before Chromium emits PAUSED, then hand off after super.onPause().');
+assert.match(mainActivity, /setAppInForeground\(false\);[\s\S]*?ViLuongBridgePlugin\.onHostActivityPause\(\);[\s\S]*?super\.onPause\(\);[\s\S]*?EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause/,
+  'MainActivity must mark the native YouTube WebView backgrounded before Chromium emits PAUSED, then hand off the embedded browser after super.onPause().');
 assert.match(mainActivity, /isMainWebViewMediaPlaybackActive\(\)[\s\S]*?appWebView\.onResume\(\)/,
   'MainActivity may keep the main Capacitor WebView resumed only while its own YouTube media session is active.');
 assert.match(mainActivity, /EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause\(isInPictureInPictureMode\(\)\)/,
