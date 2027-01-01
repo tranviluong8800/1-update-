@@ -1126,7 +1126,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
         if (started) {
           onOpenDedicatedMediaPlayer('music');
-          onSetShowMiniBrowser(false);
+          setShowMiniBrowser(false);
           onSetWebMediaPlayerVisible(false);
         }
         const reply = started
@@ -1201,7 +1201,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
       if (started) {
         onOpenDedicatedMediaPlayer('oneplay');
-        onSetShowMiniBrowser(false);
+        setShowMiniBrowser(false);
         onSetWebMediaPlayerVisible(false);
         // Let App mount the dedicated OnePlay surface and register the existing
         // video engine before sending its queued Play command.
