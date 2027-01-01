@@ -1222,6 +1222,15 @@ public final class EmbeddedBrowserManager {
                 mainHandler.postDelayed(() -> {
                     if (browserMediaSignalGeneration.get() == signalGeneration && !browserMediaPlaying) {
                         browserMediaPlaybackPending = false;
+                        WebView current = webView;
+                        try {
+                            if (current != null && current.getSettings() != null) {
+                                current.getSettings().setMediaPlaybackRequiresUserGesture(true);
+                            }
+                        } catch (Throwable error) {
+                            android.util.Log.w("ViLuongWebView",
+                                "Could not restore the media gesture gate after a confirmed pause", error);
+                        }
                     }
                 }, BROWSER_MEDIA_PAUSE_CONFIRMATION_MS);
             }
@@ -3193,6 +3202,13 @@ public final class EmbeddedBrowserManager {
                         // owner that restores Chromium's active media pipeline. Posting this
                         // work used to race MainActivity and caused duplicate onResume calls.
                         if (webView != null) {
+                            // The user already started this media in the page. Permit
+                            // Chromium's background pause recovery to resume the same
+                            // element even if the initial state callback was racing us.
+                            WebSettings mediaSettings = webView.getSettings();
+                            if (mediaSettings != null) {
+                                mediaSettings.setMediaPlaybackRequiresUserGesture(false);
+                            }
                             webView.onResume();
                             android.util.Log.i("ViLuongWebView",
                                 "Activity paused; browser media lifecycle retained by EmbeddedBrowserManager");
