@@ -4,6 +4,7 @@ import {
   nativeOpenExternalUrl,
   nativeOpenYouTubeMedia,
   nativeResolveYouTubeTrack,
+  nativeResolveYouTubeRelatedPage,
 } from '../utils/capacitorBridge';
 import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
 import { loadServiceApiKeys } from './serviceKeys';
@@ -246,14 +247,62 @@ export async function searchYouTubeRelatedPage(
   pageToken?: string | null,
   limit = 12
 ): Promise<YouTubeRelatedPage> {
-  const ytKey = loadServiceApiKeys().youtube.trim();
   const cleanQuery = String(query || '').trim();
-  if (!ytKey || !cleanQuery) return { items: [], nextPageToken: null };
-  const q = /phim|movie|trailer|full/i.test(cleanQuery) ? cleanQuery : `${cleanQuery} phim`;
-  const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+  if (!cleanQuery) return { items: [], nextPageToken: null };
+
+  // Native Android search already uses the app's YouTube HTML resolver and does
+  // not require a separately configured YouTube Data API key. Continue paging
+  // through the same resolver so "swipe inside related list" works on devices
+  // where the optional Data API key is not configured.
+  if (isNativeAndroid() && (!pageToken || pageToken.startsWith('native:'))) {
+    const parsedPage = Number.parseInt((pageToken || 'native:2').replace('native:', ''), 10);
+    const nativePage = await nativeResolveYouTubeRelatedPage(
+      cleanQuery,
+      Number.isFinite(parsedPage) ? parsedPage : 2,
+      limit
+    );
+    if (nativePage.ok && nativePage.items.length > 0) {
+      const items: MediaTrackItem[] = nativePage.items
+        .filter((item) => Boolean(item.videoId && VALID_YT_ID.test(item.videoId)))
+        .map((item) => {
+          const videoId = item.videoId.trim();
+          const title = decodeHtmlEntities(item.title || cleanQuery);
+          const artist = decodeHtmlEntities(item.artist || 'YouTube');
+          return {
+            id: `yt-${videoId}`,
+            kind: 'movie' as const,
+            title,
+            artist,
+            sourceId: 'youtube' as const,
+            sourceLabel: 'YouTube (Trực tiếp)',
+            thumbnailUrl: item.thumbnailUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            playableInApp: true,
+            isSearchOnly: false,
+            youtubeVideoId: videoId,
+            externalUrl: item.externalUrl || `https://www.youtube.com/watch?v=${videoId}`,
+            externalOptions: buildOfficialExternalOptions(title, 'movie', videoId),
+          };
+        });
+      return {
+        items,
+        nextPageToken: nativePage.nextPage ? `native:${nativePage.nextPage}` : null,
+      };
+    }
+    // Fall through to the official Data API only when a key exists. Its opaque
+    // page token is kept separate from the native numeric page token.
+    if (!loadServiceApiKeys().youtube.trim()) {
+      return { items: [], nextPageToken: null };
+    }
+  }
+
+  const ytKey = loadServiceApiKeys().youtube.trim();
+  if (!ytKey) return { items: [], nextPageToken: null };
+  const tokenParam = pageToken && !pageToken.startsWith('native:')
+    ? `&pageToken=${encodeURIComponent(pageToken)}`
+    : '';
   const url =
     `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${Math.max(1, Math.min(25, limit))}` +
-    `${tokenParam}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
+    `${tokenParam}&q=${encodeURIComponent(/phim|movie|trailer|full/i.test(cleanQuery) ? cleanQuery : `${cleanQuery} phim`)}&key=${encodeURIComponent(ytKey)}`;
   const data = await fetchJsonWithTimeout<{
     nextPageToken?: string;
     items?: Array<{
