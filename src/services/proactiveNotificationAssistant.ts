@@ -357,7 +357,7 @@ export function mergeProactiveSuggestion(
     amount: candidate.extracted.amount,
     fingerprint: candidate.fingerprint,
     kind: candidate.group,
-  }]).slice(-40);
+  }]).slice(-200);
   const isPayment = candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt' ||
     previous.group === 'bank_transfer' || previous.group === 'deposit_debt';
   const samePaymentMayBeDuplicate = Boolean(candidate.possibleDuplicate);
