@@ -355,6 +355,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   onSetWebMediaPlayerVisible,
   assistantMediaSafeMode,
   onSetAssistantMediaSafeMode,
+  onOpenDedicatedMediaPlayer,
 }) => {
   const [input, setInput] = useState('');
   useEffect(() => {
