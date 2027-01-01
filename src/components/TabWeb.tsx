@@ -1786,6 +1786,45 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const musicTrack = music.currentTrack;
   const videoTrack = video.currentTrack;
 
+  useEffect(() => {
+    if (!isNativeAndroid() || !videoTrack?.directPlaybackUrl) return;
+    let cancelled = false;
+    const applyNativeResizeMode = async () => {
+      for (let attempt = 0; attempt < 16 && !cancelled; attempt++) {
+        const result = await nativeSetVideoResizeMode(
+          videoDisplayMode === 'fit' || videoDisplayMode === 'fill'
+            || videoDisplayMode === 'stretch' || videoDisplayMode === 'original'
+            ? videoDisplayMode : 'fit'
+        );
+        if (result.ok) return;
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 250));
+      }
+    };
+    void applyNativeResizeMode();
+    return () => { cancelled = true; };
+  }, [videoTrack?.id, videoDisplayMode]);
+
+  useEffect(() => {
+    if (!isNativeAndroid() || !videoTrack?.directPlaybackUrl) return;
+    let cancelled = false;
+    const applyStoredSubtitleStyle = async () => {
+      for (let attempt = 0; attempt < 16 && !cancelled; attempt++) {
+        const tracks = await nativeGetVideoTracks();
+        if (tracks.available) {
+          await nativeSetVideoSubtitleStyle({
+            fontSize: videoSubtitleFontSize,
+            textColor: videoSubtitleColor,
+            backgroundColor: videoSubtitleBackground,
+          });
+          return;
+        }
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 250));
+      }
+    };
+    void applyStoredSubtitleStyle();
+    return () => { cancelled = true; };
+  }, [videoTrack?.id]);
+
   const applyVideoQuality = (mode: MediaQualityMode) => {
     const player = videoYtPlayerRef.current;
     if (!player || !videoYtReadyRef.current) {
