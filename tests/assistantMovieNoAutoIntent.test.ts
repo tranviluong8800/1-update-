@@ -17,7 +17,7 @@ assert.ok(start >= 0 && end > start, 'Assistant media request handler must have 
 const flow = assistant.slice(start, end);
 assert.ok(flow.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests must use the shared verified video search/playback pipeline.');
 assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Movie requests must select the Web tab with a return session.');
-assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Movie requests must show the inline Web player.');
+assert.ok(!flow.includes('onSetWebMediaPlayerVisible(true)'), 'Movie requests must not toggle the normal Web-tab player visibility flag.');
 assert.ok(!flow.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Assistant movie requests must not open the separate OnePlay route.');
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Assistant music requests must use the shared media search and playback pipeline.');
 assert.ok(flow.includes('fallbackOptions'), 'Unplayable movie searches must return honest source choices.');
