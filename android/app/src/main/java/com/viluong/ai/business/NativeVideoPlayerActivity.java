@@ -300,25 +300,40 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private void buildTopBar() {
+        // Keep the glass frame full-width while the controls row can scroll as a
+        // safety net on narrow portrait windows and after orientation changes.
         topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setOrientation(LinearLayout.VERTICAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(12), dp(12), dp(12), dp(8));
+        topBar.setPadding(dp(6), dp(6), dp(6), dp(6));
         topBar.setBackground(panelBackground());
+
+        android.widget.HorizontalScrollView controlsScroller =
+            new android.widget.HorizontalScrollView(this);
+        controlsScroller.setHorizontalScrollBarEnabled(false);
+        controlsScroller.setFillViewport(true);
+        controlsScroller.setClipToPadding(false);
+        controlsScroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        LinearLayout controlsRow = new LinearLayout(this);
+        controlsRow.setOrientation(LinearLayout.HORIZONTAL);
+        controlsRow.setGravity(Gravity.CENTER_VERTICAL);
+        controlsRow.setPadding(dp(2), 0, dp(2), 0);
 
         TextView close = button("‹");
         close.setOnClickListener(v -> stopAndClose());
-        topBar.addView(close, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        controlsRow.addView(close, new LinearLayout.LayoutParams(dp(34), dp(38)));
 
-        titleView = label("Đang phát video", 15);
+        // Keep the title metadata for accessibility/player updates, but do not
+        // let a long filename steal width from the visible control buttons.
+        titleView = label("Đang phát video", 12);
         titleView.setMaxLines(1);
         titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        titleParams.setMargins(dp(8), 0, dp(6), 0);
-        topBar.addView(titleView, titleParams);
+        titleView.setContentDescription("Tên video đang phát");
 
         TextView floating = button("Nổi");
-        floating.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        floating.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        floating.setPadding(dp(2), dp(4), dp(2), dp(4));
         floating.setOnClickListener(v -> {
             if (!FloatingBubbleService.showVideoOverlay(this)) {
                 showGestureHint("Cần cấp quyền hiển thị trên ứng dụng khác để mở video nổi");
@@ -327,25 +342,28 @@ public final class NativeVideoPlayerActivity extends Activity {
             handingOffToFloatingOverlay = true;
             finish();
         });
-        topBar.addView(floating);
+        controlsRow.addView(floating, new LinearLayout.LayoutParams(dp(36), dp(38)));
 
         TextView quality = button("Chất lượng");
-        quality.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        quality.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        quality.setPadding(dp(2), dp(4), dp(2), dp(4));
         quality.setOnClickListener(v -> showQualityMenu());
-        topBar.addView(quality);
+        controlsRow.addView(quality, new LinearLayout.LayoutParams(dp(62), dp(38)));
 
         TextView fit = button("Vừa khung");
-        fit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        fit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        fit.setPadding(dp(2), dp(4), dp(2), dp(4));
         fit.setOnClickListener(v -> toggleResizeMode(fit));
-        topBar.addView(fit);
+        controlsRow.addView(fit, new LinearLayout.LayoutParams(dp(58), dp(38)));
 
         TextView fullscreen = button("Toàn màn");
-        fullscreen.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        fullscreen.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        fullscreen.setPadding(dp(2), dp(4), dp(2), dp(4));
         fullscreen.setOnClickListener(v -> toggleImmersive());
-        topBar.addView(fullscreen);
+        controlsRow.addView(fullscreen, new LinearLayout.LayoutParams(dp(60), dp(38)));
 
         TextView rotate = button("↻");
-        rotate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);
+        rotate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
         rotate.setContentDescription("Xoay video 90 độ");
         rotate.setOnClickListener(v -> rotateVideoManually());
         rotate.setOnLongClickListener(v -> {
@@ -354,23 +372,22 @@ public final class NativeVideoPlayerActivity extends Activity {
             setControlsVisible(true);
             return true;
         });
-        LinearLayout.LayoutParams rotateParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        rotateParams.setMargins(dp(3), 0, dp(3), 0);
-        topBar.addView(rotate, rotateParams);
+        controlsRow.addView(rotate, new LinearLayout.LayoutParams(dp(34), dp(38)));
 
         ImageView settings = new ImageView(this);
         settings.setImageResource(R.drawable.ic_player_settings);
         settings.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        settings.setPadding(dp(11), dp(10), dp(11), dp(10));
+        settings.setPadding(dp(8), dp(8), dp(8), dp(8));
         settings.setContentDescription("Cài đặt trình phát");
         settings.setBackground(rubySettingsBackground());
         settings.setClickable(true);
         settings.setFocusable(true);
         settings.setOnClickListener(v -> showPlayerSettings());
-        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(dp(46), dp(42));
-        settingsParams.setMargins(dp(4), 0, dp(4), 0);
-        topBar.addView(settings, settingsParams);
+        controlsRow.addView(settings, new LinearLayout.LayoutParams(dp(36), dp(38)));
 
+        controlsScroller.addView(controlsRow,
+            new android.widget.HorizontalScrollView.LayoutParams(-2, -1));
+        topBar.addView(controlsScroller, new LinearLayout.LayoutParams(-1, dp(42)));
         root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
     }
 
@@ -382,6 +399,9 @@ public final class NativeVideoPlayerActivity extends Activity {
 
         seekBar = new SeekBar(this);
         seekBar.setMax(1000);
+        seekBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFF174F));
+        seekBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x667B8794));
+        seekBar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFF4770));
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 if (fromUser && controller != null) {
@@ -1388,8 +1408,8 @@ public final class NativeVideoPlayerActivity extends Activity {
     private TextView button(String text) {
         TextView view = label(text, 14);
         view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(10), dp(8), dp(10), dp(8));
-        view.setBackground(panelBackground());
+        view.setPadding(dp(7), dp(6), dp(7), dp(6));
+        view.setBackground(rubySettingsBackground());
         view.setClickable(true);
         return view;
     }
@@ -1421,10 +1441,10 @@ public final class NativeVideoPlayerActivity extends Activity {
         panel.setPadding(dp(18), dp(16), dp(18), dp(16));
         GradientDrawable glass = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            new int[]{0xF02B4770, 0xE91B244B, 0xF00C172B}
+            new int[]{0xD9F3F5F7, 0xC78A929B, 0xD9DCE1E6}
         );
         glass.setCornerRadius(dp(26));
-        glass.setStroke(dp(1), 0x99A8D8FF);
+        glass.setStroke(dp(1), 0xF2FFFFFF);
         panel.setBackground(glass);
         panel.setElevation(dp(24));
         panel.setOnClickListener(v -> {});
@@ -1468,10 +1488,11 @@ public final class NativeVideoPlayerActivity extends Activity {
         scroll.addView(content);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
+        int availableWidth = getResources().getDisplayMetrics().widthPixels;
+        int settingsWidth = Math.min(dp(430), Math.round(availableWidth * 0.88f));
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-            Math.min(dp(430), Math.round(getResources().getDisplayMetrics().widthPixels * 0.43f)),
-            -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        panelParams.setMargins(0, dp(8), dp(8), dp(8));
+            settingsWidth, -1, Gravity.CENTER);
+        panelParams.setMargins(dp(8), dp(8), dp(8), dp(8));
         scrim.addView(panel, panelParams);
         settingsOverlay = scrim;
         root.addView(settingsOverlay, new FrameLayout.LayoutParams(-1, -1));
@@ -1482,7 +1503,7 @@ public final class NativeVideoPlayerActivity extends Activity {
 
     private void addSettingsSection(LinearLayout parent, String title) {
         TextView section = label(title, 11);
-        section.setTextColor(0xFF9DC5FF);
+        section.setTextColor(0xFF424A53);
         section.setTypeface(null, android.graphics.Typeface.BOLD);
         section.setPadding(dp(4), dp(14), 0, dp(5));
         parent.addView(section);
@@ -1494,11 +1515,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), dp(8), dp(8), dp(8));
-        GradientDrawable rowBg = new GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{0x553D6594, 0x33222D50});
-        rowBg.setCornerRadius(dp(14));
-        rowBg.setStroke(dp(1), 0x447FB6F5);
+        GradientDrawable rowBg = settingsRowBackground();
         row.setBackground(rowBg);
         TextView name = label(title, 13);
         row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1528,16 +1545,11 @@ public final class NativeVideoPlayerActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), dp(12), dp(10), dp(12));
-        GradientDrawable bg = new GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{0x553D6594, 0x33222D50});
-        bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(1), 0x447FB6F5);
-        row.setBackground(bg);
+        row.setBackground(settingsRowBackground());
         TextView name = label(title, 13);
         row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView detail = label(value, 11);
-        detail.setTextColor(0xFFB8D1FF);
+        detail.setTextColor(0xFF4A535D);
         row.addView(detail);
         row.setClickable(true);
         row.setOnClickListener(v -> action.run());
@@ -1557,10 +1569,20 @@ public final class NativeVideoPlayerActivity extends Activity {
     private GradientDrawable inactiveToggleBackground() {
         GradientDrawable shape = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            new int[]{0xFF50627A, 0xFF253449}
+            new int[]{0xD9E8EBEF, 0xB9AAB2BB, 0xD9DDE2E7}
         );
         shape.setCornerRadius(dp(12));
-        shape.setStroke(dp(1), 0xFF91A8C4);
+        shape.setStroke(dp(1), 0xF2FFFFFF);
+        return shape;
+    }
+
+    private GradientDrawable settingsRowBackground() {
+        GradientDrawable shape = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0x9EF7F8FA, 0x7F929BA5, 0xA8D9DEE3}
+        );
+        shape.setCornerRadius(dp(14));
+        shape.setStroke(dp(1), 0xD9FFFFFF);
         return shape;
     }
 
@@ -1608,20 +1630,20 @@ public final class NativeVideoPlayerActivity extends Activity {
     private GradientDrawable rubySettingsBackground() {
         GradientDrawable shape = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            new int[]{0xFFFFA0AD, 0xFFE00036, 0xFF79001F}
+            new int[]{0xE8FF9AAC, 0xE8FF174F, 0xD9C9003A}
         );
         shape.setCornerRadius(dp(15));
-        shape.setStroke(dp(1), 0xFFFFD4DC);
+        shape.setStroke(dp(1), 0xF5FFE5EB);
         return shape;
     }
 
     private GradientDrawable panelBackground() {
         GradientDrawable shape = new GradientDrawable(
-            GradientDrawable.Orientation.BL_TR,
-            new int[]{0xE62D55A4, 0xE65B3CBF}
+            GradientDrawable.Orientation.TL_BR,
+            new int[]{0xB8F4F6F8, 0x9A858E98, 0xB8DCE1E6}
         );
-        shape.setCornerRadius(dp(16));
-        shape.setStroke(dp(1), 0x77FFFFFF);
+        shape.setCornerRadius(dp(18));
+        shape.setStroke(dp(1), 0xE6FFFFFF);
         return shape;
     }
 

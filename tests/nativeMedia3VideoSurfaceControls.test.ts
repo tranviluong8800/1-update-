@@ -97,8 +97,20 @@ assert.ok(trackMenu.includes('clearOverridesOfType(trackType)') && trackMenu.inc
   'Track selection must use the existing shared Media3 controller rather than a second player.');
 assert.ok(trackMenu.includes('Tắt phụ đề') && trackMenu.includes('Tự động'),
   'Subtitle-off and adaptive audio choices must be available.');
-assert.ok(activity.includes('new int[]{0xE62D55A4, 0xE65B3CBF}'),
-  'Native player controls must use the app blue-violet glass palette.');
+assert.ok(activity.includes('0xFFFF174F')
+  && activity.includes('new int[]{0xE8FF9AAC, 0xE8FF174F, 0xD9C9003A}'),
+  'Local player buttons and the seek bar must use vivid translucent ruby red.');
+assert.ok(activity.includes('0xB8F4F6F8')
+  && activity.includes('0x9A858E98')
+  && activity.includes('settingsRowBackground()'),
+  'Player and settings panels must use reflective translucent silver/chrome glass.');
+assert.ok(activity.includes('HorizontalScrollView controlsScroller')
+  && activity.includes('controlsScroller.setHorizontalScrollBarEnabled(false)')
+  && activity.includes('controlsRow.addView(settings, new LinearLayout.LayoutParams(dp(36), dp(38)))'),
+  'Top controls must fit compact portrait screens and remain reachable without clipping after rotation.');
+assert.ok(activity.includes('Math.round(availableWidth * 0.88f)')
+  && activity.includes('Gravity.CENTER'),
+  'The settings panel must remain usable and centered in portrait and landscape.');
 console.log('One Play-inspired Vietnamese track controls and Liquid Glass theme: 5 assertions passed.');
 assert.ok(activity.includes('gestureHint.setMinWidth(dp(176))'),
   'Fullscreen gestures must show a stable, readable on-screen feedback panel.');
