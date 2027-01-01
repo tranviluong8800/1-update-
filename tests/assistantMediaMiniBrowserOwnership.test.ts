@@ -84,7 +84,7 @@ assert.ok(inactiveMediaBranchStart >= 0 && inactiveMediaBranchEnd > inactiveMedi
   && !browserMediaBridge.slice(inactiveMediaBranchStart, inactiveMediaBranchEnd).includes('browserMediaPlaybackPending = false;'),
   'An ended callback must keep the pending service ownership marker until main-thread session teardown observes it.');
 
-assert.match(nativeBrowser, /shouldKeepBrowserMediaInBackground\(\)[\s\S]*?browserMediaPlaybackPending[\s\S]*?WebViewMediaKeepAliveService\.isActive\(\)/,
+assert.match(nativeBrowser, /shouldKeepBrowserMediaInBackground\(\)[\s\S]*?browserMediaPlaybackPending[\s\S]*?WebViewMediaKeepAliveService\.isOwnerActive\("embedded-browser"\)/,
   'Activity.onPause must preserve Chromium when a user-started browser media callback is pending.');
 assert.ok(nativeBrowser.includes('BROWSER_MEDIA_PAUSE_CONFIRMATION_MS = 1800L')
   && browserMediaBridge.includes('mainHandler.postDelayed('),
