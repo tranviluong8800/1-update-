@@ -84,6 +84,7 @@ export interface YTGlobal {
         onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
         onPlaybackRateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
         onError?: (e: { data: number }) => void;
+        onAutoplayBlocked?: (e: { target: YTPlayerInstance }) => void;
       };
     }
   ) => YTPlayerInstance;
