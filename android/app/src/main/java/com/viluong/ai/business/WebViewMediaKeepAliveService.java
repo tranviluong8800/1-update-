@@ -51,6 +51,12 @@ public final class WebViewMediaKeepAliveService extends Service {
         new android.os.Handler(android.os.Looper.getMainLooper());
     private final Set<String> activeOwners = ConcurrentHashMap.newKeySet();
     private final Map<String, Runnable> delayedOwnerStops = new HashMap<>();
+    private final Runnable stopWhenEmpty = () -> {
+        if (activeOwners.isEmpty()) {
+            stopForegroundCompat();
+            stopSelf();
+        }
+    };
     private PowerManager.WakeLock wakeLock;
 
     public static boolean isActive() {
@@ -122,8 +128,11 @@ public final class WebViewMediaKeepAliveService extends Service {
 
     private void stopIfNoOwnersRemain() {
         if (!activeOwners.isEmpty()) return;
-        stopForegroundCompat();
-        stopSelf();
+        // Give an immediately following Play/start command a chance to add its
+        // owner before stopping the shared service. This avoids a stopSelf race
+        // during rapid music/video/browser hand-offs.
+        handler.removeCallbacks(stopWhenEmpty);
+        handler.postDelayed(stopWhenEmpty, 250L);
     }
 
     @Override
@@ -151,6 +160,7 @@ public final class WebViewMediaKeepAliveService extends Service {
             return START_NOT_STICKY;
         }
 
+        handler.removeCallbacks(stopWhenEmpty);
         Runnable previous = delayedOwnerStops.remove(owner);
         if (previous != null) handler.removeCallbacks(previous);
         activeOwners.add(owner);
@@ -238,6 +248,7 @@ public final class WebViewMediaKeepAliveService extends Service {
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacks(stopWhenEmpty);
         activeOwners.clear();
         stopForegroundCompat();
         if (instance == this) instance = null;
