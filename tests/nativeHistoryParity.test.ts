@@ -52,7 +52,7 @@ assert.ok(screen.includes('persistHistoryRows("vl_proactive_notifs_v1", emptyLis
 assert.ok(screen.includes('historyWriteError') && screen.includes('Tải lại dữ liệu đã lưu'), 'A failed Room write must be visible and allow reloading the last committed state.');
 assert.ok(screen.includes('deferReason: String? = null'), 'Native defer must preserve the existing defer-reason field.');
 assert.ok(screen.includes('updatedRaw.put("deferReason", deferReason)'), 'Native History detail must show the same defer reason as React.');
-assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred", "Người dùng chọn nhắc lại sau")'), 'Native defer must retain the existing user-selected reason.');
+assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred", "Người dùng chọn chờ xử lý; tiếp tục nhắc mỗi 15 phút")'), 'Native defer must retain the existing user-selected reason.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "reminded")'), 'Saving a reminder must immediately update its Native History status.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred", "Người dùng chọn nhắc lại sau")'), 'Deferring a suggestion must immediately update its Native History status and reason.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "dismissed")'), 'Dismissing a suggestion must immediately update its Native History status.');
