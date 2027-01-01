@@ -162,6 +162,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoAutoHideEnabled, setVideoAutoHideEnabled] = useState(() => readVideoPlayerFlag('vl_video_auto_hide_controls', true));
   const [videoGesturesEnabled, setVideoGesturesEnabled] = useState(() => readVideoPlayerFlag('vl_video_gestures_enabled', true));
   const [videoRepeatEnabled, setVideoRepeatEnabled] = useState(() => readVideoPlayerFlag('vl_video_repeat_enabled', false));
+  const [videoAutoNextEnabled, setVideoAutoNextEnabled] = useState(() => readVideoPlayerFlag('vl_video_auto_next_enabled', true));
+  const [videoSeekStep, setVideoSeekStep] = useState<number>(() => { try { const value = Number(localStorage.getItem('vl_video_seek_step')); return [5, 10, 30].includes(value) ? value : 10; } catch { return 10; } });
   const [videoSleepTimerMinutes, setVideoSleepTimerMinutes] = useState<number | null>(null);
   const videoSleepTimerRef = useRef<number | null>(null);
   const videoGesturesEnabledRef = useRef(videoGesturesEnabled);
@@ -260,6 +262,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
     enabled: !assistantMediaSafeMode,
     singleWebViewYouTube: isNativeAndroid(),
+    repeatCurrentVideo: videoRepeatEnabled,
+    autoPlayNext: videoAutoNextEnabled,
   });
 
   useEffect(() => {
@@ -1046,6 +1050,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoRepeatEnabled(next);
     persistVideoFlag('vl_video_repeat_enabled', next);
   };
+
+  const toggleVideoAutoNext = () => { const next = !videoAutoNextEnabled; setVideoAutoNextEnabled(next); persistVideoFlag('vl_video_auto_next_enabled', next); };
 
   const renderRubyToggle = (label: string, detail: string, enabled: boolean, onToggle: () => void) => (
     <button type="button" role="switch" aria-checked={enabled} onPointerDown={(event) => event.stopPropagation()}
@@ -1948,8 +1954,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3">
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">PHÁT VIDEO</h3>
-                    {renderRubyToggle('Tự ẩn thanh điều khiển', 'Ẩn sau 5 giây không thao tác', videoAutoHideEnabled, toggleVideoAutoHide)}
-                    {renderRubyToggle('Phát lặp video hiện tại', 'Tự chạy lại từ đầu khi video kết thúc', videoRepeatEnabled, toggleVideoRepeat)}
+                    {renderRubyToggle('Tự phát video tiếp theo', 'Chuyển sang video kế khi video hiện tại kết thúc', videoAutoNextEnabled, toggleVideoAutoNext)}
+                    {renderRubyToggle('Phát lặp video hiện tại', 'Tua về đầu và phát lại thay vì chuyển video kế', videoRepeatEnabled, toggleVideoRepeat)}
+                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3"><div className="mb-2 text-[11px] font-bold text-white">Bước tua nhanh</div><div className="flex gap-2">{[5, 10, 30].map((step) => <button key={step} type="button" aria-pressed={videoSeekStep === step} onClick={() => { setVideoSeekStep(step); try { localStorage.setItem('vl_video_seek_step', String(step)); } catch { /* Optional preference. */ } }} className="flex-1 rounded-xl border border-white/20 bg-white/5 px-2 py-2 text-[10px] font-bold text-white">{step} giây</button>)}</div></div>
                   </section>
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">ĐIỀU KHIỂN</h3>
@@ -2122,11 +2129,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <span className="shrink-0">{formatMediaClock(video.durationSec)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-1">
-                  <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-6 min-w-7 items-center justify-center rounded-full border border-white/85 bg-white/75 px-1 text-[9px] font-extrabold text-blue-950 shadow-sm">−10</button>
+                  <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - videoSeekStep))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-6 min-w-7 items-center justify-center rounded-full border border-white/85 bg-white/75 px-1 text-[9px] font-extrabold text-blue-950 shadow-sm">−10</button>
                   <button type="button" disabled={!hasMultipleVideo} onClick={handlePreviousVideoTrack} aria-label="Video trước" title="Video trước" className="flex h-6 w-6 items-center justify-center rounded-full border border-white/85 bg-white/70 text-blue-900 shadow-sm disabled:opacity-35"><SkipBack className="h-3 w-3" /></button>
                   <button type="button" disabled={video.isLoading} onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-7 w-7 items-center justify-center rounded-full border border-white bg-gradient-to-br from-blue-500 to-violet-600 text-white shadow-[0_3px_10px_rgba(65,85,200,.35)] disabled:opacity-60">{video.isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}</button>
                   <button type="button" disabled={!hasMultipleVideo} onClick={handleNextVideoTrack} aria-label="Video tiếp theo" title="Video tiếp theo" className="flex h-6 w-6 items-center justify-center rounded-full border border-white/85 bg-white/70 text-blue-900 shadow-sm disabled:opacity-35"><SkipForward className="h-3 w-3" /></button>
-                  <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-6 min-w-7 items-center justify-center rounded-full border border-white/85 bg-white/75 px-1 text-[9px] font-extrabold text-blue-950 shadow-sm">+10</button>
+                  <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + videoSeekStep, video.currentTimeSec + videoSeekStep))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-6 min-w-7 items-center justify-center rounded-full border border-white/85 bg-white/75 px-1 text-[9px] font-extrabold text-blue-950 shadow-sm">+10</button>
                 </div>
               </div>
             )}
