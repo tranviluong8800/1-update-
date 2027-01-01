@@ -6840,21 +6840,50 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
+    private static String readYouTubeCommandToken(Object node) {
+        if (!(node instanceof JSONObject)) return "";
+        JSONObject object = (JSONObject) node;
+        String direct = object.optString("token", "").trim();
+        if (!direct.isEmpty()) return direct;
+
+        JSONObject innerTube = object.optJSONObject("innertubeCommand");
+        if (innerTube != null) {
+            JSONObject nested = innerTube.optJSONObject("continuationCommand");
+            if (nested != null) {
+                String token = nested.optString("token", "").trim();
+                if (!token.isEmpty()) return token;
+            }
+        }
+        return findYouTubeContinuationToken(object);
+    }
+
     private static String findYouTubeContinuationToken(Object node) {
         if (node == null) return "";
         if (node instanceof JSONObject) {
             JSONObject object = (JSONObject) node;
 
+            // Legacy renderer format.
             JSONObject continuationRenderer = object.optJSONObject("continuationItemRenderer");
             if (continuationRenderer != null) {
                 JSONObject endpoint = continuationRenderer.optJSONObject("continuationEndpoint");
                 if (endpoint != null) {
                     JSONObject command = endpoint.optJSONObject("continuationCommand");
-                    if (command != null) {
-                        String token = command.optString("token", "").trim();
-                        if (!token.isEmpty()) return token;
-                    }
+                    String token = readYouTubeCommandToken(command);
+                    if (!token.isEmpty()) return token;
                 }
+                JSONObject button = continuationRenderer.optJSONObject("button");
+                JSONObject buttonRenderer = button == null ? null : button.optJSONObject("buttonRenderer");
+                String buttonToken = buttonRenderer == null ? "" :
+                    findYouTubeContinuationToken(buttonRenderer.opt("command"));
+                if (!buttonToken.isEmpty()) return buttonToken;
+            }
+
+            // Newer YouTube layout: continuationItemViewModel.continuationCommand
+            // wraps innertubeCommand, which then contains another continuationCommand.token.
+            JSONObject continuationViewModel = object.optJSONObject("continuationItemViewModel");
+            if (continuationViewModel != null) {
+                String token = readYouTubeCommandToken(continuationViewModel.opt("continuationCommand"));
+                if (!token.isEmpty()) return token;
             }
 
             JSONObject nextData = object.optJSONObject("nextContinuationData");
@@ -6862,10 +6891,15 @@ public class ViLuongBridgePlugin extends Plugin {
                 String token = nextData.optString("continuation", nextData.optString("token", "")).trim();
                 if (!token.isEmpty()) return token;
             }
+            JSONObject reloadData = object.optJSONObject("reloadContinuationData");
+            if (reloadData != null) {
+                String token = reloadData.optString("continuation", reloadData.optString("token", "")).trim();
+                if (!token.isEmpty()) return token;
+            }
 
             JSONObject directCommand = object.optJSONObject("continuationCommand");
             if (directCommand != null) {
-                String token = directCommand.optString("token", "").trim();
+                String token = readYouTubeCommandToken(directCommand);
                 if (!token.isEmpty()) return token;
             }
 
@@ -6884,6 +6918,25 @@ public class ViLuongBridgePlugin extends Plugin {
             }
         }
         return "";
+    }
+
+    private static String findPrimaryYouTubeSearchContinuation(JSONObject initialData) {
+        if (initialData == null) return "";
+        JSONObject contents = initialData.optJSONObject("contents");
+        JSONObject twoColumn = contents == null ? null
+            : contents.optJSONObject("twoColumnSearchResultsRenderer");
+        JSONObject primary = twoColumn == null ? null
+            : twoColumn.optJSONObject("primaryContents");
+        JSONObject sectionList = primary == null ? null
+            : primary.optJSONObject("sectionListRenderer");
+        JSONArray sections = sectionList == null ? null : sectionList.optJSONArray("contents");
+        if (sections != null) {
+            for (int i = 0; i < sections.length(); i++) {
+                String token = findYouTubeContinuationToken(sections.opt(i));
+                if (!token.isEmpty()) return token;
+            }
+        }
+        return findYouTubeContinuationToken(initialData);
     }
 
     private static String buildYouTubeContinuationState(
@@ -6943,7 +6996,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 return "";
             }
 
-            String continuation = findYouTubeContinuationToken(initialData);
+            String continuation = findPrimaryYouTubeSearchContinuation(initialData);
             JSONObject config = extractYouTubeConfigObject(html);
             String apiKey = config != null
                 ? config.optString("INNERTUBE_API_KEY", "")
@@ -7414,54 +7467,139 @@ public class ViLuongBridgePlugin extends Plugin {
         return -1;
     }
 
+    private static String firstYouTubeText(JSONObject object) {
+        if (object == null) return "";
+        String content = object.optString("content", "").trim();
+        if (!content.isEmpty()) return content;
+        String simple = object.optString("simpleText", "").trim();
+        if (!simple.isEmpty()) return simple;
+        JSONArray runs = object.optJSONArray("runs");
+        if (runs != null) {
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; i < runs.length(); i++) {
+                JSONObject run = runs.optJSONObject(i);
+                if (run != null) text.append(run.optString("text", ""));
+            }
+            return text.toString().trim();
+        }
+        return "";
+    }
+
+    private static String firstYouTubeLockupChannel(JSONObject lockupMetadata) {
+        JSONObject metadata = lockupMetadata == null ? null : lockupMetadata.optJSONObject("metadata");
+        JSONObject contentMetadata = metadata == null ? null : metadata.optJSONObject("contentMetadataViewModel");
+        JSONArray rows = contentMetadata == null ? null : contentMetadata.optJSONArray("metadataRows");
+        if (rows == null) return "YouTube";
+        for (int rowIndex = 0; rowIndex < rows.length(); rowIndex++) {
+            JSONObject row = rows.optJSONObject(rowIndex);
+            JSONArray parts = row == null ? null : row.optJSONArray("metadataParts");
+            if (parts == null) continue;
+            for (int partIndex = 0; partIndex < parts.length(); partIndex++) {
+                JSONObject part = parts.optJSONObject(partIndex);
+                JSONObject text = part == null ? null : part.optJSONObject("text");
+                String candidate = firstYouTubeText(text);
+                if (candidate.isEmpty()) continue;
+                String lower = candidate.toLowerCase(Locale.ROOT);
+                if (lower.contains("view") || lower.contains("lượt xem")
+                        || lower.contains("ago") || lower.contains("trước")
+                        || lower.contains("streamed") || lower.contains("phát trực tiếp")) continue;
+                return candidate;
+            }
+        }
+        return "YouTube";
+    }
+
+    private static String firstYouTubeLockupThumbnail(JSONObject lockup) {
+        JSONObject contentImage = lockup == null ? null : lockup.optJSONObject("contentImage");
+        JSONObject thumbnailViewModel = contentImage == null ? null : contentImage.optJSONObject("thumbnailViewModel");
+        JSONObject image = thumbnailViewModel == null ? null : thumbnailViewModel.optJSONObject("image");
+        JSONArray sources = image == null ? null : image.optJSONArray("sources");
+        if (sources != null) {
+            for (int i = sources.length() - 1; i >= 0; i--) {
+                JSONObject source = sources.optJSONObject(i);
+                String url = source == null ? "" : source.optString("url", "").trim();
+                if (!url.isEmpty()) return url;
+            }
+        }
+        return "";
+    }
+
+    private static void addYouTubeVideoItem(
+        JSArray out,
+        Set<String> seenIds,
+        String videoId,
+        String title,
+        String channel,
+        String thumbnailUrl,
+        int limit
+    ) {
+        String cleanId = videoId == null ? "" : videoId.trim();
+        if (cleanId.length() != 11 || seenIds.contains(cleanId) || out.length() >= limit) return;
+        seenIds.add(cleanId);
+        String cleanTitle = title == null || title.trim().isEmpty() ? cleanId : title.trim();
+        String cleanChannel = channel == null || channel.trim().isEmpty() ? "YouTube" : channel.trim();
+        String cleanThumbnail = thumbnailUrl == null || thumbnailUrl.trim().isEmpty()
+            ? "https://i.ytimg.com/vi/" + cleanId + "/hqdefault.jpg"
+            : thumbnailUrl.trim();
+        JSObject item = new JSObject();
+        item.put("videoId", cleanId);
+        item.put("title", cleanTitle);
+        item.put("artist", cleanChannel);
+        item.put("thumbnailUrl", cleanThumbnail);
+        item.put("externalUrl", "https://www.youtube.com/watch?v=" + cleanId);
+        out.put(item);
+    }
+
     private static void collectVideoRenderersFromJson(Object node, JSArray out, Set<String> seenIds, int limit) {
         if (node == null || out.length() >= limit) return;
         if (node instanceof JSONObject) {
             JSONObject obj = (JSONObject) node;
-            JSONObject vr = obj.optJSONObject("videoRenderer");
-            if (vr != null) {
-                String videoId = vr.optString("videoId", "").trim();
-                if (videoId.length() == 11 && !seenIds.contains(videoId)) {
-                    String title = "";
-                    JSONObject titleObj = vr.optJSONObject("title");
-                    if (titleObj != null) {
-                        JSONArray runs = titleObj.optJSONArray("runs");
-                        if (runs != null && runs.length() > 0) {
-                            title = runs.optJSONObject(0) != null ? runs.optJSONObject(0).optString("text", "") : "";
-                        }
-                        if (title.isEmpty()) {
-                            title = titleObj.optString("simpleText", "");
-                        }
-                    }
-                    String channel = "YouTube";
-                    JSONObject ownerObj = vr.optJSONObject("ownerText");
-                    if (ownerObj != null) {
-                        JSONArray runs = ownerObj.optJSONArray("runs");
-                        if (runs != null && runs.length() > 0 && runs.optJSONObject(0) != null) {
-                            channel = runs.optJSONObject(0).optString("text", "YouTube");
-                        }
-                    }
-                    String thumbUrl = "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
-                    JSONObject thumbObj = vr.optJSONObject("thumbnail");
-                    if (thumbObj != null) {
-                        JSONArray thumbs = thumbObj.optJSONArray("thumbnails");
-                        if (thumbs != null && thumbs.length() > 0) {
-                            JSONObject lastThumb = thumbs.optJSONObject(thumbs.length() - 1);
-                            if (lastThumb != null && !lastThumb.optString("url", "").isEmpty()) {
-                                thumbUrl = lastThumb.optString("url");
-                            }
-                        }
-                    }
-                    seenIds.add(videoId);
-                    JSObject item = new JSObject();
-                    item.put("videoId", videoId);
-                    item.put("title", title.isEmpty() ? videoId : title);
-                    item.put("artist", channel);
-                    item.put("thumbnailUrl", thumbUrl);
-                    item.put("externalUrl", "https://www.youtube.com/watch?v=" + videoId);
-                    out.put(item);
+            JSONObject videoRenderer = obj.optJSONObject("videoRenderer");
+            if (videoRenderer != null) {
+                String videoId = videoRenderer.optString("videoId", "").trim();
+                JSONObject titleObject = videoRenderer.optJSONObject("title");
+                String title = firstYouTubeText(titleObject);
+                JSONObject ownerObject = videoRenderer.optJSONObject("ownerText");
+                String channel = firstYouTubeText(ownerObject);
+                String thumbnailUrl = "";
+                JSONObject thumbnailObject = videoRenderer.optJSONObject("thumbnail");
+                JSONArray thumbnails = thumbnailObject == null ? null : thumbnailObject.optJSONArray("thumbnails");
+                if (thumbnails != null && thumbnails.length() > 0) {
+                    JSONObject lastThumbnail = thumbnails.optJSONObject(thumbnails.length() - 1);
+                    if (lastThumbnail != null) thumbnailUrl = lastThumbnail.optString("url", "");
                 }
+                addYouTubeVideoItem(out, seenIds, videoId, title, channel, thumbnailUrl, limit);
             }
+
+            // YouTube's newer related-video response can replace videoRenderer with
+            // lockupViewModel (contentType VIDEO, contentId = video ID).
+            JSONObject lockupViewModel = obj.optJSONObject("lockupViewModel");
+            if (lockupViewModel != null
+                    && "LOCKUP_CONTENT_TYPE_VIDEO".equals(lockupViewModel.optString("contentType", ""))) {
+                String videoId = lockupViewModel.optString("contentId", "").trim();
+                JSONObject metadata = lockupViewModel.optJSONObject("metadata");
+                JSONObject lockupMetadata = metadata == null ? null : metadata.optJSONObject("lockupMetadataViewModel");
+                JSONObject titleObject = lockupMetadata == null ? null : lockupMetadata.optJSONObject("title");
+                String title = firstYouTubeText(titleObject);
+                String channel = firstYouTubeLockupChannel(lockupMetadata);
+                String thumbnailUrl = firstYouTubeLockupThumbnail(lockupViewModel);
+                addYouTubeVideoItem(out, seenIds, videoId, title, channel, thumbnailUrl, limit);
+            }
+
+            // Keep Shorts that are returned in an explicit Shorts lockup, but don't
+            // treat playlist/show lockups as video results.
+            JSONObject shortsLockup = obj.optJSONObject("shortsLockupViewModel");
+            if (shortsLockup != null) {
+                JSONObject onTap = shortsLockup.optJSONObject("onTap");
+                JSONObject innerTube = onTap == null ? null : onTap.optJSONObject("innertubeCommand");
+                JSONObject reelEndpoint = innerTube == null ? null : innerTube.optJSONObject("reelWatchEndpoint");
+                String videoId = reelEndpoint == null ? "" : reelEndpoint.optString("videoId", "");
+                JSONObject overlay = shortsLockup.optJSONObject("overlayMetadata");
+                JSONObject primaryText = overlay == null ? null : overlay.optJSONObject("primaryText");
+                String title = firstYouTubeText(primaryText);
+                addYouTubeVideoItem(out, seenIds, videoId, title, "YouTube Shorts", "", limit);
+            }
+
             JSONArray names = obj.names();
             if (names != null) {
                 for (int i = 0; i < names.length() && out.length() < limit; i++) {
@@ -7470,9 +7608,9 @@ public class ViLuongBridgePlugin extends Plugin {
                 }
             }
         } else if (node instanceof JSONArray) {
-            JSONArray arr = (JSONArray) node;
-            for (int i = 0; i < arr.length() && out.length() < limit; i++) {
-                collectVideoRenderersFromJson(arr.opt(i), out, seenIds, limit);
+            JSONArray array = (JSONArray) node;
+            for (int i = 0; i < array.length() && out.length() < limit; i++) {
+                collectVideoRenderersFromJson(array.opt(i), out, seenIds, limit);
             }
         }
     }
