@@ -245,7 +245,8 @@ public final class NativeMedia3PlaybackInstrumentedTest {
     public void sharedWebViewKeepAliveOwnersReleaseIndependently() throws Exception {
         String mainOwner = "test-main-webview";
         String browserOwner = "test-embedded-browser";
-        try {
+        try (ActivityScenario<MainActivity> scenario =
+                 ActivityScenario.launch(MainActivity.class)) {
             context.startForegroundService(
                 WebViewMediaKeepAliveService.startIntent(context, mainOwner));
             context.startForegroundService(
