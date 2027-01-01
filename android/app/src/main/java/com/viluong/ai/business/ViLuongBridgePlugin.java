@@ -6806,6 +6806,27 @@ public class ViLuongBridgePlugin extends Plugin {
         return null;
     }
 
+    private static JSONObject extractYouTubeConfigObject(String html) {
+        if (html == null || html.isEmpty()) return null;
+        int searchFrom = 0;
+        while (searchFrom < html.length()) {
+            int callIndex = html.indexOf("ytcfg.set(", searchFrom);
+            if (callIndex < 0) break;
+            int jsonStart = html.indexOf('{', callIndex + "ytcfg.set(".length());
+            if (jsonStart < 0) break;
+            int jsonEnd = findBalancedJsonEnd(html, jsonStart);
+            if (jsonEnd > jsonStart) {
+                try {
+                    JSONObject config = new JSONObject(html.substring(jsonStart, jsonEnd + 1));
+                    if (!config.optString("INNERTUBE_API_KEY", "").isEmpty()) return config;
+                } catch (Exception ignored) {
+                }
+            }
+            searchFrom = callIndex + "ytcfg.set(".length();
+        }
+        return null;
+    }
+
     private static String extractYouTubeConfigString(String html, String key) {
         if (html == null || key == null || key.isEmpty()) return "";
         try {
@@ -6869,7 +6890,8 @@ public class ViLuongBridgePlugin extends Plugin {
         String token,
         String apiKey,
         String clientVersion,
-        String visitorData
+        String visitorData,
+        JSONObject clientContext
     ) {
         try {
             JSONObject state = new JSONObject();
@@ -6877,6 +6899,7 @@ public class ViLuongBridgePlugin extends Plugin {
             state.put("apiKey", apiKey);
             state.put("clientVersion", clientVersion);
             state.put("visitorData", visitorData != null ? visitorData : "");
+            if (clientContext != null) state.put("context", clientContext);
             return state.toString();
         } catch (Exception ignored) {
             return "";
@@ -6921,12 +6944,30 @@ public class ViLuongBridgePlugin extends Plugin {
             }
 
             String continuation = findYouTubeContinuationToken(initialData);
-            String apiKey = extractYouTubeConfigString(html, "INNERTUBE_API_KEY");
-            String clientVersion = extractYouTubeConfigString(html, "INNERTUBE_CLIENT_VERSION");
-            String visitorData = extractYouTubeConfigString(html, "VISITOR_DATA");
+            JSONObject config = extractYouTubeConfigObject(html);
+            String apiKey = config != null
+                ? config.optString("INNERTUBE_API_KEY", "")
+                : extractYouTubeConfigString(html, "INNERTUBE_API_KEY");
+            String clientVersion = config != null
+                ? config.optString("INNERTUBE_CLIENT_VERSION", "")
+                : extractYouTubeConfigString(html, "INNERTUBE_CLIENT_VERSION");
+            String visitorData = config != null
+                ? config.optString("VISITOR_DATA", "")
+                : extractYouTubeConfigString(html, "VISITOR_DATA");
             if (visitorData.isEmpty()) {
                 JSONObject responseContext = initialData.optJSONObject("responseContext");
                 if (responseContext != null) visitorData = responseContext.optString("visitorData", "");
+            }
+            JSONObject clientContext = config != null ? config.optJSONObject("INNERTUBE_CONTEXT") : null;
+            if (clientContext == null) {
+                JSONObject client = new JSONObject();
+                client.put("clientName", "WEB");
+                client.put("clientVersion", clientVersion);
+                client.put("hl", "vi");
+                client.put("gl", "VN");
+                if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
+                clientContext = new JSONObject();
+                clientContext.put("client", client);
             }
 
             if (continuation.isEmpty() || apiKey.isEmpty() || clientVersion.isEmpty()) {
@@ -6935,7 +6976,9 @@ public class ViLuongBridgePlugin extends Plugin {
                     + " clientVersion=" + !clientVersion.isEmpty());
                 return "";
             }
-            return buildYouTubeContinuationState(continuation, apiKey, clientVersion, visitorData);
+            return buildYouTubeContinuationState(
+                continuation, apiKey, clientVersion, visitorData, clientContext
+            );
         } catch (Exception error) {
             Log.w(TAG, "Could not obtain YouTube continuation token", error);
             return "";
@@ -6982,14 +7025,17 @@ public class ViLuongBridgePlugin extends Plugin {
             );
             if (!visitorData.isEmpty()) connection.setRequestProperty("X-Goog-Visitor-Id", visitorData);
 
-            JSONObject client = new JSONObject();
-            client.put("clientName", "WEB");
-            client.put("clientVersion", clientVersion);
-            client.put("hl", "vi");
-            client.put("gl", "VN");
-            if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
-            JSONObject context = new JSONObject();
-            context.put("client", client);
+            JSONObject context = state.optJSONObject("context");
+            if (context == null) {
+                JSONObject client = new JSONObject();
+                client.put("clientName", "WEB");
+                client.put("clientVersion", clientVersion);
+                client.put("hl", "vi");
+                client.put("gl", "VN");
+                if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
+                context = new JSONObject();
+                context.put("client", client);
+            }
             JSONObject payload = new JSONObject();
             payload.put("context", context);
             payload.put("continuation", token);
@@ -7014,7 +7060,7 @@ public class ViLuongBridgePlugin extends Plugin {
             String nextToken = findYouTubeContinuationToken(response);
             if (!nextToken.isEmpty() && !nextToken.equals(token)) {
                 out.nextPageToken = buildYouTubeContinuationState(
-                    nextToken, apiKey, clientVersion, visitorData
+                    nextToken, apiKey, clientVersion, visitorData, context
                 );
             }
             if (out.items.length() == 0 && out.nextPageToken.isEmpty()) {
