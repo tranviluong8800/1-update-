@@ -22,6 +22,19 @@ assert.ok(tabWeb.includes('aria-label="Chọn tốc độ phát"')
   'The normal Web-tab player must expose an accessible speed selector wired to the shared playback-rate action.');
 assert.ok(tabWeb.includes('VideoPlayerSurface'));
 
+// Related videos must keep scrolling like YouTube and append real next-page
+// results without restarting the active player or autoplaying the next item.
+assert.ok(tabWeb.includes('max-h-[min(52dvh,440px)] overflow-y-auto overscroll-contain'),
+  'Related videos must remain in their own vertically scrollable list.');
+assert.ok(tabWeb.includes('loadMoreRelatedVideos') && tabWeb.includes('scrollHeight - element.scrollTop - element.clientHeight < 220'),
+  'Scrolling near the end of related videos must load the next page automatically.');
+assert.ok(tabWeb.includes('searchYouTubeRelatedPage') && tabWeb.includes('appendVideoQueue'),
+  'New related videos must be fetched from YouTube pagination and appended to the existing queue.');
+assert.ok(tabWeb.includes('Chạm để phát') && tabWeb.includes('playVideoTrackList(video.queue, index)'),
+  'Tapping a related video must play that item; scrolling must not autoplay.');
+assert.ok(tabWeb.includes('Đang tải video tiếp theo...'),
+  'The related list must show a loading indicator while fetching more results.');
+
 assert.ok(tabWeb.includes('Vuốt xuống để thu gọn video'),
   'A downward swipe from the top edge of the video must collapse it into the mini-player.');
 assert.ok(tabWeb.includes('w-[min(52vw,208px)]') && tabWeb.includes('Mở bảng điều khiển đầy đủ'),
