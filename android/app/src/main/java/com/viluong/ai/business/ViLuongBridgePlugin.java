@@ -8484,6 +8484,26 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /** Show the shared local Media3 video session in the existing cross-app Liquid Glass overlay. */
+    @PluginMethod
+    public void showNativeVideoOverlay(PluginCall call) {
+        Context context = getContext();
+        boolean granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context);
+        boolean shown = false;
+        String error = null;
+        if (granted) {
+            shown = FloatingBubbleService.showVideoOverlay(context);
+            if (!shown) error = "Không thể khởi chạy cửa sổ video nổi.";
+        } else {
+            error = "Chưa cấp quyền Hiển thị trên ứng dụng khác.";
+        }
+        JSObject ret = new JSObject();
+        ret.put("shown", shown);
+        ret.put("permissionRequired", !granted);
+        if (error != null) ret.put("error", error);
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void setMediaFullscreenActive(PluginCall call) {
         boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
