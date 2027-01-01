@@ -207,6 +207,8 @@ assert.ok(musicPauseHandler.includes('musicPauseRequestedByUserRef.current')
 assert.ok(musicPauseHandler.includes('nativeSetWebViewMediaPlaybackActive(true)')
   && musicPauseHandler.includes('e.target.playVideo()'),
   'The keep-alive lease must be reacquired before resuming YouTube music in the same in-app IFrame.');
+assert.ok(musicPauseHandler.includes('e.target.getPlayerState() === 1'),
+  'A stale PAUSED callback must not overwrite a newer Play that already resumed the same IFrame.');
 assert.ok(musicSource.includes('nativeMusicYoutubeLeaseRef.current = false')
   && musicSource.includes('nativeSetWebViewMediaPlaybackActive(false)')
   && musicSource.includes('nativeClearMediaSession()'),
