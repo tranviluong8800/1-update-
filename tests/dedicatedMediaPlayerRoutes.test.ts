@@ -35,6 +35,10 @@ assert.ok(routeHandler.includes("setDedicatedPlayerRoute(kind)"), 'Opening a pla
 assert.ok(!routeHandler.includes("setActiveTab("), 'Opening a player must not change the selected app tab.');
 assert.ok(app.includes("musicScreenOpen={dedicatedPlayerRoute === 'music'}"), 'App must render the standalone Music screen outside TabWeb.');
 assert.ok(app.includes("standalonePlayerMode={dedicatedPlayerRoute === 'oneplay'}"), 'App must expose a standalone OnePlay surface.');
+assert.ok(app.includes("(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') && !assistantMediaSafeMode ? 'block' : 'hidden'"),
+  'The OnePlay WebView host must be visible when the standalone route is open, even when the Web tab is not selected.');
+assert.ok(app.includes("aria-hidden={(activeTab !== 'web' && dedicatedPlayerRoute !== 'oneplay') || assistantMediaSafeMode}"),
+  'The standalone OnePlay surface must not remain aria-hidden while the player is open.');
 assert.ok(app.includes("isTabActive={activeTab === 'web' || dedicatedPlayerRoute === 'oneplay'}"), 'OnePlay engine must stay active independently of the selected Web tab.');
 
 // Music screen keeps the same shared playback engine, native Media3 owner and MediaSession.
