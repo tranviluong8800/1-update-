@@ -1676,7 +1676,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-full border border-white/30 bg-white/15 px-2 text-[11px] font-bold text-white shadow-sm backdrop-blur-xl active:bg-white/30">+10</button>
                       <div className="relative">
                         <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen((open) => !open); }} aria-label="Chọn tốc độ phát" aria-expanded={videoRateMenuOpen} className="flex h-8 min-w-[58px] items-center justify-center gap-1 rounded-full border border-white/40 bg-white/20 px-2 text-[11px] font-bold text-white shadow-sm backdrop-blur-xl">
-                          {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <ChevronDown className="h-3 w-3" />
+                          {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <span aria-hidden="true" className="text-[10px] leading-none">⌄</span>
                         </button>
                         {videoRateMenuOpen && (
                           <div role="menu" aria-label="Tốc độ phát video" className="vl-video-glass-menu absolute bottom-[calc(100%+9px)] right-0 z-[90] w-[142px] p-1.5">
@@ -1759,7 +1759,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <>
                     <div className="relative">
                       <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoRatioMenuOpen(false); setVideoRateMenuOpen((open) => !open); }} aria-label="Chọn tốc độ phát" aria-expanded={videoRateMenuOpen} title="Tốc độ phát" className={`inline-flex h-7 min-w-[58px] shrink-0 items-center justify-center gap-1 rounded-full border border-white/30 bg-white/75 px-2 text-[11px] font-black shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
-                        {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <ChevronDown className="h-3 w-3" />
+                        {videoPlaybackRate.toFixed(2).replace(/0$/, '')}x <span aria-hidden="true" className="text-[10px] leading-none">⌄</span>
                       </button>
                       {videoRateMenuOpen && (
                         <div role="menu" aria-label="Tốc độ phát video" className="vl-video-glass-menu absolute bottom-[calc(100%+8px)] right-0 z-[90] w-[142px] p-1.5">
