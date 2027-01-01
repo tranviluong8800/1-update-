@@ -2250,23 +2250,86 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">PHÁT VIDEO</h3>
                     {renderRubyToggle('Tự phát video tiếp theo', 'Chuyển sang video kế khi video hiện tại kết thúc', videoAutoNextEnabled, toggleVideoAutoNext)}
                     {renderRubyToggle('Phát lặp video hiện tại', 'Tua về đầu và phát lại thay vì chuyển video kế', videoRepeatEnabled, toggleVideoRepeat)}
-                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3"><div className="mb-2 text-[11px] font-bold text-white">Bước tua nhanh</div><div className="flex gap-2">{[5, 10, 30].map((step) => <button key={step} type="button" aria-pressed={videoSeekStep === step} onClick={() => { setVideoSeekStep(step); try { localStorage.setItem('vl_video_seek_step', String(step)); } catch { /* Optional preference. */ } }} className="flex-1 rounded-xl border border-white/20 bg-white/5 px-2 py-2 text-[10px] font-bold text-white">{step} giây</button>)}</div></div>
+                    {renderRubyToggle('Ghi nhớ vị trí đang xem', 'Lần mở lại video này sẽ tiếp tục tại vị trí đã xem', videoRememberPositionEnabled, toggleVideoRememberPosition)}
+                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                      <div className="mb-2 text-[11px] font-bold text-white">Bước tua nhanh</div>
+                      <div className="flex gap-2">{[5, 10, 30].map((step) => <button key={step} type="button" aria-pressed={videoSeekStep === step} onClick={() => { setVideoSeekStep(step); try { localStorage.setItem('vl_video_seek_step', String(step)); } catch { /* Optional preference. */ } }} className={`flex-1 rounded-xl border px-2 py-2 text-[10px] font-bold ${videoSeekStep === step ? 'border-rose-100 bg-gradient-to-br from-rose-300 via-red-600 to-rose-900 text-white shadow-[0_0_12px_rgba(225,29,72,.35)]' : 'border-white/20 bg-white/5 text-white'}`}>{step} giây</button>)}</div>
+                    </div>
                   </section>
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">ĐIỀU KHIỂN BẰNG CỬ CHỈ</h3>
                     {renderRubyToggle('Điều khiển bằng cử chỉ', 'Vuốt ngang để tua, vuốt dọc trái chỉnh sáng, phải chỉnh âm lượng; chụm để phóng to', videoGesturesEnabled, toggleVideoGestures)}
-                    <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Khi tắt, thao tác vuốt/chụm không thay đổi video. Các nút phát, tua và âm lượng trên thanh điều khiển vẫn hoạt động.</p>
+                    {renderRubyToggle('Chạm hai lần để phát/tạm dừng và tua', 'Chạm giữa để phát/tạm dừng; chạm hai lần cạnh trái/phải để tua theo bước đã chọn', videoDoubleTapEnabled, toggleVideoDoubleTap)}
+                    {renderRubyToggle('Khóa cảm ứng khi xem phim', 'Chặn thao tác nhầm trên video; chạm nút MỞ KHÓA để sử dụng lại', videoTouchLocked, toggleVideoTouchLock)}
+                    <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Khi tắt cử chỉ, vuốt/chụm không đổi video. Nút điều khiển vẫn hoạt động; khóa cảm ứng là chế độ riêng.</p>
                   </section>
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">PHỤ ĐỀ & NGÔN NGỮ</h3>
-                    <p className="rounded-xl border border-amber-200/20 bg-amber-950/25 p-3 text-[10px] leading-relaxed text-amber-100/85">Chọn track phụ đề, ngôn ngữ, cỡ/màu chữ, đồng bộ và dịch phụ đề chưa được tích hợp thống nhất với YouTube/iframe. Tao không đặt công tắc giả ở đây.</p>
+                    <button type="button" onClick={() => void refreshNativeVideoTracks()} className="w-full rounded-xl border border-sky-100/25 bg-white/10 px-3 py-2 text-[10px] font-bold text-white">
+                      {nativeVideoTracksLoading ? 'Đang đọc track…' : 'Quét phụ đề và ngôn ngữ nguồn'}
+                    </button>
+                    {nativeVideoTracks?.available ? (
+                      <div className="space-y-1.5 rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                        <button type="button" onClick={() => void selectNativeVideoTrack(3, -1, -1)} className="w-full rounded-lg border border-white/15 bg-white/5 px-2 py-2 text-left text-[10px] font-bold text-white">Tắt phụ đề</button>
+                        {nativeVideoTracks.tracks.filter((track) => track.typeLabel === 'text').map((track) => (
+                          <button key={`${track.groupIndex}-${track.trackIndex}`} type="button" disabled={!track.supported}
+                            onClick={() => void selectNativeVideoTrack(track.type, track.groupIndex, track.trackIndex)}
+                            className={`w-full rounded-lg border px-2 py-2 text-left text-[10px] ${track.selected ? 'border-rose-100 bg-rose-700/50 text-white' : 'border-white/15 bg-white/5 text-white/85'} disabled:opacity-40`}>
+                            {track.label || track.language || 'Phụ đề'}{track.language ? ` · ${track.language}` : ''}{track.selected ? ' · Đang dùng' : ''}
+                          </button>
+                        ))}
+                        {!nativeVideoTracks.tracks.some((track) => track.typeLabel === 'text') && <p className="text-[10px] text-amber-100/80">Nguồn Media3 này không có track phụ đề tích hợp.</p>}
+                        <div className="border-t border-white/10 pt-2">
+                          <div className="mb-1 text-[10px] font-bold text-white">Cỡ chữ phụ đề: {videoSubtitleFontSize}</div>
+                          <input type="range" min="12" max="42" step="1" value={videoSubtitleFontSize}
+                            onChange={(event) => setVideoSubtitleFontSize(Number(event.target.value))}
+                            onPointerUp={() => void applyVideoSubtitleStyle(videoSubtitleFontSize, videoSubtitleColor, videoSubtitleBackground)}
+                            className="w-full accent-rose-500" aria-label="Cỡ chữ phụ đề"/>
+                          <div className="flex gap-1.5">
+                            {(['white', 'yellow', 'cyan'] as const).map((color) => <button key={color} type="button" onClick={() => { setVideoSubtitleColor(color); void applyVideoSubtitleStyle(videoSubtitleFontSize, color, videoSubtitleBackground); }} className={`flex-1 rounded-lg border px-2 py-1.5 text-[9px] font-bold ${videoSubtitleColor === color ? 'border-rose-100 bg-rose-700/60' : 'border-white/15 bg-white/5'} ${color === 'yellow' ? 'text-yellow-200' : color === 'cyan' ? 'text-cyan-200' : 'text-white'}`}>{color === 'white' ? 'Trắng' : color === 'yellow' ? 'Vàng' : 'Xanh'</button>)}
+                          </div>
+                          <div className="mt-1.5 flex gap-1.5">
+                            {(['transparent', 'black', 'blue'] as const).map((bg) => <button key={bg} type="button" onClick={() => { setVideoSubtitleBackground(bg); void applyVideoSubtitleStyle(videoSubtitleFontSize, videoSubtitleColor, bg); }} className={`flex-1 rounded-lg border px-2 py-1.5 text-[9px] font-bold ${videoSubtitleBackground === bg ? 'border-rose-100 bg-rose-700/60 text-white' : 'border-white/15 bg-white/5 text-white/80'}`}>{bg === 'transparent' ? 'Trong' : bg === 'black' ? 'Nền đen' : 'Nền xanh'}</button>)}
+                          </div>
+                        </div>
+                        <p className="text-[9px] text-blue-100/60">Các tùy chọn track và kiểu chữ áp dụng với Media3 native. YouTube iframe chỉ dùng phụ đề do YouTube kiểm soát.</p>
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-amber-200/20 bg-amber-950/25 p-3 text-[10px] leading-relaxed text-amber-100/85">{nativeVideoTracksError || 'Nguồn hiện tại không công khai track phụ đề. YouTube và luồng iframe tự quản lý phụ đề; ứng dụng không thể ép đọc track riêng.'}</p>
+                    )}
+                    <p className="text-[9px] text-blue-100/60">Dịch sang tiếng Việt chỉ dùng được khi nguồn có track tiếng Việt hoặc có phụ đề ngoài hợp lệ; chưa tự dịch lời thoại của mọi video.</p>
                   </section>
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">ÂM THANH</h3>
-                    <p className="rounded-xl border border-sky-100/20 bg-slate-900/45 p-3 text-[10px] leading-relaxed text-blue-100/80">Âm lượng phát hiện tại đồng bộ với âm lượng media Android. Chọn nhiều track âm thanh, tăng âm lượng vượt mức hệ thống và cân bằng loudness chưa hỗ trợ đồng nhất với mọi nguồn video.</p>
+                    {nativeVideoTracks?.available ? (
+                      <div className="space-y-1.5 rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                        <button type="button" onClick={() => void selectNativeVideoTrack(1, -1, -1)} className="w-full rounded-lg border border-white/15 bg-white/5 px-2 py-2 text-left text-[10px] font-bold text-white">Âm thanh tự động</button>
+                        {nativeVideoTracks.tracks.filter((track) => track.typeLabel === 'audio').map((track) => (
+                          <button key={`${track.groupIndex}-${track.trackIndex}`} type="button" disabled={!track.supported}
+                            onClick={() => void selectNativeVideoTrack(track.type, track.groupIndex, track.trackIndex)}
+                            className={`w-full rounded-lg border px-2 py-2 text-left text-[10px] ${track.selected ? 'border-rose-100 bg-rose-700/50 text-white' : 'border-white/15 bg-white/5 text-white/85'} disabled:opacity-40`}>
+                            {track.label || track.language || 'Âm thanh'}{track.language ? ` · ${track.language}` : ''}{track.channelCount ? ` · ${track.channelCount} kênh` : ''}{track.selected ? ' · Đang dùng' : ''}
+                          </button>
+                        ))}
+                        {!nativeVideoTracks.tracks.some((track) => track.typeLabel === 'audio') && <p className="text-[10px] text-amber-100/80">Nguồn không cung cấp lựa chọn nhiều đường tiếng.</p>}
+                      </div>
+                    ) : <p className="rounded-xl border border-amber-200/20 bg-amber-950/25 p-3 text-[10px] text-amber-100/85">{nativeVideoTracksError || 'Chọn track tiếng chỉ hỗ trợ nguồn Media3 native; YouTube iframe tự quản lý đường tiếng.'}</p>}
+                    <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Âm lượng chính vẫn theo phím âm lượng và STREAM_MUSIC của điện thoại. Tăng âm lượng vượt 100% và đồng bộ lệch tiếng chưa hỗ trợ đồng nhất cho mọi nguồn.</p>
+                    {renderRubyToggle('Phát âm thanh nền', 'Ẩn video, giữ phiên phát và MediaSession khi chọn nút tai nghe', videoHeadphoneMode, () => {
+                      if (videoHeadphoneMode) { setVideoHeadphoneMode(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }
+                      else showFloatingToast({ severity: 'info', title: 'Chế độ tai nghe', message: 'Dùng nút tai nghe trên thanh ONE PLAY để chuyển sang phát nền.' });
+                    })}
                   </section>
                   <section className="space-y-2">
                     <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">MÀN HÌNH</h3>
+                    {renderRubyToggle('Khóa xoay ngang', 'Giữ trình phát ở chiều ngang khi xem toàn màn hình', videoLockLandscape, toggleVideoLandscapeLock)}
+                    {renderRubyToggle('Chống tắt màn hình', 'Giữ màn hình sáng trong lúc trình phát đang toàn màn hình', videoKeepScreenOn, toggleVideoKeepScreenOn)}
+                    {renderRubyToggle('Tự ẩn thanh điều khiển', 'Ẩn sau 5 giây không thao tác', videoAutoHideEnabled, toggleVideoAutoHide)}
+                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                      <div className="mb-2 flex items-center justify-between text-[11px] font-bold text-white"><span>Độ sáng màn hình</span><span>{videoBrightness}%</span></div>
+                      <input type="range" min="1" max="100" step="1" value={videoBrightness} onChange={(event) => applyBrightness(Number(event.target.value))} className="w-full accent-rose-500" aria-label="Chỉnh độ sáng video"/>
+                      <p className="mt-1 text-[9px] text-blue-100/60">Điều chỉnh độ sáng cửa sổ phát Android, không thay đổi độ sáng toàn hệ thống.</p>
+                    </div>
                     <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
                       <div className="mb-2 text-[11px] font-bold text-white">Kiểu hiển thị</div>
                       <div className="grid grid-cols-2 gap-2">
