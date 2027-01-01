@@ -2841,14 +2841,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 ) : (
                   <>
 
-            <div className="vl-video-inline-meta px-1 pt-1">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className={`truncate text-[14px] font-black ${videoPopupOpen ? 'text-white' : 'text-slate-950'}`}>{videoTrack.title}</div>
-                  <div className={`mt-0.5 truncate text-[11px] font-semibold ${videoPopupOpen ? 'text-blue-100/85' : 'text-blue-900/75'}`}>{videoTrack.artist || videoTrack.sourceLabel || 'Video'}</div>
-                </div>
-
-              </div>
+            <div className="vl-video-inline-meta">
               {video.errorMessage && (
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <p className="min-w-0 flex-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>
@@ -2969,7 +2962,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             <section
               data-no-tab-swipe="true"
               aria-label="Video liên quan"
-              className="app-card-muted mt-3 max-h-[min(52dvh,440px)] overflow-y-auto overscroll-contain rounded-2xl border border-white/60 p-3"
+              className="app-card-muted mt-1 max-h-[min(52dvh,440px)] overflow-y-auto overscroll-contain rounded-2xl border border-white/60 p-3"
               style={{ touchAction: 'pan-y' }}
               ref={relatedVideosScrollRef}
               onTouchStart={(event) => event.stopPropagation()}
@@ -3027,7 +3020,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <span className="min-w-0 flex-1">
                         <span className="block line-clamp-2 text-xs font-extrabold leading-snug">{item.title}</span>
                         <span className="mt-1 block truncate text-[10px] app-text-muted">{item.artist || item.sourceLabel || 'Video đề xuất'}</span>
-                        <span className="mt-1 block text-[10px] font-bold text-blue-700 dark:text-sky-300">Chạm để phát</span>
                       </span>
                     </button>
                   );
