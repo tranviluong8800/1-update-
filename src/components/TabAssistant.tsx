@@ -1140,6 +1140,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
         console.info('[VL-MEDIA-REQUEST-RESULT]', {
           kind, source, query, status: outcome.status, trackId: outcome.track?.id || null,
+          sourceId: outcome.track?.sourceId || null,
+          sourceLabel: outcome.track?.sourceLabel || null,
+          hasFullTrackAudioUrl: Boolean(outcome.track?.fullTrackAudioUrl),
+          hasYoutubeVideoId: Boolean(outcome.track?.youtubeVideoId),
+          hasAudioPreviewUrl: Boolean(outcome.track?.audioPreviewUrl),
+          playableItemCount: outcome.searchResult.playableItems.length,
+          externalOptionIds: outcome.searchResult.externalOptions.map((option) => option.id),
         });
         onAddMessage({
           id: 'msg-' + Date.now() + '-media-' + kind,
