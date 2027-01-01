@@ -19,6 +19,7 @@ on:
       - 'android/app/src/main/java/com/viluong/ai/business/NativeVideo*.java'
       - 'android/app/src/main/java/com/viluong/ai/business/NativeYouTube*.java'
       - 'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java'
+      - 'android/app/src/main/java/com/viluong/ai/business/AiForegroundService.java'
       - 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'
       - 'src/utils/capacitorBridge.ts'
       - 'src/services/mediaSearchService.ts'
