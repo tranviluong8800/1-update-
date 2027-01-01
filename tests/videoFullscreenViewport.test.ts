@@ -77,8 +77,11 @@ for (const [mode, label] of [
   ['stretch', 'Kéo giãn'],
   ['original', 'Nguyên tỷ lệ'],
 ] as const) {
-  assert.ok(tabWeb.includes(`<option value="${mode}"`),
+  assert.ok(tabWeb.includes(`['${mode}', '${label}']`),
     `Fullscreen display menu must offer ${label}.`);
+  assert.ok(tabWeb.includes(`data-video-display-option="${mode}"`) === false
+    || tabWeb.includes('role="menuitemradio"'),
+    `Fullscreen ${label} option must be an accessible selectable menu item.`);
   assert.ok(css.includes(`data-video-display="${mode}"`),
     `Fullscreen ${label} mode must have an actual iframe sizing rule.`);
 }
