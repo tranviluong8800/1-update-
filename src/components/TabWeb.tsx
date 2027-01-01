@@ -1359,6 +1359,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
 
   const handleVideoGestureStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (videoTouchLockedRef.current) return;
     const target = event.currentTarget;
     if ((event.target as HTMLElement).closest('button, input, select, label, a')) return;
     event.preventDefault();
@@ -1498,19 +1499,65 @@ export const TabWeb: React.FC<TabWebProps> = ({
     } else if (gesture?.mode === 'brightness') {
       setVideoBrightnessDraft((current) => current);
     }
-    const isFullscreenTap = Boolean(gesture && !gesture.mode && videoFullscreen);
+    const isFullscreenTap = Boolean(gesture && !gesture.mode && videoFullscreen && !videoTouchLockedRef.current);
     const tapX = gesture ? (event.clientX - gesture.left) / Math.max(1, gesture.width) : 0;
     const tapY = gesture ? (event.clientY - gesture.top) / Math.max(1, gesture.height) : 0;
-    // The center of the video is the native playback hit target. The fullscreen
-    // gesture layer sits above the YouTube iframe, so forward a clean center tap
-    // to the shared player command instead of swallowing the iframe's Play button.
     const isCenterPlaybackTap = Boolean(isFullscreenTap && tapX >= 0.28 && tapX <= 0.72 && tapY >= 0.24 && tapY <= 0.76);
+    const tapZone: 'left' | 'center' | 'right' = tapX < 0.28 ? 'left' : tapX > 0.72 ? 'right' : 'center';
     const controlsWereVisible = gesture?.controlsWereVisible ?? videoControlsVisibleRef.current;
-    if (isCenterPlaybackTap) {
+    let doubleTapHandled = false;
+    if (isFullscreenTap && videoDoubleTapEnabled) {
+      const now = Date.now();
+      const previousTap = videoTapRef.current;
+      if (previousTap && previousTap.zone === tapZone && now - previousTap.at <= 330) {
+        window.clearTimeout(previousTap.timer);
+        videoTapRef.current = null;
+        doubleTapHandled = true;
+        if (tapZone === 'center') {
+          toggleVideoPlayPause(true);
+        } else {
+          const livePlayer = videoYtPlayerRef.current;
+          let currentTime = playerState.video.currentTimeSec || 0;
+          let duration = playerState.video.durationSec || 0;
+          try {
+            const liveTime = livePlayer?.getCurrentTime?.();
+            const liveDuration = livePlayer?.getDuration?.();
+            if (Number.isFinite(liveTime) && liveTime >= 0) currentTime = liveTime;
+            if (Number.isFinite(liveDuration) && liveDuration > 0) duration = liveDuration;
+          } catch { /* Keep the latest store values. */ }
+          const next = tapZone === 'left'
+            ? Math.max(0, currentTime - videoSeekStep)
+            : (duration > 0 ? Math.min(duration, currentTime + videoSeekStep) : currentTime + videoSeekStep);
+          seekVideoTo(next);
+          setVideoSeekDraft(next);
+          if (videoGestureFeedbackTimerRef.current !== null) window.clearTimeout(videoGestureFeedbackTimerRef.current);
+          videoGestureFeedbackTimerRef.current = window.setTimeout(() => {
+            setVideoSeekDraft(null);
+            videoGestureFeedbackTimerRef.current = null;
+          }, 700);
+        }
+        setVideoFullscreenControlsVisible(true);
+        revealVideoFullscreenControls();
+      } else {
+        if (previousTap) window.clearTimeout(previousTap.timer);
+        const pendingTap = { zone: tapZone, at: now, timer: 0 };
+        pendingTap.timer = window.setTimeout(() => {
+          if (videoTapRef.current !== pendingTap) return;
+          videoTapRef.current = null;
+          if (pendingTap.zone === 'center' && !videoTouchLockedRef.current) {
+            toggleVideoPlayPause(true);
+            setVideoFullscreenControlsVisible(true);
+            revealVideoFullscreenControls();
+          }
+        }, 330);
+        videoTapRef.current = pendingTap;
+      }
+    } else if (isCenterPlaybackTap) {
       toggleVideoPlayPause(true);
       setVideoFullscreenControlsVisible(true);
       revealVideoFullscreenControls();
-    } else if (isFullscreenTap && controlsWereVisible) {
+    }
+    if (!doubleTapHandled && isFullscreenTap && controlsWereVisible && tapZone !== 'center') {
       if (videoFullscreenHideTimerRef.current !== null) {
         window.clearTimeout(videoFullscreenHideTimerRef.current);
         videoFullscreenHideTimerRef.current = null;
@@ -1561,7 +1608,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       return Math.max(1, Math.hypot(dx, dy));
     };
     const onStart = (event: TouchEvent) => {
-      if (!videoFullscreenRef.current) return;
+      if (!videoFullscreenRef.current || videoTouchLockedRef.current) return;
       if (event.touches.length >= 2) {
         if (event.cancelable) event.preventDefault();
         if (!videoGesturesEnabledRef.current) return;
@@ -1594,7 +1641,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (videoGestureRef.current) videoGestureRef.current.controlsWereVisible = controlsWereVisible;
     };
     const onMove = (event: TouchEvent) => {
-      if (!videoGesturesEnabledRef.current) return;
+      if (videoTouchLockedRef.current || !videoGesturesEnabledRef.current) return;
       const pinch = videoPinchGestureRef.current;
       if (pinch) {
         if (event.touches.length >= 2) {
