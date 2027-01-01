@@ -26,5 +26,29 @@ assert.match(engine, /playbackOptionsRef\.current\.repeatCurrentVideo/, 'Repeat 
 assert.match(engine, /playbackOptionsRef\.current\.autoPlayNext/, 'Autoplay-next toggle must change the live engine behavior');
 assert.match(source, /vl_video_seek_step/, 'Seek step must be persisted by the settings panel');
 assert.match(source, /vl_video_default_rate/, 'Default playback speed must be persisted by the settings panel');
+assert.match(source, /vl_video_remember_position/, 'Resume position preference must be persisted.');
+assert.match(source, /vl_video_resume_/, 'Playback position must be stored per video and restored.');
+assert.match(source, /videoDoubleTapEnabled/, 'Double-tap actions must have a real setting.');
+assert.match(source, /data-vl-video-touch-lock="true"/, 'Touch lock must have a visible unlock surface.');
+assert.match(source, /videoLockLandscape/, 'Landscape orientation must follow the fullscreen setting.');
+assert.match(source, /videoKeepScreenOn/, 'Keep-screen-on must follow the fullscreen setting.');
+assert.match(source, /applyBrightness\(Number\(event\.target\.value\)\)/, 'Brightness slider must update the active player window.');
+assert.match(source, /nativeGetVideoTracks\(\)/, 'The settings panel must read real Media3 track information.');
+assert.match(source, /selectNativeVideoTrack\(/, 'Audio and subtitle track selection must call the native Media3 selector.');
+assert.match(source, /nativeSetVideoSubtitleStyle\(/, 'Subtitle appearance controls must call the native Media3 subtitle view.');
+assert.match(source, /nativeSetVideoDecoderMode\(/, 'Hardware/software decoder preference must reach native Media3.');
+assert.match(source, /nativeCaptureVideoFrame\(/, 'Frame capture must call the native Media3 surface bridge.');
+assert.match(source, /resetVideoPlayerSettings\(\)/, 'Restore-defaults control must reset the actual player preferences.');
+assert.match(source, /nativeControlMusicPlayback\('repeatVideo'/, 'Repeat must update the active native Media3 player as well as the web engine.');
+assert.match(source, /nativeControlMusicPlayback\('speed'/, 'Playback speed must update the active native Media3 player.');
 
-console.log('Fullscreen Liquid Glass toolbar and synchronized Ruby settings: 17 assertions passed.');
+const surface = readFileSync('src/components/VideoPlayerSurface.tsx', 'utf8');
+assert.match(surface, /lockLandscape\?: boolean/, 'Fullscreen surface must accept landscape preference.');
+assert.match(surface, /keepScreenOn\?: boolean/, 'Fullscreen surface must accept screen-awake preference.');
+const bridge = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
+assert.match(bridge, /getNativeVideoTracks\(PluginCall call\)/, 'Native Media3 must expose actual tracks and format data.');
+assert.match(bridge, /setNativeVideoTrack\(PluginCall call\)/, 'Native Media3 must support selecting an available track.');
+assert.match(bridge, /captureNativeVideoFrame\(PluginCall call\)/, 'Native Media3 must expose a frame-capture action.');
+assert.match(bridge, /setNativeVideoResizeMode\(PluginCall call\)/, 'Aspect ratio changes must reach native PlayerView.');
+
+console.log('Fullscreen Liquid Glass toolbar and synchronized Ruby settings: 39 assertions passed.');
