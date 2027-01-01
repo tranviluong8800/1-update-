@@ -115,6 +115,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           isPlaying: Boolean(result.ok),
           errorMessage: result.ok ? null : (result.error || 'Không mở được video Media3.'),
         });
+        if (result.ok) {
+          // Apply saved video preferences to the shared Media3 session only after
+          // the service has accepted the new direct-video item.
+          void nativeControlMusicPlayback('speed', { volume: configRef.current.videoPlaybackRate || 1 });
+          void nativeControlMusicPlayback('repeatVideo', { volume: playbackOptionsRef.current.repeatCurrentVideo ? 1 : 0 });
+        }
       });
       return () => {
         cancelled = true;
