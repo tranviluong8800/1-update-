@@ -66,10 +66,10 @@ assert.ok(
 
 
 assert.ok(
-  app.includes("transform: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden")
-    && app.includes("opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1")
+  app.includes("transform: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay')")
+    && app.includes("opacity: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 0 : 1")
     && app.includes("visibility: webBrowserFullScreen || keyboardOffset > 100 ? 'hidden' : 'visible'")
-    && app.includes("pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto'"),
+    && app.includes("pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 'none' : 'auto')"),
   'Fullscreen and keyboard hide the dock; swipe auto-hide uses transform/opacity so its exit animation is not cut off.',
 );
 assert.ok(
