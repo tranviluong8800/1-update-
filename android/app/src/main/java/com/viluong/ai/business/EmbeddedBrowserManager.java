@@ -3091,21 +3091,56 @@ public final class EmbeddedBrowserManager {
     }
 
     /** Hide the browser after explicit system Back confirmation, preserving its URL and history. */
-    public void hideForSystemBack() {
-        mainHandler.post(() -> {
+    public void hideForSystemBack(Activity activity) {
+        Runnable hideTask = () -> {
             try {
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
-                if (shouldKeepBrowserMediaInBackground()) {
-                    if (webView != null) webView.setVisibility(View.INVISIBLE);
-                } else {
-                    pauseMediaInWebViewInternal();
-                    if (webView != null) webView.setVisibility(View.GONE);
+                nativeShellPageGeneration++;
+                if (nativeShellBrowserActive) {
+                    if (activity != null && activityRef.get() == activity && !nativeShellActiveTabId.isEmpty()) {
+                        saveNativeShellTabStateInternal(nativeShellActiveTabId);
+                    }
+                    // Return the shared WebView from the Compose host to the Activity root.
+                    // Leaving nativeShellBrowserActive=true made the browser appear visible
+                    // forever and caused every later Back press to reopen this confirmation.
+                    nativeShellBrowserActive = false;
+                    nativeShellBrowserContainerRef = new WeakReference<>(null);
+                    if (webView != null && activity != null && activityRef.get() == activity) {
+                        ViewGroup root = activity.findViewById(android.R.id.content);
+                        if (root != null) {
+                            ViewGroup parent = webView.getParent() instanceof ViewGroup
+                                ? (ViewGroup) webView.getParent() : null;
+                            if (parent != null) parent.removeView(webView);
+                            boundX = nativeShellLegacyBoundsSaved ? nativeShellLegacyX : 0;
+                            boundY = nativeShellLegacyBoundsSaved ? nativeShellLegacyY : 0;
+                            boundWidth = nativeShellLegacyBoundsSaved ? nativeShellLegacyWidth : 0;
+                            boundHeight = nativeShellLegacyBoundsSaved ? nativeShellLegacyHeight : 0;
+                            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                                Math.max(1, boundWidth), Math.max(1, boundHeight));
+                            params.leftMargin = Math.max(0, boundX);
+                            params.topMargin = Math.max(0, boundY);
+                            root.addView(webView, params);
+                        }
+                    }
+                    nativeShellLegacyBoundsSaved = false;
                 }
+                // Closing the browser is an explicit user action: stop page media rather
+                // than leaving an invisible YouTube/WebView decoder holding the screen.
+                clearBrowserMediaSession();
+                pauseMediaInWebViewInternal();
                 isVisible = false;
+                if (webView != null) webView.setVisibility(View.GONE);
+                android.util.Log.i("ViLuongWebView", "Browser hidden after confirmed system Back");
             } catch (Throwable error) {
+                isVisible = false;
+                try { if (webView != null) webView.setVisibility(View.GONE); } catch (Throwable ignored) { }
                 android.util.Log.w("ViLuongWebView", "Could not hide browser after system Back", error);
             }
-        });
+        };
+        // The confirmation callback runs on Android's main thread. Execute inline so
+        // the native surface is hidden before the React close event is dispatched.
+        if (Looper.myLooper() == Looper.getMainLooper()) hideTask.run();
+        else mainHandler.post(hideTask);
     }
 
     public boolean goBackSyncState() {
