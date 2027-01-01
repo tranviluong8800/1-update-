@@ -67,6 +67,7 @@ import {
   nextNativeVideoSurfaceLayoutGeneration,
   nativeSetWebViewMediaPlaybackActive,
   nativeUpdateMediaSession,
+  nativeControlMusicPlayback,
   nativeOpenExternalUrl,
   nativeConsumePendingLocalVideo,
   isNativeAndroid,
@@ -1216,6 +1217,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoSubtitleColor('white');
     setVideoSubtitleBackground('transparent');
     setVideoBrightness(70);
+    setVideoPlaybackRate(1);
+    if (videoYtPlayerRef.current && videoYtReadyRef.current) applyVideoPlaybackRate(1);
+    const currentTrack = getMediaPlayerState().video.currentTrack;
+    if (isNativeAndroid() && currentTrack?.directPlaybackUrl) {
+      await nativeControlMusicPlayback('speed', { volume: 1 });
+      await nativeControlMusicPlayback('repeatVideo', { volume: 0 });
+    }
     await nativeSetVideoDecoderMode('auto');
     void nativeSetVideoScreenBrightness(70);
     showFloatingToast({ severity: 'success', title: 'Đã khôi phục cài đặt', message: 'Các tùy chọn ONE PLAY đã về mặc định.' });
@@ -1295,9 +1303,33 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const next = !videoRepeatEnabled;
     setVideoRepeatEnabled(next);
     persistVideoFlag('vl_video_repeat_enabled', next);
+    const track = getMediaPlayerState().video.currentTrack;
+    if (isNativeAndroid() && track?.directPlaybackUrl) {
+      void nativeControlMusicPlayback('repeatVideo', { volume: next ? 1 : 0 }).then((ok) => {
+        if (!ok) showFloatingToast({ severity: 'warning', title: 'Chưa áp dụng được phát lặp', message: 'Phiên Media3 hiện tại không cho phép đổi repeat mode. Cài đặt sẽ được giữ cho lần khởi tạo dịch vụ tiếp theo.' });
+      });
+    }
   };
 
   const toggleVideoAutoNext = () => { const next = !videoAutoNextEnabled; setVideoAutoNextEnabled(next); persistVideoFlag('vl_video_auto_next_enabled', next); };
+
+  const selectVideoPlaybackRate = (rate: number) => {
+    const track = getMediaPlayerState().video.currentTrack;
+    if (isNativeAndroid() && track?.directPlaybackUrl) {
+      void nativeControlMusicPlayback('speed', { volume: rate }).then((ok) => {
+        if (!ok) {
+          showFloatingToast({ severity: 'warning', title: 'Nguồn không hỗ trợ tốc độ này', message: 'Media3 hoặc phiên MediaSession hiện tại không cho phép đổi tốc độ.' });
+          return;
+        }
+        setVideoPlaybackRate(rate);
+        try { localStorage.setItem('vl_video_default_rate', String(rate)); } catch { /* Optional preference. */ }
+      });
+      return;
+    }
+    if (applyVideoPlaybackRate(rate, true)) {
+      try { localStorage.setItem('vl_video_default_rate', String(rate)); } catch { /* Optional preference. */ }
+    }
+  };
 
   const renderRubyToggle = (label: string, detail: string, enabled: boolean, onToggle: () => void) => (
     <button type="button" role="switch" aria-checked={enabled} onPointerDown={(event) => event.stopPropagation()}
@@ -2353,18 +2385,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <div className="flex flex-wrap gap-2">
                         {availableVideoPlaybackRates.map((rate) => (
                           <button key={rate} type="button" aria-pressed={Math.abs(videoPlaybackRate - rate) < 0.01}
-                            onClick={() => {
-                              if (applyVideoPlaybackRate(rate, true)) {
-                                try { localStorage.setItem('vl_video_default_rate', String(rate)); }
-                                catch { /* Optional preference. */ }
-                              }
-                            }}
+                            onClick={() => selectVideoPlaybackRate(rate)}
                             className={`rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${Math.abs(videoPlaybackRate - rate) < 0.01 ? 'border-rose-100 bg-gradient-to-r from-rose-300 via-red-600 to-rose-900 text-white shadow-[0_0_12px_rgba(225,29,72,.45)]' : 'border-white/20 bg-white/5 text-white/80'}`}>
                             {rate}×
                           </button>
                         ))}
                       </div>
-                      {!videoYtReadyRef.current && <p className="mt-2 text-[9px] text-amber-100/80">Nguồn hiện tại chưa xác nhận hỗ trợ đổi tốc độ.</p>}
+                      {!videoYtReadyRef.current && !videoTrack.directPlaybackUrl && <p className="mt-2 text-[9px] text-amber-100/80">Nguồn hiện tại chưa xác nhận hỗ trợ đổi tốc độ.</p>}
                     </div>
                   </section>
                   <section className="space-y-2">
