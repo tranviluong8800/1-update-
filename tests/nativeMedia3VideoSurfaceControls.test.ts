@@ -119,7 +119,7 @@ assert.ok(downloader.includes('googlevideo.com') && downloader.includes('không 
 const localActivity = activity;
 assert.ok(localActivity.includes("new ScaleGestureDetector(this"),
   "The dedicated local Media3 player must support two-finger pinch scaling.");
-assert.ok(localActivity.includes("pinchScale = clampFloat(pinchScale * detector.getScaleFactor(), 1f, 3f)"),
+assert.ok(localActivity.includes("pinchScale = clampFloat(pinchScale * detector.getScaleFactor(), 0.5f, 3f)"),
   "Pinch zoom must be clamped and applied continuously without distorting the source aspect ratio.");
 assert.ok(localActivity.includes("if (pinchInProgress || event.getPointerCount() > 1)"),
   "Multi-touch input must be isolated from seek, brightness, volume and long-press gestures.");
