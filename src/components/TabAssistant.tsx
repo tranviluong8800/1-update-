@@ -1205,9 +1205,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       return;
     }
 
-    // Movie requests use the shared verified video resolver, then open the
-    // normal Web tab's inline player. Voice commands must not open standalone
-    // fullscreen OnePlay; the user can still tap the fullscreen control manually.
+    // Movie requests use the same verified search/playback router as every other
+    // media request, then open the normal Web tab's inline player. Voice commands
+    // must not open standalone fullscreen OnePlay; users may tap fullscreen manually.
     try {
       console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
