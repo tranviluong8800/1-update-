@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
 import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
 import type { MediaTrackItem } from '../services/mediaSearchService';
 import {
@@ -6,7 +7,7 @@ import {
   MediaPlayerState, nextVideoTrack, playVideoTrackList, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
-import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlVideoPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeIsAppInForeground, nativeUpdateMediaSession, nativeClearMediaSession, getBridge } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlVideoPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeIsAppInForeground, nativeUpdateMediaSession, nativeClearMediaSession, nativeOpenYouTubeMedia, getBridge } from '../utils/capacitorBridge';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -59,6 +60,69 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   playbackOptionsRef.current = { repeatCurrentVideo, autoPlayNext };
   activeTrackRef.current = playerState.video.currentTrack;
   isPlayingRef.current = playerState.video.isPlaying;
+
+  const backgroundYouTubeHandoffRef = useRef<string | null>(null);
+  const backgroundYouTubeTrackId = playerState.video.currentTrack?.id || null;
+
+  // YouTube's embedded IFrame is not a reliable background audio owner on Android.
+  // When a user backgrounds the app during an active YouTube video, pause the
+  // embedded session and hand the exact video (plus its current position) to the
+  // official YouTube app. Direct MP4/HLS/DASH playback remains in Native Media3.
+  useEffect(() => {
+    backgroundYouTubeHandoffRef.current = null;
+  }, [backgroundYouTubeTrackId]);
+
+  useEffect(() => {
+    const track = playerState.video.currentTrack;
+    if (!isNativeAndroid() || playerState.activeChannel !== 'video'
+        || !playerState.video.isPlaying || !track?.youtubeVideoId) return;
+    let disposed = false;
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    void CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (disposed || isActive || backgroundYouTubeHandoffRef.current === track.id) return;
+      const latest = getMediaPlayerState();
+      if (latest.activeChannel !== 'video'
+          || latest.video.currentTrack?.id !== track.id
+          || !latest.video.isPlaying) return;
+
+      backgroundYouTubeHandoffRef.current = track.id;
+      let positionSec = Math.max(0, latest.video.currentTimeSec || 0);
+      try {
+        const measured = playerRef.current?.getCurrentTime?.();
+        if (Number.isFinite(measured) && Number(measured) >= 0) positionSec = Number(measured);
+        playerRef.current?.pauseVideo();
+      } catch { /* The native handoff remains the fallback if the iframe is already suspended. */ }
+
+      _updateChannelTelemetry('video', {
+        isPlaying: false,
+        isLoading: false,
+        currentTimeSec: positionSec,
+      });
+      void nativeSetWebViewMediaPlaybackActive(false);
+      const startAt = Math.floor(positionSec);
+      const url = `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtubeVideoId!)}&t=${startAt}s`;
+      void nativeOpenYouTubeMedia({ videoId: track.youtubeVideoId!, url }).then((result) => {
+        console.info('[VL-VIDEO-BACKGROUND-HANDOFF]', {
+          trackId: track.id, videoId: track.youtubeVideoId,
+          positionSec: startAt, opened: result.opened, pendingUnlock: result.pendingUnlock,
+        });
+      });
+    }).then((handle) => {
+      if (disposed) void handle.remove();
+      else listenerHandle = handle;
+    }).catch((error) => {
+      console.warn('[VL-VIDEO-BACKGROUND-HANDOFF] Could not register app lifecycle listener.', error);
+    });
+    return () => {
+      disposed = true;
+      if (listenerHandle) void listenerHandle.remove();
+    };
+  }, [
+    playerState.activeChannel,
+    playerState.video.currentTrack?.id,
+    playerState.video.currentTrack?.youtubeVideoId,
+    playerState.video.isPlaying,
+  ]);
 
   const stopEngine = () => {
     lifecycleResumeGenerationRef.current += 1;
