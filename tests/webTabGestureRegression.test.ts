@@ -24,7 +24,7 @@ assert.match(browser, /final float edgeZone = 76f \* density/, 'The left safe ra
 assert.match(browser, /final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard\s*&& tabSwipeStartX <= width - edgeGuard/,
   'Native WebView tab swipes must work across the content width outside Android system edges.');
 assert.match(browser, /if \(leftSafeRail && dx > 0f\)/, 'A left-edge rightward swipe must remain browser Back.');
-assert.match(browser, /else if \(!browserFullscreenMode\)/, 'Native WebView must not switch app tabs while browser fullscreen is active.');
+assert.match(browser, /else if \(tabSwipeStartX >= edgeGuard && !browserFullscreenMode\)/, 'Native WebView must not switch app tabs while browser fullscreen is active.');
 assert.match(browser, /dispatchBrowserEdgeBack\(\)/, 'Native browser must send safe-edge Back gestures to React.');
 assert.match(browser, /dispatchAppTabSwipe\(dx\)/, 'Native WebView must forward horizontal swipes to the existing app-tab router.');
 assert.match(browser, /dispatchBrowserVerticalSwipe\(dy < 0f \? "up" : "down"\)/,
