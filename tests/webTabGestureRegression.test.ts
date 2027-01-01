@@ -33,7 +33,7 @@ assert.match(miniBrowser, /payload\.event === 'browser_vertical_swipe'[\s\S]*?on
   'The native WebView vertical direction must be delivered to the app navigation controller.');
 assert.match(miniBrowser, /payload\.event === 'tab_swipe'[\s\S]*?vl-native-web-tab-swipe/,
   'The native WebView horizontal direction must continue to reach the app-tab router.');
-assert.match(app, /TAB_SWIPE_THRESHOLD_PX = 96/, 'React tab paging must require a 96px swipe.');
+assert.match(app, /TAB_SWIPE_THRESHOLD_PX = 64/, 'React tab paging must use the more responsive 64px swipe threshold.');
 assert.match(app, /const inSafeGestureArea = touch\.clientX >= SYSTEM_EDGE_GUARD_PX\s*&& touch\.clientX <= viewportWidth - SYSTEM_EDGE_GUARD_PX/,
   'React tab paging must work across the content area while preserving Android outer system gesture edges.');
 assert.doesNotMatch(app, /TAB_SWIPE_EDGE_ZONE_PX|!inLeftSafeRail && !inRightSafeRail/,
