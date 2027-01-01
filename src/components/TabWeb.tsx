@@ -1913,54 +1913,108 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
     const requestedTrackId = videoTrack.id;
     const requestGeneration = relatedVideosRequestGenerationRef.current;
-    const requestToken = relatedVideosPageTokenRef.current;
-    const requestKey = requestToken || '__initial_continuation__';
-    if (relatedVideosSeenTokensRef.current.has(requestKey)) {
-      setRelatedVideosHasMore(false);
-      return;
-    }
-    relatedVideosSeenTokensRef.current.add(requestKey);
+    let pageToken = relatedVideosPageTokenRef.current;
+    let lastPageError = '';
+    let addedItemsTotal = 0;
+    let currentRequestKey = pageToken || '__initial_continuation__';
     relatedVideosLoadingRef.current = true;
     relatedVideosFailedRef.current = false;
     setRelatedVideosLoadError('');
     setRelatedVideosLoading(true);
 
-    try {
-      const page = await searchYouTubeRelatedPage(
-        [videoTrack.title, videoTrack.artist].filter(Boolean).join(' '),
-        requestToken,
-        20
-      );
-      if (requestGeneration !== relatedVideosRequestGenerationRef.current
-          || relatedVideosTrackIdRef.current !== requestedTrackId
-          || getMediaPlayerState().video.currentTrack?.id !== requestedTrackId) return;
+    // YouTube can return an intermediate continuation response with a new token
+    // but no videoRenderer/lockup items. Walk a small bounded number of pages in
+    // the same tap so the user does not have to press "Tải thêm" repeatedly.
+    const MAX_EMPTY_CONTINUATION_PAGES = 4;
 
-      appendVideoQueue(page.items);
-      const nextToken = page.nextPageToken && !relatedVideosSeenTokensRef.current.has(page.nextPageToken)
-        ? page.nextPageToken
-        : null;
-      relatedVideosPageTokenRef.current = nextToken;
-      if (nextToken) {
-        setRelatedVideosHasMore(true);
-        setRelatedVideosLoadError('');
-      } else if (page.error) {
-        // Keep a manual retry path when YouTube supplies some videos but omits
-        // the next token. A retry without a token repeats the fresh bootstrap.
-        relatedVideosSeenTokensRef.current.delete(requestKey);
+    try {
+      for (let pageIndex = 0; pageIndex < MAX_EMPTY_CONTINUATION_PAGES; pageIndex += 1) {
+        currentRequestKey = pageToken || '__initial_continuation__';
+        if (relatedVideosSeenTokensRef.current.has(currentRequestKey)) {
+          relatedVideosPageTokenRef.current = pageToken;
+          relatedVideosFailedRef.current = true;
+          setRelatedVideosHasMore(true);
+          setRelatedVideosLoadError('YouTube trả lại continuation token đã dùng. Chạm thử tải lại để tạo phiên phân trang mới.');
+          return;
+        }
+        relatedVideosSeenTokensRef.current.add(currentRequestKey);
+
+        const page = await searchYouTubeRelatedPage(
+          [videoTrack.title, videoTrack.artist].filter(Boolean).join(' '),
+          pageToken,
+          20
+        );
+        if (requestGeneration !== relatedVideosRequestGenerationRef.current
+            || relatedVideosTrackIdRef.current !== requestedTrackId
+            || getMediaPlayerState().video.currentTrack?.id !== requestedTrackId) return;
+
+        const addedThisPage = appendVideoQueue(page.items);
+        addedItemsTotal += addedThisPage;
+        const nextToken = page.nextPageToken && !relatedVideosSeenTokensRef.current.has(page.nextPageToken)
+          ? page.nextPageToken
+          : null;
+        lastPageError = page.error || lastPageError;
+        console.info('[TabWeb] YouTube related page result', {
+          page: pageIndex + 1,
+          received: page.items.length,
+          appended: addedThisPage,
+          hasNext: Boolean(nextToken),
+        });
+
+        if (addedThisPage > 0) {
+          relatedVideosPageTokenRef.current = nextToken;
+          if (nextToken) {
+            setRelatedVideosHasMore(true);
+            setRelatedVideosLoadError('');
+          } else if (page.error) {
+            relatedVideosSeenTokensRef.current.delete(currentRequestKey);
+            relatedVideosFailedRef.current = true;
+            setRelatedVideosHasMore(true);
+            setRelatedVideosLoadError(page.error);
+          } else {
+            setRelatedVideosHasMore(false);
+            setRelatedVideosLoadError('');
+          }
+          return;
+        }
+
+        if (nextToken) {
+          // Skip empty/duplicate-only pages while preserving the newest unseen token.
+          pageToken = nextToken;
+          relatedVideosPageTokenRef.current = nextToken;
+          continue;
+        }
+
+        relatedVideosPageTokenRef.current = pageToken;
+        if (page.error) {
+          relatedVideosSeenTokensRef.current.delete(currentRequestKey);
+          relatedVideosFailedRef.current = true;
+          setRelatedVideosHasMore(true);
+          setRelatedVideosLoadError(page.error);
+        } else {
+          setRelatedVideosHasMore(false);
+          setRelatedVideosLoadError('YouTube không còn video liên quan mới cho kết quả này.');
+        }
+        return;
+      }
+
+      if (addedItemsTotal === 0) {
+        relatedVideosPageTokenRef.current = pageToken;
         relatedVideosFailedRef.current = true;
         setRelatedVideosHasMore(true);
-        setRelatedVideosLoadError(page.error);
-      } else {
-        setRelatedVideosHasMore(false);
-        setRelatedVideosLoadError('');
+        setRelatedVideosLoadError(
+          lastPageError || 'YouTube đã trả các trang tiếp theo nhưng chưa có video mới. Chạm thử tải tiếp.'
+        );
       }
     } catch (error) {
       if (requestGeneration !== relatedVideosRequestGenerationRef.current
           || relatedVideosTrackIdRef.current !== requestedTrackId
           || getMediaPlayerState().video.currentTrack?.id !== requestedTrackId) return;
-      // Keep the current continuation token so the user can retry this exact page.
-      relatedVideosSeenTokensRef.current.delete(requestKey);
+      // Keep the exact continuation state that failed so the manual retry can replay it.
+      relatedVideosSeenTokensRef.current.delete(currentRequestKey);
+      relatedVideosPageTokenRef.current = pageToken;
       relatedVideosFailedRef.current = true;
+      setRelatedVideosHasMore(true);
       setRelatedVideosLoadError(
         error instanceof Error && error.message
           ? error.message
