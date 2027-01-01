@@ -41,16 +41,16 @@ assert.ok(source.includes('pauseRequestedByUserRef.current = Boolean(command.byU
   'Explicit user pause intent must be recorded before calling the YouTube iframe');
 
 const keepAliveMethodStart = bridge.indexOf('public void setWebViewMediaPlaybackActive(PluginCall call)');
-const keepAliveMethodEnd = bridge.indexOf('\\n    @PluginMethod', keepAliveMethodStart + 10);
+const keepAliveMethodEnd = bridge.indexOf('\n    @PluginMethod', keepAliveMethodStart + 10);
 const keepAliveMethod = bridge.slice(keepAliveMethodStart, keepAliveMethodEnd > keepAliveMethodStart ? keepAliveMethodEnd : undefined);
 assert.ok(keepAliveMethod.includes('mainWebViewMediaPlaybackActive = playing'),
   'Native bridge must publish the main-WebView playback intent synchronously before starting the foreground service');
 
 const activityPauseStart = mainActivity.indexOf('public void onPause()');
-const activityPauseEnd = mainActivity.indexOf('\\n    /**', activityPauseStart);
+const activityPauseEnd = mainActivity.indexOf('\n    /**', activityPauseStart);
 const activityPause = mainActivity.slice(activityPauseStart, activityPauseEnd > activityPauseStart ? activityPauseEnd : undefined);
 assert.match(activityPause,
-  /super\\.onPause\\(\\);[\\s\\S]*?ViLuongBridgePlugin\\.isMainWebViewMediaPlaybackActive\\(\\)[\\s\\S]*?getBridge\\(\\)[\\s\\S]*?getWebView\\(\\)[\\s\\S]*?appWebView\\.onResume\\(\\)/,
+  /super\.onPause\(\);[\s\S]*?ViLuongBridgePlugin\.isMainWebViewMediaPlaybackActive\(\)[\s\S]*?getBridge\(\)[\s\S]*?getWebView\(\)[\s\S]*?appWebView\.onResume\(\)/,
   'MainActivity must resume the actual Capacitor WebView after super.onPause when TabWeb YouTube is active');
 
 console.log('YouTube background playback lifecycle: 9 assertions passed.');
