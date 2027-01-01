@@ -1947,7 +1947,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const measureRemainingHeight = () => {
       const mainRect = main.getBoundingClientRect();
       const playerRect = player.getBoundingClientRect();
-      const remaining = Math.floor(mainRect.bottom - playerRect.bottom - 8);
+      // Convert the player's viewport position back to its content position.
+      // Without adding main.scrollTop, every outer swipe changes the measured
+      // "remaining" height and resizes the inner list while the finger is moving.
+      const playerContentBottom = playerRect.bottom - mainRect.top + main.scrollTop;
+      const remaining = Math.floor(main.clientHeight - playerContentBottom - 8);
       const minimum = Math.min(220, Math.max(160, Math.floor(main.clientHeight * 0.2)));
       const nextHeight = Math.max(minimum, Math.min(main.clientHeight, remaining));
       setRelatedVideosPanelHeight((previous) =>
@@ -3093,7 +3097,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                           setVideoPopupCollapsed(false);
                         }
                       }}
-                      className="flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors hover:bg-white/45 active:bg-white/60"
+                      className="vl-related-video-item flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left hover:bg-white/45 active:bg-white/60"
                     >
                       <div className="relative h-[62px] w-[110px] shrink-0 overflow-hidden rounded-lg border border-white/70 bg-slate-900/90 shadow-sm">
                         {item.thumbnailUrl ? (
