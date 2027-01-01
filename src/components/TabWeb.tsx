@@ -1736,6 +1736,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         step={0.5}
                         value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0}
                         disabled={!video.durationSec}
+                        style={{ background: `linear-gradient(90deg, #790d32 0%, #c8174d ${video.durationSec ? Math.max(0, Math.min(100, ((videoSeekDraft ?? video.currentTimeSec) / video.durationSec) * 100)) : 0}%, rgba(190, 220, 255, .22) ${video.durationSec ? Math.max(0, Math.min(100, ((videoSeekDraft ?? video.currentTimeSec) / video.durationSec) * 100)) : 0}%, rgba(190, 220, 255, .22) 100%)` }}
                         onPointerDown={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }}
                         onTouchStart={(event) => event.stopPropagation()}
                         onChange={(event) => { const next = Number(event.target.value); setVideoSeekDraft(next); seekVideoTo(next); }}
