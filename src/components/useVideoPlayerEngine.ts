@@ -925,9 +925,37 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       let playerStateCode = -1;
       try { playerStateCode = playerRef.current?.getPlayerState() ?? -1; } catch { /* Keep unknown state. */ }
       if (playerStateCode === 1) return;
+      const currentVideoId = current.currentTrack?.youtubeVideoId || '';
+      if (currentVideoId
+          && current.currentIndex < current.queue.length - 1
+          && !failedEmbedVideoIdsRef.current.has(currentVideoId)
+          && !embedAutoSkipPendingRef.current) {
+        failedEmbedVideoIdsRef.current.add(currentVideoId);
+        embedAutoSkipPendingRef.current = true;
+        const next = nextVideoTrack();
+        if (next) {
+          console.warn('[VL-VIDEO-TRACE] playback_watchdog_skip', {
+            trackId, failedVideoId: currentVideoId,
+            nextVideoId: next.youtubeVideoId || null,
+            playerState: playerStateCode,
+            remaining: Math.max(0, current.queue.length - current.currentIndex - 2),
+          });
+          _updateChannelTelemetry('video', {
+            isPlaying: false,
+            isLoading: true,
+            currentTimeSec: 0,
+            durationSec: next.durationSec ?? undefined,
+            errorMessage: null,
+            endedAtMs: null,
+          });
+          // The active iframe and native playback lease stay alive for the next queued candidate.
+          return;
+        }
+        embedAutoSkipPendingRef.current = false;
+      }
       // A track-scoped autoplay watchdog has confirmed this session never reached
-      // PLAYING. Release Android's WebView media FGS/gesture lease instead of leaving
-      // a persistent foreground notification and wake lock behind a failed iframe.
+      // PLAYING and there are no more queued candidates to try. Release Android's
+      // WebView media FGS/gesture lease rather than leaving a foreground wake lock behind.
       if (isNativeAndroid() && singleWebViewYouTube) {
         void nativeSetWebViewMediaPlaybackActive(false);
       }
@@ -935,11 +963,13 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         trackId, videoId: track.youtubeVideoId,
         engineGeneration: current.engineGeneration,
         playerState: playerStateCode,
+        queueIndex: current.currentIndex,
+        queueLength: current.queue.length,
       });
       _updateChannelTelemetry('video', {
         isPlaying: false,
         isLoading: false,
-        errorMessage: 'YouTube đã tải khung video nhưng không bắt đầu phát sau 18 giây. Có thể video chặn nhúng, autoplay bị chặn hoặc WebView không được xác thực.',
+        errorMessage: 'Không video nào trong danh sách bắt đầu phát sau nhiều lần thử. Có thể video chặn nhúng hoặc autoplay/WebView bị chặn.',
       });
     }, 18000);
     return () => window.clearTimeout(timer);
