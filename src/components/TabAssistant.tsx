@@ -1223,7 +1223,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (started) {
         onOpenDedicatedMediaPlayer('oneplay');
         setShowMiniBrowser(false);
-        onSetWebMediaPlayerVisible(true);
         // Let App mount the independent OnePlay screen before the first Play.
         await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
         const playRequested = resumeVideo(false);
