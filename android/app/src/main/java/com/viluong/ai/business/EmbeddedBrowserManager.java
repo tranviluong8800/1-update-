@@ -1475,7 +1475,7 @@ public final class EmbeddedBrowserManager {
                     final float edgeZone = 76f * density;
                     final boolean leftSafeRail = tabSwipeStartX >= 0f
                         && tabSwipeStartX <= edgeZone;
-                    final boolean withinSafeGestureArea = tabSwipeStartX >= 0f
+                    final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard
                         && tabSwipeStartX <= width - edgeGuard;
                     final boolean deliberateVerticalSwipe = Math.abs(dy) >= 40f * density
                         && Math.abs(dy) > Math.abs(dx) * 1.2f;
