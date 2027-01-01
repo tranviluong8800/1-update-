@@ -108,13 +108,16 @@ assert.ok(mediaStore.includes('queue: [...state.video.queue, ...additions]')
   && !mediaStore.includes('queue: [...state.video.queue, ...additions].slice'),
   'New pages must append without truncating the accumulated queue and deduplicate against both existing and same-page items.');
 
-const relatedVideoListStart = tabWeb.indexOf('{video.queue.map((item, index) => {');
-const relatedVideoListEnd = tabWeb.indexOf('</section>', relatedVideoListStart);
+const relatedVideoListStart = tabWeb.indexOf('const relatedVideoWindow = getRelatedVideoWindow');
+const relatedVideoListEnd = tabWeb.indexOf('Đang tải video tiếp theo...', relatedVideoListStart);
 const relatedVideoList = tabWeb.slice(relatedVideoListStart, relatedVideoListEnd);
 assert.ok(relatedVideoListStart >= 0 && relatedVideoListEnd > relatedVideoListStart
-  && relatedVideoList.includes('onClick={() => {')
-  && relatedVideoList.includes('playVideoTrackList(video.queue, index)'),
-  'Tapping a related video card must play that item; the list itself must not autoplay during scrolling.');
+  && relatedVideoList.includes('Array.from(')
+  && relatedVideoList.includes('const item = video.queue[queueIndex]')
+  && relatedVideoList.includes('playVideoTrackList(video.queue, queueIndex)')
+  && relatedVideoList.includes('topSpacerHeight')
+  && relatedVideoList.includes('bottomSpacerHeight'),
+  'Tapping a virtualized related-video card must play its original queue item without mounting the whole queue.');
 assert.ok(tabWeb.includes('Đang tải video tiếp theo...'),
   'The related list must show a loading indicator while fetching more results.');
 
