@@ -2027,3 +2027,33 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   height: 6px;
   margin: 0;
 }
+
+/* Inline player: the quality/menu controls now live beside playback speed,
+   so the former top toolbar is removed and the video frame uses that space. */
+.vl-video-inline-compact {
+  grid-template-rows: minmax(0, 1fr) auto !important;
+}
+.vl-video-inline-compact > [data-vl-video-controls-top] {
+  display: none !important;
+}
+.vl-video-inline-compact > [data-video-display] {
+  grid-row: 1 !important;
+  top: auto !important;
+}
+.vl-video-inline-compact > [data-vl-video-controls-bottom] {
+  grid-row: 2 !important;
+}
+.vl-video-inline-compact .vl-video-inline-meta > .flex.items-center.justify-end {
+  width: 100%;
+  min-height: 30px;
+  gap: 6px;
+}
+.vl-video-inline-compact [data-vl-video-quality] {
+  max-width: 112px !important;
+  height: 28px !important;
+  font-size: 10px !important;
+}
+.vl-video-inline-compact .vl-video-inline-meta details > summary {
+  width: 28px !important;
+  height: 28px !important;
+}
