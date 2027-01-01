@@ -1218,7 +1218,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
         return;
       }
       // After a pinch, ignore the remaining finger until all fingers are lifted.
-      if (videoPinchGestureRef.current || event.changedTouches.length !== 1) return;
+      if (videoPinchGestureRef.current) return;
+      if (!videoFullscreenRef.current || event.changedTouches.length !== 1) return;
       const touch = event.changedTouches[0];
       if (!touch) return;
       if (event.cancelable) event.preventDefault();
