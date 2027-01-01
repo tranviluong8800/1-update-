@@ -54,8 +54,10 @@ assert.match(bridge, /nativeIsAppInForeground\(\)[\s\S]*?getAppLifecycleState/,
   'The TypeScript bridge must read the native Activity lifecycle state.');
 assert.match(mainActivity, /setAppInForeground\(false\);\s*super\.onPause\(\);[\s\S]*?EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause/,
   'MainActivity must publish backgrounding before Chromium emits PAUSED, then hand off after super.onPause().');
-assert.doesNotMatch(mainActivity, /appWebView\.onResume\(\)/,
-  'MainActivity must not directly resume the WebView in parallel with EmbeddedBrowserManager.');
+assert.match(mainActivity, /isMainWebViewMediaPlaybackActive\(\)[\s\S]*?appWebView\.onResume\(\)/,
+  'MainActivity may keep the main Capacitor WebView resumed only while its own YouTube media session is active.');
+assert.match(mainActivity, /EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause\(isInPictureInPictureMode\(\)\)/,
+  'EmbeddedBrowserManager must retain its separate WebView lifecycle handoff.');
 const browserManager = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java'), 'utf8');
 assert.match(browserManager, /public void onActivityPause\(boolean preserveMediaForPictureInPicture\)[\s\S]*?if \(Looper\.myLooper\(\) == Looper\.getMainLooper\(\)\)\s*\{\s*pauseTask\.run\(\);/,
   'EmbeddedBrowserManager must apply the WebView pause decision synchronously on the Activity main thread to avoid lifecycle races.');
