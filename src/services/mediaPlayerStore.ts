@@ -171,11 +171,17 @@ function isCurrentMediaRequest(requestId: number): boolean {
 }
 
 /** Stop both in-app players and detach the old Android media-session projection. */
+function pauseCurrentMediaEngines(): void {
+  // Switching between music and video pauses the previous channel but keeps its
+  // queue and last position available for the Assistant's resume cards.
+  emitCommand({ target: 'music', type: 'pause', byUser: false });
+  emitCommand({ target: 'video', type: 'pause', byUser: false });
+  nativePauseEmbeddedBrowserMedia();
+}
+
 function stopCurrentMediaEngines(): void {
-  // LiquidMediaPlayer is the single owner of NativeMusicPlaybackService. Its
-  // command subscriber sends STOP only when a native queue is active or pending.
-  // Calling the bridge here as well duplicates STOP; even a video-only request
-  // used to start an otherwise idle foreground service just to stop it.
+  // Explicit Stop/close and navigation away from in-app media still clear both
+  // engines. Starting another in-app channel uses pauseCurrentMediaEngines().
   emitCommand({ target: 'music', type: 'stop' });
   emitCommand({ target: 'video', type: 'stop' });
   nativePauseEmbeddedBrowserMedia();
@@ -499,8 +505,8 @@ export function playMusicTrackList(
   const safeIdx = Math.max(0, Math.min(playable.length - 1, startIndex));
   const track: MediaTrackItem = { ...playable[safeIdx], kind: 'music' };
 
-  // Replace the previous media session atomically before mounting the new track.
-  stopCurrentMediaEngines();
+  // Pause the other channel without deleting its queue or resume position.
+  pauseCurrentMediaEngines();
 
   const nextMusic: MediaChannelState = {
     queue: playable.map((p) => ({ ...p, kind: 'music' })),
@@ -515,9 +521,7 @@ export function playMusicTrackList(
     endedAtMs: null,
     engineGeneration: state.music.engineGeneration + 1,
   };
-  // Do not retain a paused video track: it leaves a stale video card/frame visible
-  // while the replacement music track is loading.
-  const nextVideo: MediaChannelState = emptyChannel();
+  const nextVideo: MediaChannelState = state.video;
 
   setGlobalSelfAudioState({
     isMusicPlaying: false,
@@ -548,12 +552,10 @@ export function playVideoTrackList(
   const safeIdx = Math.max(0, Math.min(playable.length - 1, startIndex));
   const track: MediaTrackItem = { ...playable[safeIdx], kind: 'movie' };
 
-  // Replace the previous media session atomically before mounting the new track.
-  stopCurrentMediaEngines();
+  // Pause the other channel without deleting its queue or resume position.
+  pauseCurrentMediaEngines();
 
-  // Clear the previous music queue/track so its mini-player cannot reappear
-  // over the new video session after a tab or app-state transition.
-  const nextMusic: MediaChannelState = emptyChannel();
+  const nextMusic: MediaChannelState = state.music;
   const nextVideo: MediaChannelState = {
     queue: playable.map((p) => ({ ...p, kind: 'movie' })),
     currentIndex: safeIdx,
@@ -786,7 +788,7 @@ export function resumeMusic(byUser = true): boolean {
     _updateChannelTelemetry('music', { endedAtMs: null });
   }
   if (state.video.isPlaying) {
-    emitCommand({ target: 'video', type: 'stop' });
+    emitCommand({ target: 'video', type: 'pause', byUser: false });
     state = withProjection(
       state.music,
       { ...state.video, isPlaying: false, isLoading: false },
@@ -875,7 +877,7 @@ export function resumeVideo(byUser = true): boolean {
     _updateChannelTelemetry('video', { endedAtMs: null });
   }
   if (state.music.isPlaying) {
-    emitCommand({ target: 'music', type: 'stop' });
+    emitCommand({ target: 'music', type: 'pause', byUser: false });
     state = withProjection(
       { ...state.music, isPlaying: false, isLoading: false },
       state.video,

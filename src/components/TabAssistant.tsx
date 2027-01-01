@@ -86,7 +86,7 @@ import {
   matchCustomersByName,
   updateCustomerInquiryStatus,
 } from '../utils/customerInquiryStore';
-import { Globe, Trash2, X } from 'lucide-react';
+import { Film, Globe, Music2, PlayCircle, Trash2, X } from 'lucide-react';
 import { AssistantMiniBrowserHandle } from './AssistantMiniBrowser';
 import { ActiveEmbedState } from './TabWeb';
 import {
@@ -119,6 +119,9 @@ import {
 } from '../services/audioTaskManager';
 import {
   closeAndStopMedia,
+  getMediaPlayerState,
+  resumeMusic,
+  resumeVideo,
   nextTrack,
   openCurrentInExternal,
   pauseMedia,
@@ -423,6 +426,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     videoId?: string;
   } | null>(null);
   const [musicPlaying, setMusicPlaying] = useState(false);
+  const [mediaSnapshot, setMediaSnapshot] = useState(() => getMediaPlayerState());
   const [dismissedActions, setDismissedActions] = useState<Record<string, boolean>>({});
   const pendingDeleteNoticeIdsRef = useRef<Set<string>>(new Set());
   const [activeOrderDraft, setActiveOrderDraft] = useState<VoiceOrderDraft | null>(null);
@@ -549,6 +553,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
   useEffect(() => {
     return subscribeMediaPlayerState((snap) => {
+      setMediaSnapshot(snap);
       setMusicPlaying(snap.isPlaying);
       const nextTrack = snap.currentTrack
         ? {
@@ -4274,6 +4279,35 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             <span>Xóa khung chat</span>
           </button>
         </div>
+        {(mediaSnapshot.video.currentTrack || mediaSnapshot.music.currentTrack) && (
+          <div className="space-y-2 rounded-2xl border border-white/70 bg-white/35 p-2.5 shadow-sm dark:border-white/10 dark:bg-slate-900/25">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[10px] font-extrabold tracking-wide app-text-muted">NỘI DUNG ĐÃ PHÁT · CHẠM ĐỂ MỞ LẠI</span>
+            </div>
+            {mediaSnapshot.video.currentTrack && (
+              <button type="button" onClick={() => resumeVideo(true)}
+                className="flex w-full items-center gap-3 rounded-xl border border-white/70 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:border-white/10 dark:bg-slate-800/55">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-700 text-white shadow-md"><Film className="h-5 w-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-extrabold">{mediaSnapshot.video.currentTrack.title}</span>
+                  <span className="mt-0.5 block truncate text-[10px] app-text-muted">Phim · {Math.floor(mediaSnapshot.video.currentTimeSec / 60)}:{String(Math.floor(mediaSnapshot.video.currentTimeSec % 60)).padStart(2, '0')} · {mediaSnapshot.video.isPlaying ? 'Đang phát' : 'Đã tạm dừng'}</span>
+                </span>
+                <PlayCircle className="h-6 w-6 shrink-0 text-violet-600" />
+              </button>
+            )}
+            {mediaSnapshot.music.currentTrack && (
+              <button type="button" onClick={() => resumeMusic(true)}
+                className="flex w-full items-center gap-3 rounded-xl border border-white/70 bg-white/55 p-2.5 text-left shadow-sm transition active:scale-[0.99] dark:border-white/10 dark:bg-slate-800/55">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-md"><Music2 className="h-5 w-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-extrabold">{mediaSnapshot.music.currentTrack.title}</span>
+                  <span className="mt-0.5 block truncate text-[10px] app-text-muted">Nhạc · {Math.floor(mediaSnapshot.music.currentTimeSec / 60)}:{String(Math.floor(mediaSnapshot.music.currentTimeSec % 60)).padStart(2, '0')} · {mediaSnapshot.music.isPlaying ? 'Đang phát' : 'Đã tạm dừng'}</span>
+                </span>
+                <PlayCircle className="h-6 w-6 shrink-0 text-violet-600" />
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {quickPrompts.map((prompt) => (
             <button

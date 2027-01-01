@@ -652,12 +652,12 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
                 getSharedPreferences(preferencesName, MODE_PRIVATE).getString(KEY_QUEUE, "[]")
             );
             if (otherQueue.length() == 0) return;
-            Intent stopIntent = new Intent(this, serviceClass);
-            stopIntent.putExtra("control", "stop");
-            stopIntent.putExtra("byUser", false);
-            startService(stopIntent);
+            Intent pauseIntent = new Intent(this, serviceClass);
+            pauseIntent.putExtra("control", "pause");
+            pauseIntent.putExtra("byUser", false);
+            startService(pauseIntent);
         } catch (Throwable error) {
-            Log.w(TAG, "Could not stop previous music session before starting video.", error);
+            Log.w(TAG, "Could not pause previous music session before starting video.", error);
         }
     }
 
