@@ -1286,11 +1286,14 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         activityResumed = false;
         uiHandler.removeCallbacks(pendingStartServiceRunnable);
+        // Publish the native lifecycle transition before WebView/YouTube can emit
+        // a transient PAUSED event. The JS media bridge uses this as the source
+        // of truth instead of racing document.hidden during screen-off/Home.
+        ViLuongBridgePlugin.setAppInForeground(false);
         try {
             EmbeddedBrowserManager.getInstance().onActivityPause(isInPictureInPictureMode());
         } catch (Exception ignored) {
         }
-        ViLuongBridgePlugin.setAppInForeground(false);
         AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
         if (existingCoordinator != null) {
             existingCoordinator.setAppInForeground(false);
