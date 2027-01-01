@@ -37,6 +37,8 @@ assert.ok(worker.includes('đã gửi " + countLabel')
   'The user-facing notification and voice reminder must announce the aggregate message count.');
 assert.ok(worker.includes('KEY_MESSAGE_COUNT, messageCount'),
   'The recurring worker must preserve the batch count across its 15-minute cycle.');
+assert.ok(worker.includes('if (messageCount <= 0) return Result.success();'),
+  'A stale scheduled job must not resurrect a conversation after the user marks it handled.');
 
 assert.ok(assistant.includes('eventIdentity = normalizeAsciiLower(item.id || item.timestamp || \'\')'),
   'Separate messages with identical text must remain distinct when their notification IDs differ.');
