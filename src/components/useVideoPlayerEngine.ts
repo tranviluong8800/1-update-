@@ -6,7 +6,7 @@ import {
   MediaPlayerState, nextVideoTrack, playVideoTrackList, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
-import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeUpdateMediaSession, nativeClearMediaSession, getBridge } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeIsAppInForeground, nativeUpdateMediaSession, nativeClearMediaSession, getBridge } from '../utils/capacitorBridge';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -454,41 +454,59 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               } else if (event.data === 3) _updateChannelTelemetry('video', { isLoading: true });
               else if (event.data === 2) {
                 const userPaused = pauseRequestedByUserRef.current;
+                const interrupted = pauseRequestedByInterruptRef.current;
                 pauseRequestedByUserRef.current = false;
-                const backgroundLifecyclePause = isNativeAndroid()
-                  && singleWebViewYouTube
-                  && document.hidden
-                  && !userPaused
-                  && !pauseRequestedByInterruptRef.current;
-                if (backgroundLifecyclePause) {
-                  // Android/Chromium may emit PAUSED while the Activity is moving to
-                  // the background even though the user did not press Pause. Keep the
-                  // media foreground service alive and resume the existing iframe.
-                  void nativeSetWebViewMediaPlaybackActive(true);
-                  window.setTimeout(() => {
-                    if (!cancelled && document.hidden && playerRef.current === event.target) {
-                      try { event.target.playVideo(); } catch { /* Best-effort background resume. */ }
+                pauseRequestedByInterruptRef.current = false;
+
+                const commitPausedState = () => {
+                  if (isNativeAndroid() && singleWebViewYouTube) {
+                    void nativeSetWebViewMediaPlaybackActive(false);
+                    const duration = Math.max(0, Number(event.target.getDuration()) || 0);
+                    const position = Math.max(0, Number(event.target.getCurrentTime()) || 0);
+                    nativeUpdateMediaSession({
+                      title: getMediaPlayerState().video.currentTrack?.title || 'YouTube',
+                      artist: getMediaPlayerState().video.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+                      channel: 'video',
+                      playing: false,
+                      positionMs: Math.round(position * 1000),
+                      durationMs: Math.round(duration * 1000),
+                    });
+                  }
+                  audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
+                  _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
+                };
+
+                if (isNativeAndroid() && singleWebViewYouTube && !userPaused && !interrupted) {
+                  // document.hidden is not a reliable lifecycle boundary on Android:
+                  // Chromium can report YouTube PAUSED before visibilitychange arrives
+                  // (notably when locking the screen). Ask the Activity itself.
+                  void nativeIsAppInForeground().then((nativeAppInForeground) => {
+                    if (cancelled || playerRef.current !== event.target) return;
+                    const backgroundLifecyclePause = document.hidden || nativeAppInForeground === false;
+                    if (!backgroundLifecyclePause) {
+                      commitPausedState();
+                      return;
                     }
-                  }, 350);
+
+                    // This is an OS lifecycle pause, not a user pause. Keep the
+                    // Chromium WebView foreground service and resume the same iframe.
+                    void nativeSetWebViewMediaPlaybackActive(true);
+                    window.setTimeout(() => {
+                      if (cancelled || playerRef.current !== event.target
+                          || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                      void nativeIsAppInForeground().then((stillForeground) => {
+                        if (cancelled || playerRef.current !== event.target
+                            || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
+                        if (document.hidden || stillForeground === false) {
+                          try { event.target.playVideo(); } catch { /* Best-effort background resume. */ }
+                        }
+                      });
+                    }, 350);
+                  });
                   return;
                 }
-                if (isNativeAndroid() && singleWebViewYouTube) {
-                  void nativeSetWebViewMediaPlaybackActive(false);
-                  const duration = Math.max(0, Number(event.target.getDuration()) || 0);
-                  const position = Math.max(0, Number(event.target.getCurrentTime()) || 0);
-                  nativeUpdateMediaSession({
-                    title: getMediaPlayerState().video.currentTrack?.title || 'YouTube',
-                    artist: getMediaPlayerState().video.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
-                    channel: 'video',
-                    playing: false,
-                    positionMs: Math.round(position * 1000),
-                    durationMs: Math.round(duration * 1000),
-                  });
-                }
-                const interrupted = pauseRequestedByInterruptRef.current;
-                pauseRequestedByInterruptRef.current = false;
-                audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
-                _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
+
+                commitPausedState();
               } else if (event.data === 0) {
                 if (isNativeAndroid() && singleWebViewYouTube) {
                   void nativeSetWebViewMediaPlaybackActive(false);
