@@ -33,7 +33,7 @@ assert.doesNotMatch(app, /main\.style\.(?:transform|willChange)|requestAnimation
   'Horizontal tab swipe must not transform the entire heavy main/WebView scroll container.');
 assert.doesNotMatch(app, /tabSlideDir|tab-slide-left|tab-slide-right/,
   'Tab changes must not animate the entire main scroll viewport.');
-assert.match(app, /const TAB_SWIPE_THRESHOLD_PX = 96[\s\S]*?const handleMainTouchEnd/,
+assert.match(app, /const TAB_SWIPE_THRESHOLD_PX = 64[\s\S]*?const handleMainTouchEnd/,
   'Horizontal swipe recognition and its deliberate threshold must remain active.');
 assert.doesNotMatch(app, /vl-bottom-nav-reserved-hidden/,
   'Hiding the dock must not resize the shared content viewport and trigger layout reflow.');
