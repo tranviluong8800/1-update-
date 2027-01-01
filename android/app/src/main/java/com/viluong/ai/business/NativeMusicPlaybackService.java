@@ -214,8 +214,15 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                         MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                             .add(stopCommand)
                             .build();
+                    // Explicitly expose transport commands to Android System UI and OEM
+                    // media surfaces (including HONOR Magic Capsule). Relying only on
+                    // default commands can make some OEM controllers omit the Play action.
                     Player.Commands playerCommands =
                         MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                            .add(Player.COMMAND_PLAY_PAUSE)
+                            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                            .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
                             .add(Player.COMMAND_GET_TRACKS)
                             .add(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)
                             .add(Player.COMMAND_SET_SPEED_AND_PITCH)
