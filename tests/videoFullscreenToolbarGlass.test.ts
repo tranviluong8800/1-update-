@@ -19,4 +19,12 @@ assert.match(source, /role="switch"/, 'Settings controls must expose switch sema
 assert.match(source, /vl_video_auto_hide_controls/, 'Auto-hide preference must be persisted and restored');
 assert.match(source, /setVideoSleepTimer\(minutes\)/, 'Sleep timer choices must invoke the player timer');
 
-console.log('Fullscreen Liquid Glass toolbar and Ruby settings: 11 assertions passed.');
+const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+assert.match(source, /repeatCurrentVideo: videoRepeatEnabled/, 'Repeat preference must be passed to the active video engine');
+assert.match(source, /autoPlayNext: videoAutoNextEnabled/, 'Autoplay-next preference must be passed to the active video engine');
+assert.match(engine, /playbackOptionsRef\.current\.repeatCurrentVideo/, 'Repeat toggle must change the live engine behavior');
+assert.match(engine, /playbackOptionsRef\.current\.autoPlayNext/, 'Autoplay-next toggle must change the live engine behavior');
+assert.match(source, /vl_video_seek_step/, 'Seek step must be persisted by the settings panel');
+assert.match(source, /vl_video_default_rate/, 'Default playback speed must be persisted by the settings panel');
+
+console.log('Fullscreen Liquid Glass toolbar and synchronized Ruby settings: 17 assertions passed.');
