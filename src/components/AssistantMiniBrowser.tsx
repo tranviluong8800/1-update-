@@ -2301,16 +2301,17 @@ export const AssistantMiniBrowser = forwardRef<
   useEffect(() => {
     if (!open) return;
     const closeFromSystemBack = () => {
-      const tab = activeTabRef.current;
-      if (!tab) return;
+      if (!activeTabRef.current) return;
       setShowHistory(false);
       setNativeAlert(null);
       setCompactChrome(false);
-      updateTab(tab.id, (prev) => ({ ...prev, pageUrl: null, videoId: null }));
+      // Close the React browser surface as well as the native WebView overlay.
+      // Keep the current tab URL/history intact so opening the browser again resumes it.
+      onClose();
     };
     window.addEventListener('vl-native-web-close-request', closeFromSystemBack);
     return () => window.removeEventListener('vl-native-web-close-request', closeFromSystemBack);
-  }, [open, updateTab]);
+  }, [open, onClose]);
 
   // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
   useEffect(() => {
