@@ -315,8 +315,19 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private void startIncomingVideoPlayback(@Nullable Intent incoming) {
-        if (incoming == null) return;
+        if (incoming == null) {
+            android.util.Log.w("VLNativeVideo", "EXT_VIDEO intent=null");
+            return;
+        }
         String action = incoming.getAction();
+        Uri diagnosticData = incoming.getData();
+        android.content.ClipData diagnosticClip = incoming.getClipData();
+        android.util.Log.i("VLNativeVideo", "EXT_VIDEO received action=" + action
+            + " type=" + incoming.getType()
+            + " flags=0x" + Integer.toHexString(incoming.getFlags())
+            + " dataPresent=" + (diagnosticData != null)
+            + " clipCount=" + (diagnosticClip == null ? 0 : diagnosticClip.getItemCount())
+            + " streamExtra=" + incoming.hasExtra(Intent.EXTRA_STREAM));
         if (!Intent.ACTION_VIEW.equals(action)
                 && !Intent.ACTION_SEND.equals(action)
                 && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
@@ -357,6 +368,9 @@ public final class NativeVideoPlayerActivity extends Activity {
         }
 
         String scheme = videoUri.getScheme();
+        android.util.Log.i("VLNativeVideo", "EXT_VIDEO uri_resolved scheme=" + scheme
+            + " authority=" + videoUri.getAuthority()
+            + " readGrant=" + ((incoming.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0));
         if (!("content".equalsIgnoreCase(scheme)
                 || "file".equalsIgnoreCase(scheme)
                 || "http".equalsIgnoreCase(scheme)
@@ -409,7 +423,9 @@ public final class NativeVideoPlayerActivity extends Activity {
             } else {
                 startService(serviceIntent);
             }
-            android.util.Log.i("VLNativeVideo", "Forwarded external video URI to the shared Media3 service.");
+            android.util.Log.i("VLNativeVideo", "EXT_VIDEO forwarded_to_media3 scheme=" + scheme
+                + " readGrantForwarded=" + ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+                + " mimeType=" + (mimeType == null ? "unknown" : mimeType));
         } catch (Throwable error) {
             android.util.Log.e("VLNativeVideo", "Could not start Media3 for external video URI.", error);
             showGestureHint("Không mở được video bằng Media3");
