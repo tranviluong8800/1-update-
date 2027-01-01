@@ -1998,23 +1998,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   return (
     <div className="space-y-4 pb-3">
-      {isNativeAndroid() && (
-        <section className="app-card flex flex-wrap items-center justify-between gap-3 border border-sky-300/45 p-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-700 text-white shadow-md">
-              <Film className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="truncate text-sm font-extrabold">Video trong bộ nhớ điện thoại</h3>
-              <p className="text-[10px] app-text-muted">Chọn video bằng bộ chọn tệp Android, không cần cấp quyền đọc toàn bộ bộ nhớ.</p>
-            </div>
-          </div>
-          <button type="button" onClick={() => void openLocalVideoFromPhone()}
-            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-sky-300/60 bg-gradient-to-r from-blue-600 to-indigo-700 px-3 py-2 text-xs font-extrabold text-white shadow-md">
-            <Film className="h-4 w-4" /> MỞ VIDEO
-          </button>
-        </section>
-      )}
       {/* ======================== 1. TRÌNH PHÁT NHẠC (CHỈ HIỆN KHI ĐANG PHÁT / ĐƯỢC MỞ) ======================== */}
       {showMediaPlayer && musicTrack && playerState.activeChannel === 'music' && playerState.musicViewMode !== 'full' && (
         <section
