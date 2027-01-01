@@ -19,9 +19,11 @@ type Args = {
   setAvailableVideoPlaybackRates: (rates: number[]) => void;
   enabled?: boolean;
   singleWebViewYouTube?: boolean;
+  repeatCurrentVideo?: boolean;
+  autoPlayNext?: boolean;
 };
 
-export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true, singleWebViewYouTube = false }: Args) {
+export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true, singleWebViewYouTube = false, repeatCurrentVideo = false, autoPlayNext = true }: Args) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
   const forcePlayOnRetryRef = useRef(false);
@@ -235,7 +237,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 isPlayingRef.current = false;
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const current = getMediaPlayerState().video;
-                if (current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
+                if (repeatCurrentVideo && playerRef.current) {
+                  playerRef.current.seekTo(0, true);
+                  playerRef.current.playVideo();
+                  _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, currentTimeSec: 0, endedAtMs: null });
+                } else if (autoPlayNext && current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
                   _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
                   nextVideoTrack();
                 } else markChannelPlaybackEnded('video');
@@ -470,7 +476,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 }
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const current = getMediaPlayerState().video;
-                if (current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
+                if (repeatCurrentVideo && playerRef.current) {
+                  playerRef.current.seekTo(0, true);
+                  playerRef.current.playVideo();
+                  _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, currentTimeSec: 0, endedAtMs: null });
+                } else if (autoPlayNext && current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
                   _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); nextVideoTrack();
                 } else markChannelPlaybackEnded('video');
               }
