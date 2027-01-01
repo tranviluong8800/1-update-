@@ -61,11 +61,23 @@ const resizeBackgroundStart = floatingService.indexOf('private GradientDrawable 
 const resizeBackgroundEnd = floatingService.indexOf('private void connectVideoOverlayControllerOnMain()', resizeBackgroundStart);
 const resizeBackground = floatingService.slice(resizeBackgroundStart, resizeBackgroundEnd);
 assert.ok(floating.includes('makeVideoOverlayResizeHandleBackground()')
-  && floating.includes('new FrameLayout.LayoutParams(dp(38), dp(38)')
-  && resizeBackground.includes('0xF8FF7894')
-  && resizeBackground.includes('0xF2E00046')
-  && resizeBackground.includes('0xFFFFD9E3'),
-  'The resize handle must be a large, high-contrast ruby Liquid Glass control.');
+  && floating.includes('new FrameLayout.LayoutParams(dp(42), dp(42)')
+  && floating.includes('setElevation(dp(30))')
+  && floating.includes('setTranslationZ(dp(4))')
+  && resizeBackground.includes('0xFFFF8DA8')
+  && resizeBackground.includes('0xF8FF174F')
+  && resizeBackground.includes('0xFFFFE6ED'),
+  'The resize handle must remain above the 18dp content panel and use a visible ruby Liquid Glass background.');
+const expandBlockStart = floating.indexOf('FrameLayout expand = new FrameLayout(this);');
+const expandBlockEnd = floating.indexOf('TextView close = new TextView(this);', expandBlockStart);
+const expandBlock = floating.slice(expandBlockStart, expandBlockEnd);
+assert.ok(expandBlockStart >= 0
+  && expandBlock.includes('new View(this)')
+  && expandBlock.includes('onDraw(Canvas canvas)')
+  && expandBlock.includes('canvas.drawLine')
+  && expandBlock.includes('Phóng to trình phát video')
+  && !expandBlock.includes('setText("⤢")'),
+  'The expand control must draw a centered vector-style glyph instead of using an OEM-dependent text symbol.');
 console.log('Media3 hardware volume and immersive focus regression: 7 assertions passed.');
 
 const trackMenuStart = activity.indexOf('private void showAudioSubtitleMenu()');
