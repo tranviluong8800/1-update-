@@ -43,4 +43,20 @@ assert.match(tabWeb, /aria-label="Thử tải lại trình phát video"/,
 assert.match(tabWeb, /onClick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*retryVideoYtEngine\(\);\s*\}\}/,
   'The retry control must remount the current video without bubbling to popup gestures');
 
-console.log('Current-video player retry control regression: 7 assertions passed.');
+// Background playback must use Android's Activity lifecycle as the source of truth.
+// document.hidden alone can arrive after Chromium has already emitted PAUSED.
+const bridge = readFileSync(resolve(process.cwd(), 'src/utils/capacitorBridge.ts'), 'utf8');
+const nativeBridge = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
+const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
+assert.match(nativeBridge, /getAppLifecycleState\(PluginCall call\)[\s\S]*?appInForeground/,
+  'The native bridge must expose the current Android Activity foreground state.');
+assert.match(bridge, /nativeIsAppInForeground\(\)[\s\S]*?getAppLifecycleState/,
+  'The TypeScript bridge must read the native Activity lifecycle state.');
+assert.match(mainActivity, /setAppInForeground\(false\);\s*try\s*\{\s*EmbeddedBrowserManager\.getInstance\(\)\.onActivityPause/,
+  'MainActivity must publish backgrounding before the WebView lifecycle can emit a transient PAUSED event.');
+assert.match(engine, /nativeIsAppInForeground\(\)\.then\(\(nativeAppInForeground\) =>[\s\S]*?document\.hidden \|\| nativeAppInForeground === false/,
+  'A YouTube PAUSED event must consult native Activity state instead of trusting document.hidden timing.');
+assert.match(engine, /stillForeground === false[\s\S]*?event\.target\.playVideo\(\)/,
+  'The same YouTube iframe must resume after a native-confirmed screen-off/Home pause.');
+
+console.log('Current-video player retry + native background lifecycle regression: 12 assertions passed.');
