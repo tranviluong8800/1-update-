@@ -49,7 +49,6 @@ import {
   nativeUpdateMediaSession,
   nativeClearMediaSession,
 } from '../utils/capacitorBridge';
-import { TabId } from '../types/app';
 import { AUDIO_QUALITY_OPTIONS, bestAvailableYouTubeQuality, loadMediaQualityPreference, MediaQualityMode, qualityLabel, saveMediaQualityPreference } from '../services/mediaQuality';
 
 export interface YTPlayerInstance {
@@ -169,15 +168,11 @@ export function formatMediaClock(seconds: number | null | undefined): string {
 }
 
 interface LiquidMediaPlayerProps {
-  activeTab?: TabId;
-  onNavigateToTab?: (tab: TabId) => void;
   musicScreenOpen?: boolean;
   onCloseMusicScreen?: () => void;
 }
 
 export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
-  activeTab,
-  onNavigateToTab,
   musicScreenOpen = false,
   onCloseMusicScreen,
 }) => {
