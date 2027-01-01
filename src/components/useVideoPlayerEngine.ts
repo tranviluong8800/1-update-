@@ -37,6 +37,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const pauseRequestedByInterruptRef = useRef(false);
   // Distinguish an explicit user pause from Chromium's transient WebView lifecycle pause.
   const pauseRequestedByUserRef = useRef(false);
+  // Invalidates delayed background-resume callbacks after any newer playback intent/state.
+  const lifecycleResumeGenerationRef = useRef(0);
   const directNativeVideoRef = useRef(false);
   const nativeYouTubeSnapshotRef = useRef({ ready: false, playing: false, currentTime: 0, duration: 0, playbackRate: 1, playbackRates: [1] as number[], qualityLevels: [] as string[], quality: 'auto', playerState: -1 });
   const configRef = useRef({ savedVolume, videoMuted, videoPlaybackRate });
@@ -47,6 +49,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   isPlayingRef.current = playerState.video.isPlaying;
 
   const stopEngine = () => {
+    lifecycleResumeGenerationRef.current += 1;
     if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
     pauseRequestedByInterruptRef.current = false;
     isPlayingRef.current = false;
@@ -432,6 +435,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (cancelled || playerRef.current !== event.target) return;
               try {
               if (event.data === 1) {
+                lifecycleResumeGenerationRef.current += 1;
                 if (isNativeAndroid() && singleWebViewYouTube) {
                   void nativeSetWebViewMediaPlaybackActive(true);
                   const duration = Math.max(0, Number(event.target.getDuration()) || 0);
@@ -454,6 +458,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, durationSec: Number.isFinite(duration) && duration > 0 ? duration : undefined, errorMessage: null, endedAtMs: null });
               } else if (event.data === 3) _updateChannelTelemetry('video', { isLoading: true });
               else if (event.data === 2) {
+                const pauseGeneration = ++lifecycleResumeGenerationRef.current;
                 const userPaused = pauseRequestedByUserRef.current;
                 const interrupted = pauseRequestedByInterruptRef.current;
                 pauseRequestedByUserRef.current = false;
@@ -483,10 +488,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   // as a real user pause; confirm the Activity state after a short grace.
                   const resumeAfterLifecyclePause = () => {
                     if (cancelled || playerRef.current !== event.target
+                        || lifecycleResumeGenerationRef.current !== pauseGeneration
                         || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
                     void nativeSetWebViewMediaPlaybackActive(true);
                     window.setTimeout(() => {
                       if (cancelled || playerRef.current !== event.target
+                          || lifecycleResumeGenerationRef.current !== pauseGeneration
                           || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
                       try {
                         if (event.target.getPlayerState() !== 1) event.target.playVideo();
@@ -496,6 +503,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
 
                   void nativeIsAppInForeground().then((nativeAppInForeground) => {
                     if (cancelled || playerRef.current !== event.target
+                        || lifecycleResumeGenerationRef.current !== pauseGeneration
                         || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
                     const backgroundLifecyclePause = document.hidden || nativeAppInForeground === false;
                     if (backgroundLifecyclePause) {
@@ -508,9 +516,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                     // have had time to propagate before publishing PAUSED to MediaSession.
                     window.setTimeout(() => {
                       if (cancelled || playerRef.current !== event.target
+                          || lifecycleResumeGenerationRef.current !== pauseGeneration
                           || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
                       void nativeIsAppInForeground().then((confirmedForeground) => {
                         if (cancelled || playerRef.current !== event.target
+                            || lifecycleResumeGenerationRef.current !== pauseGeneration
                             || pauseRequestedByUserRef.current || pauseRequestedByInterruptRef.current) return;
                         if (document.hidden || confirmedForeground === false) {
                           resumeAfterLifecyclePause();
@@ -636,6 +646,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (command.target !== 'video') return;
     const track = activeTrackRef.current;
     if (command.type === 'stop') {
+      lifecycleResumeGenerationRef.current += 1;
       pendingTrackLoadRef.current = null;
       stopEngine();
       if (directNativeVideoRef.current) {
@@ -690,9 +701,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       if (!playerRef.current || !readyRef.current) return;
       pendingPlaybackCommandRef.current = null;
       if (command.type === 'play') {
+        lifecycleResumeGenerationRef.current += 1;
         pauseRequestedByUserRef.current = false;
         try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
       } else {
+        lifecycleResumeGenerationRef.current += 1;
         pauseRequestedByUserRef.current = Boolean(command.byUser);
         try { playerRef.current.pauseVideo(); _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); } catch { pauseRequestedByUserRef.current = false; /* Ignore. */ }
       }
