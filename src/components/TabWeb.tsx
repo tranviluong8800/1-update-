@@ -1915,9 +1915,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         : null;
       relatedVideosPageTokenRef.current = nextToken;
       setRelatedVideosHasMore(Boolean(nextToken));
-      if (!nextToken && page.items.length === 0) {
-        setRelatedVideosLoadError('YouTube hiện không trả thêm video phù hợp.');
-      }
+      if (!nextToken) setRelatedVideosLoadError('');
     } catch (error) {
       // Keep the current continuation token so the user can retry this exact page.
       relatedVideosSeenTokensRef.current.delete(requestKey);
@@ -3132,7 +3130,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <Loader2 className="h-4 w-4 animate-spin" /> Đang tải video tiếp theo...
                 </div>
               )}
-              {Boolean(relatedVideosLoadError) && !relatedVideosLoading && (
+              {Boolean(relatedVideosLoadError) && relatedVideosHasMore && !relatedVideosLoading && (
                 <button
                   type="button"
                   data-no-tab-swipe="true"
