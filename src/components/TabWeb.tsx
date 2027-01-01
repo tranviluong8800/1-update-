@@ -801,6 +801,22 @@ export const TabWeb: React.FC<TabWebProps> = ({
     // fullscreen when the Web tab is hidden or the video session is cleared.
   }, [isTabActive, hasCurrentVideoTrack]);
 
+  // Assistant movie commands intentionally land on the normal inline Web-tab
+  // player, never the standalone fullscreen OnePlay route. Reset a previously
+  // expanded/fullscreen player too, including when the same video is requested again.
+  useEffect(() => {
+    if (!assistantMovieSessionActive || !isTabActive
+        || playerState.activeChannel !== 'video' || !playerState.video.currentTrack) return;
+    setVideoPopupOpen(false);
+    setVideoPopupCollapsed(false);
+    setUnifiedVideoFullscreen(false);
+  }, [
+    assistantMovieSessionActive,
+    isTabActive,
+    playerState.video.currentTrack?.id,
+    playerState.activeChannel,
+  ]);
+
   // When an Assistant-launched movie session ends, remove fixed player layers
   // before the source tab becomes interactive again. Playback state is untouched.
   useEffect(() => {
