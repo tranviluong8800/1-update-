@@ -72,6 +72,8 @@ import {
   nativeUpdateMediaSession,
   nativeControlMusicPlayback,
   nativeOpenExternalUrl,
+  nativeGetCurrentGps,
+  nativeIsGpsEnabled,
   nativeConsumePendingLocalVideo,
   nativePickLocalVideoFromStorage,
   isNativeAndroid,
@@ -156,6 +158,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() =>
     getMediaPlayerState()
   );
+  const gpsSyncAttemptedRef = useRef(false);
+  const [gpsSyncStatus, setGpsSyncStatus] = useState<'idle' | 'locating' | 'ready' | 'disabled' | 'denied'>('idle');
+
   const [savedVolume, setSavedVolume] = useState<number>(() =>
     audioTaskManager.getSavedMediaVolume()
   );
@@ -410,6 +415,86 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (listener) void listener.remove();
     };
   }, []);
+
+  // Keep the Google Maps origin synchronized with Android's live location setting.
+  // Poll only while a directions map is visible; never request location in the background.
+  useEffect(() => {
+    if (!isNativeAndroid() || !isTabActive || activeEmbed?.type !== 'maps_directions') {
+      gpsSyncAttemptedRef.current = false;
+      setGpsSyncStatus('idle');
+      return;
+    }
+    let cancelled = false;
+    let busy = false;
+    const syncGps = async () => {
+      if (busy || cancelled) return;
+      busy = true;
+      try {
+        const enabled = await nativeIsGpsEnabled();
+        if (cancelled) return;
+        if (enabled === false) {
+          gpsSyncAttemptedRef.current = false;
+          setGpsSyncStatus('disabled');
+          onSetActiveEmbed(prev => prev?.type === 'maps_directions'
+            ? { ...prev, gpsCoords: undefined, gpsStatusNote: 'Bật Vị trí trên điện thoại để cập nhật điểm xuất phát.' }
+            : prev);
+          return;
+        }
+        if (enabled !== true) return;
+        // Ask for permission/location once per map session. Subsequent checks refresh
+        // coordinates without repeatedly opening Android's permission dialog.
+        if (gpsSyncAttemptedRef.current) return;
+        gpsSyncAttemptedRef.current = true;
+        setGpsSyncStatus('locating');
+        const location = await nativeGetCurrentGps();
+        if (cancelled) return;
+        if (!location?.ok || typeof location.lat !== 'number' || typeof location.lon !== 'number') {
+          setGpsSyncStatus(location?.permissionDenied ? 'denied' : 'idle');
+          onSetActiveEmbed(prev => prev?.type === 'maps_directions'
+            ? { ...prev, gpsStatusNote: location?.message || 'Chưa lấy được vị trí hiện tại.' }
+            : prev);
+          return;
+        }
+        const lat = location.lat;
+        const lon = location.lon;
+        setGpsSyncStatus('ready');
+        onSetActiveEmbed(prev => {
+          if (!prev || prev.type !== 'maps_directions') return prev;
+          if (prev.gpsCoords && Math.abs(prev.gpsCoords.lat - lat) < 0.00001
+              && Math.abs(prev.gpsCoords.lon - lon) < 0.00001) return prev;
+          let embedUrl = prev.embedUrl;
+          try {
+            const parsed = new URL(embedUrl);
+            const originKey = parsed.searchParams.has('saddr') ? 'saddr'
+              : parsed.searchParams.has('origin') ? 'origin' : 'saddr';
+            parsed.searchParams.set(originKey, lat + ',' + lon);
+            embedUrl = parsed.toString();
+          } catch { /* Keep the original map URL if it is not a valid absolute URL. */ }
+          return { ...prev, embedUrl, gpsCoords: { lat, lon }, gpsStatusNote: 'Đã đồng bộ vị trí hiện tại.' };
+        });
+      } finally {
+        busy = false;
+      }
+    };
+    void syncGps();
+    const interval = window.setInterval(() => {
+      // Detect GPS being switched off while the map remains open. Re-enable the
+      // one-shot location request when Android reports it has become available again.
+      void nativeIsGpsEnabled().then(enabled => {
+        if (cancelled) return;
+        if (enabled === false) {
+          gpsSyncAttemptedRef.current = false;
+          setGpsSyncStatus('disabled');
+        } else if (enabled === true && !gpsSyncAttemptedRef.current) {
+          void syncGps();
+        }
+      }).catch(() => {});
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [activeEmbed?.type, isTabActive, onSetActiveEmbed]);
 
   // Keep the Media3 picture inside the existing React video rectangle.
   useEffect(() => {
