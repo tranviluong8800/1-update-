@@ -40,6 +40,11 @@ assert.ok(tabWeb.includes('getRelatedVideoWindow')
 assert.ok(tabWeb.includes('relatedVideosRequestGenerationRef')
   && tabWeb.includes('requestGeneration === relatedVideosRequestGenerationRef.current'),
   'A response from an old video must not unlock or overwrite the current video pagination request.');
+assert.ok(tabWeb.includes('relatedVideosLastObservedScrollTopRef')
+  && tabWeb.includes('scrollTop > previousScrollTop + 1')
+  && tabWeb.includes('relatedVideosAutoFillPagesRef.current >= 2')
+  && tabWeb.includes('Tải thêm video liên quan'),
+  'Only downward movement may fetch near the end, automatic viewport fill must be bounded, and short feeds must retain a manual load action.');
 const relatedWindow = readFileSync('src/utils/relatedVideoWindow.ts', 'utf8');
 assert.ok(relatedWindow.includes('RELATED_VIDEO_OVERSCAN_ROWS')
   && relatedWindow.includes('topSpacerHeight')
