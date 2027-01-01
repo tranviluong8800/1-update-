@@ -133,10 +133,11 @@ assert.ok(assistantMedia.includes("playOrSearchMedia(query, 'music'"),
 assert.ok(!assistantMedia.includes('youtube.com/results?search_query='),
   'Assistant requests must not stop at a YouTube search page.');
 assert.ok(assistantMedia.includes("kind === 'movie'")
-  && assistantMedia.includes("onOpenDedicatedMediaPlayer('oneplay')")
-  && !assistantMedia.includes("onNavigateTab('web'")
-  && !assistantMedia.includes('onSetWebMediaPlayerVisible(true)'),
-  'Assistant movie requests must open the independent inline OnePlay route without navigating to Web.');
+  && assistantMedia.includes("onNavigateTab('web', { assistantMovieSession: true })")
+  && assistantMedia.includes('onSetWebMediaPlayerVisible(true)')
+  && !assistantMedia.includes("onOpenDedicatedMediaPlayer('oneplay')")
+  && assistantMedia.includes('target: \'web-inline-player\', fullscreen: false'),
+  'Assistant movie requests must select the Web tab and use its inline player without entering fullscreen.');
 
 const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const playSearchStart = mediaStore.indexOf('export async function playOrSearchMedia(');
