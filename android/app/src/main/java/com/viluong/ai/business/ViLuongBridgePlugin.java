@@ -6772,20 +6772,274 @@ public class ViLuongBridgePlugin extends Plugin {
     private static class YouTubeSearchOutcome {
         final JSArray items = new JSArray();
         String errorMsg = "";
+        String nextPageToken = "";
+    }
+
+    private static String readYouTubeResponseBody(HttpURLConnection connection, int maxChars) throws Exception {
+        StringBuilder body = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+            new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)
+        )) {
+            String line;
+            while ((line = reader.readLine()) != null && body.length() < maxChars) {
+                body.append(line).append('\n');
+            }
+        }
+        return body.toString();
+    }
+
+    private static JSONObject extractYouTubeInitialDataObject(String html) {
+        if (html == null || html.isEmpty()) return null;
+        String[] markers = new String[]{"var ytInitialData = ", "window[\"ytInitialData\"] = "};
+        for (String marker : markers) {
+            int markerIndex = html.indexOf(marker);
+            if (markerIndex < 0) continue;
+            int jsonStart = html.indexOf('{', markerIndex + marker.length());
+            if (jsonStart < 0) continue;
+            int jsonEnd = findBalancedJsonEnd(html, jsonStart);
+            if (jsonEnd <= jsonStart) continue;
+            try {
+                return new JSONObject(html.substring(jsonStart, jsonEnd + 1));
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static String extractYouTubeConfigString(String html, String key) {
+        if (html == null || key == null || key.isEmpty()) return "";
+        try {
+            Pattern pattern = Pattern.compile(
+                "\"" + Pattern.quote(key) + "\"\\s*:\\s*\"([^\"]+)\""
+            );
+            Matcher matcher = pattern.matcher(html);
+            return matcher.find() ? matcher.group(1) : "";
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private static String findYouTubeContinuationToken(Object node) {
+        if (node == null) return "";
+        if (node instanceof JSONObject) {
+            JSONObject object = (JSONObject) node;
+
+            JSONObject continuationRenderer = object.optJSONObject("continuationItemRenderer");
+            if (continuationRenderer != null) {
+                JSONObject endpoint = continuationRenderer.optJSONObject("continuationEndpoint");
+                if (endpoint != null) {
+                    JSONObject command = endpoint.optJSONObject("continuationCommand");
+                    if (command != null) {
+                        String token = command.optString("token", "").trim();
+                        if (!token.isEmpty()) return token;
+                    }
+                }
+            }
+
+            JSONObject nextData = object.optJSONObject("nextContinuationData");
+            if (nextData != null) {
+                String token = nextData.optString("continuation", nextData.optString("token", "")).trim();
+                if (!token.isEmpty()) return token;
+            }
+
+            JSONObject directCommand = object.optJSONObject("continuationCommand");
+            if (directCommand != null) {
+                String token = directCommand.optString("token", "").trim();
+                if (!token.isEmpty()) return token;
+            }
+
+            JSONArray names = object.names();
+            if (names != null) {
+                for (int i = 0; i < names.length(); i++) {
+                    String token = findYouTubeContinuationToken(object.opt(names.optString(i)));
+                    if (!token.isEmpty()) return token;
+                }
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray array = (JSONArray) node;
+            for (int i = 0; i < array.length(); i++) {
+                String token = findYouTubeContinuationToken(array.opt(i));
+                if (!token.isEmpty()) return token;
+            }
+        }
+        return "";
+    }
+
+    private static String buildYouTubeContinuationState(
+        String token,
+        String apiKey,
+        String clientVersion,
+        String visitorData
+    ) {
+        try {
+            JSONObject state = new JSONObject();
+            state.put("token", token);
+            state.put("apiKey", apiKey);
+            state.put("clientVersion", clientVersion);
+            state.put("visitorData", visitorData != null ? visitorData : "");
+            return state.toString();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    /**
+     * Read the first search page only to obtain YouTube's real continuation token.
+     * A numeric ?page=2 parameter is not a YouTube pagination contract and can
+     * return the same first page repeatedly.
+     */
+    private static String fetchInitialYouTubeContinuationState(String query) {
+        HttpURLConnection connection = null;
+        try {
+            String encoded = URLEncoder.encode(query, "UTF-8");
+            URL url = new URL(
+                "https://www.youtube.com/results?search_query=" + encoded + "&sp=EgIQAQ%253D%253D"
+            );
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(9000);
+            connection.setReadTimeout(10000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+            );
+            connection.setRequestProperty("Accept-Language", "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7");
+            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                Log.w(TAG, "YouTube initial continuation page HTTP " + status);
+                return "";
+            }
+
+            String html = readYouTubeResponseBody(connection, 1_200_000);
+            JSONObject initialData = extractYouTubeInitialDataObject(html);
+            if (initialData == null) {
+                Log.w(TAG, "YouTube initial page did not contain ytInitialData.");
+                return "";
+            }
+
+            String continuation = findYouTubeContinuationToken(initialData);
+            String apiKey = extractYouTubeConfigString(html, "INNERTUBE_API_KEY");
+            String clientVersion = extractYouTubeConfigString(html, "INNERTUBE_CLIENT_VERSION");
+            String visitorData = extractYouTubeConfigString(html, "VISITOR_DATA");
+            if (visitorData.isEmpty()) {
+                JSONObject responseContext = initialData.optJSONObject("responseContext");
+                if (responseContext != null) visitorData = responseContext.optString("visitorData", "");
+            }
+
+            if (continuation.isEmpty() || apiKey.isEmpty() || clientVersion.isEmpty()) {
+                Log.w(TAG, "YouTube continuation context incomplete: token="
+                    + !continuation.isEmpty() + " apiKey=" + !apiKey.isEmpty()
+                    + " clientVersion=" + !clientVersion.isEmpty());
+                return "";
+            }
+            return buildYouTubeContinuationState(continuation, apiKey, clientVersion, visitorData);
+        } catch (Exception error) {
+            Log.w(TAG, "Could not obtain YouTube continuation token", error);
+            return "";
+        } finally {
+            if (connection != null) {
+                try { connection.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private static YouTubeSearchOutcome fetchYouTubeContinuationPage(String continuationState, int limit) {
+        YouTubeSearchOutcome out = new YouTubeSearchOutcome();
+        HttpURLConnection connection = null;
+        try {
+            JSONObject state = new JSONObject(continuationState);
+            String token = state.optString("token", "").trim();
+            String apiKey = state.optString("apiKey", "").trim();
+            String clientVersion = state.optString("clientVersion", "").trim();
+            String visitorData = state.optString("visitorData", "").trim();
+            if (token.isEmpty() || apiKey.isEmpty() || clientVersion.isEmpty()) {
+                out.errorMsg = "Thiếu thông tin phân trang tiếp theo của YouTube.";
+                return out;
+            }
+
+            String encodedKey = URLEncoder.encode(apiKey, "UTF-8");
+            URL url = new URL(
+                "https://www.youtube.com/youtubei/v1/search?key=" + encodedKey + "&prettyPrint=false"
+            );
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setConnectTimeout(9000);
+            connection.setReadTimeout(12000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Origin", "https://www.youtube.com");
+            connection.setRequestProperty("Referer", "https://www.youtube.com/");
+            connection.setRequestProperty("X-YouTube-Client-Name", "1");
+            connection.setRequestProperty("X-YouTube-Client-Version", clientVersion);
+            connection.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+            );
+            if (!visitorData.isEmpty()) connection.setRequestProperty("X-Goog-Visitor-Id", visitorData);
+
+            JSONObject client = new JSONObject();
+            client.put("clientName", "WEB");
+            client.put("clientVersion", clientVersion);
+            client.put("hl", "vi");
+            client.put("gl", "VN");
+            if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
+            JSONObject context = new JSONObject();
+            context.put("client", client);
+            JSONObject payload = new JSONObject();
+            payload.put("context", context);
+            payload.put("continuation", token);
+
+            byte[] requestBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(requestBytes);
+                output.flush();
+            }
+
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                out.errorMsg = "YouTube phân trang trả về HTTP " + status;
+                Log.w(TAG, out.errorMsg);
+                return out;
+            }
+
+            String responseBody = readYouTubeResponseBody(connection, 1_400_000);
+            JSONObject response = new JSONObject(responseBody);
+            collectVideoRenderersFromJson(response, out.items, new HashSet<>(), Math.max(1, limit));
+
+            String nextToken = findYouTubeContinuationToken(response);
+            if (!nextToken.isEmpty() && !nextToken.equals(token)) {
+                out.nextPageToken = buildYouTubeContinuationState(
+                    nextToken, apiKey, clientVersion, visitorData
+                );
+            }
+            if (out.items.length() == 0 && out.nextPageToken.isEmpty()) {
+                out.errorMsg = "YouTube không trả thêm video hoặc continuation token.";
+            }
+        } catch (Exception error) {
+            out.errorMsg = "Không tải được trang video YouTube tiếp theo: "
+                + (error.getMessage() != null ? error.getMessage() : "lỗi không xác định");
+            Log.w(TAG, out.errorMsg, error);
+        } finally {
+            if (connection != null) {
+                try { connection.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+        return out;
     }
 
     private static YouTubeSearchOutcome fetchYouTubeSearchResultsInternal(String query, int limit) {
-        return fetchYouTubeSearchResultsInternal(query, limit, 1);
-    }
-
-    private static YouTubeSearchOutcome fetchYouTubeSearchResultsInternal(String query, int limit, int page) {
         YouTubeSearchOutcome out = new YouTubeSearchOutcome();
         HttpURLConnection conn = null;
         try {
             String encoded = URLEncoder.encode(query, "UTF-8");
-            int safePage = Math.max(1, Math.min(50, page));
-            URL url = new URL("https://www.youtube.com/results?search_query=" + encoded
-                + "&sp=EgIQAQ%253D%253D&page=" + safePage);
+            URL url = new URL(
+                "https://www.youtube.com/results?search_query=" + encoded + "&sp=EgIQAQ%253D%253D"
+            );
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(6500);
@@ -6823,10 +7077,7 @@ public class ViLuongBridgePlugin extends Plugin {
             out.errorMsg = "Không kết nối được YouTube từ thiết bị: " + (e.getMessage() != null ? e.getMessage() : "timeout");
         } finally {
             if (conn != null) {
-                try {
-                    conn.disconnect();
-                } catch (Exception ignored) {
-                }
+                try { conn.disconnect(); } catch (Exception ignored) {}
             }
         }
         return out;
@@ -6850,9 +7101,7 @@ public class ViLuongBridgePlugin extends Plugin {
             JSObject ret = new JSObject();
             ret.put("ok", res.items.length() > 0);
             ret.put("items", res.items);
-            if (!res.errorMsg.isEmpty()) {
-                ret.put("error", res.errorMsg);
-            }
+            if (!res.errorMsg.isEmpty()) ret.put("error", res.errorMsg);
             call.resolve(ret);
         });
     }
@@ -6860,28 +7109,33 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void resolveYouTubeRelatedPage(PluginCall call) {
         final String query = call.getString("query", "").trim();
-        final int limit = Math.max(1, Math.min(25, call.getInt("limit", 12)));
-        final int page = Math.max(2, Math.min(50, call.getInt("page", 2)));
+        final String continuationToken = call.getString("continuationToken", "").trim();
+        final int limit = Math.max(1, Math.min(25, call.getInt("limit", 20)));
         if (query.isEmpty()) {
             JSObject ret = new JSObject();
             ret.put("ok", false);
             ret.put("items", new JSArray());
-            ret.put("nextPage", JSONObject.NULL);
+            ret.put("nextPageToken", JSONObject.NULL);
             ret.put("error", "Thiếu từ khóa video liên quan.");
             call.resolve(ret);
             return;
         }
 
         BG_IO_EXECUTOR.execute(() -> {
-            YouTubeSearchOutcome res = fetchYouTubeSearchResultsInternal(query, limit, page);
+            String state = continuationToken.isEmpty()
+                ? fetchInitialYouTubeContinuationState(query)
+                : continuationToken;
+            YouTubeSearchOutcome res = state.isEmpty()
+                ? new YouTubeSearchOutcome()
+                : fetchYouTubeContinuationPage(state, limit);
+            if (state.isEmpty()) {
+                res.errorMsg = "Không lấy được continuation token từ YouTube.";
+            }
             JSObject ret = new JSObject();
             ret.put("ok", res.items.length() > 0);
             ret.put("items", res.items);
-            // Advance while YouTube returned a non-empty page. The JS queue filters
-            // duplicates and stops after repeated empty pages so a blocked/legacy
-            // YouTube page cannot create an endless retry loop.
-            ret.put("nextPage", res.items.length() > 0 && page < 50
-                ? page + 1 : JSONObject.NULL);
+            ret.put("nextPageToken", res.nextPageToken.isEmpty()
+                ? JSONObject.NULL : res.nextPageToken);
             if (!res.errorMsg.isEmpty()) ret.put("error", res.errorMsg);
             call.resolve(ret);
         });
