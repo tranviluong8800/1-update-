@@ -209,7 +209,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               const error = new Error('YouTube IFrame native error ' + String(data?.errorCode ?? 'unknown'));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.nativeYouTube');
               audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'YouTube không phát được video này trong WebView Android.' });
+              const fallbackMessage = Number(data?.errorCode) === 150
+                ? 'YouTube chặn phát video trong trình phát nhúng (mã 150). Anh có thể mở trang YouTube đầy đủ bằng trình duyệt để thử phát.'
+                : 'YouTube không phát được video này trong WebView Android.';
+              _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: fallbackMessage });
               return;
             }
             if (event === 'state' || event === 'ready' || event === 'time') {
@@ -484,7 +487,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               const error = new Error('YouTube IFrame playback error code ' + String(event.data));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
               audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Video này không phát được trong trình phát nội bộ. Anh thử tìm video khác trong tab Web nhé.' });
+              const fallbackMessage = Number(event.data) === 150
+                ? 'YouTube chặn phát video trong trình phát nhúng (mã 150). Anh có thể mở trang YouTube đầy đủ bằng trình duyệt để thử phát.'
+                : 'Video này không phát được trong trình phát nội bộ. Anh thử tìm video khác trong tab Web nhé.';
+              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: fallbackMessage });
             },
           },
         });
