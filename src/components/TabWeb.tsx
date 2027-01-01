@@ -1077,7 +1077,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       let duration = Number(current.durationSec || 0);
       try {
         const liveDuration = videoYtPlayerRef.current?.getDuration?.();
-        if (Number.isFinite(liveDuration) && liveDuration > 0) {
+        if (typeof liveDuration === 'number' && Number.isFinite(liveDuration) && liveDuration > 0) {
           duration = liveDuration;
           playerReady = true;
         }
@@ -1239,10 +1239,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const next = !videoTouchLocked;
     setVideoTouchLocked(next);
     videoTouchLockedRef.current = next;
-    if (!next) {
-      videoGestureRef.current = null;
-      videoPinchGestureRef.current = null;
-    }
+    videoGestureRef.current = null;
+    videoPinchGestureRef.current = null;
+    audioTaskManager.endUserMediaVolumeDrag();
+    if (next) setVideoSettingsOpen(false);
+    else revealVideoFullscreenControls();
   };
   const toggleVideoLandscapeLock = () => {
     const next = !videoLockLandscape;
@@ -1522,8 +1523,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
           try {
             const liveTime = livePlayer?.getCurrentTime?.();
             const liveDuration = livePlayer?.getDuration?.();
-            if (Number.isFinite(liveTime) && liveTime >= 0) currentTime = liveTime;
-            if (Number.isFinite(liveDuration) && liveDuration > 0) duration = liveDuration;
+            if (typeof liveTime === 'number' && Number.isFinite(liveTime) && liveTime >= 0) currentTime = liveTime;
+            if (typeof liveDuration === 'number' && Number.isFinite(liveDuration) && liveDuration > 0) duration = liveDuration;
           } catch { /* Keep the latest store values. */ }
           const next = tapZone === 'left'
             ? Math.max(0, currentTime - videoSeekStep)
@@ -2286,7 +2287,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                             onPointerUp={() => void applyVideoSubtitleStyle(videoSubtitleFontSize, videoSubtitleColor, videoSubtitleBackground)}
                             className="w-full accent-rose-500" aria-label="Cỡ chữ phụ đề"/>
                           <div className="flex gap-1.5">
-                            {(['white', 'yellow', 'cyan'] as const).map((color) => <button key={color} type="button" onClick={() => { setVideoSubtitleColor(color); void applyVideoSubtitleStyle(videoSubtitleFontSize, color, videoSubtitleBackground); }} className={`flex-1 rounded-lg border px-2 py-1.5 text-[9px] font-bold ${videoSubtitleColor === color ? 'border-rose-100 bg-rose-700/60' : 'border-white/15 bg-white/5'} ${color === 'yellow' ? 'text-yellow-200' : color === 'cyan' ? 'text-cyan-200' : 'text-white'}`}>{color === 'white' ? 'Trắng' : color === 'yellow' ? 'Vàng' : 'Xanh'</button>)}
+                            {(['white', 'yellow', 'cyan'] as const).map((color) => <button key={color} type="button" onClick={() => { setVideoSubtitleColor(color); void applyVideoSubtitleStyle(videoSubtitleFontSize, color, videoSubtitleBackground); }} className={`flex-1 rounded-lg border px-2 py-1.5 text-[9px] font-bold ${videoSubtitleColor === color ? 'border-rose-100 bg-rose-700/60' : 'border-white/15 bg-white/5'} ${color === 'yellow' ? 'text-yellow-200' : color === 'cyan' ? 'text-cyan-200' : 'text-white'}`}>{color === 'white' ? 'Trắng' : color === 'yellow' ? 'Vàng' : 'Xanh'}</button>)}
                           </div>
                           <div className="mt-1.5 flex gap-1.5">
                             {(['transparent', 'black', 'blue'] as const).map((bg) => <button key={bg} type="button" onClick={() => { setVideoSubtitleBackground(bg); void applyVideoSubtitleStyle(videoSubtitleFontSize, videoSubtitleColor, bg); }} className={`flex-1 rounded-lg border px-2 py-1.5 text-[9px] font-bold ${videoSubtitleBackground === bg ? 'border-rose-100 bg-rose-700/60 text-white' : 'border-white/15 bg-white/5 text-white/80'}`}>{bg === 'transparent' ? 'Trong' : bg === 'black' ? 'Nền đen' : 'Nền xanh'}</button>)}
@@ -2379,6 +2380,63 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       </div>
                     </div>
                   </section>
+                  <section className="space-y-2">
+                    <h3 className="px-1 text-[10px] font-black tracking-[.18em] text-sky-200">NÂNG CAO</h3>
+                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                      <div className="mb-2 text-[11px] font-bold text-white">Bộ giải mã video (Media3)</div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          ['auto', 'Tự động'],
+                          ['hardware', 'Phần cứng'],
+                          ['software', 'Phần mềm'],
+                        ] as const).map(([mode, label]) => (
+                          <button key={mode} type="button" aria-pressed={videoDecoderMode === mode}
+                            onClick={() => void changeVideoDecoderMode(mode)}
+                            className={`rounded-xl border px-1 py-2 text-[9px] font-bold ${videoDecoderMode === mode ? 'border-rose-100 bg-gradient-to-br from-rose-300 via-red-600 to-rose-900 text-white shadow-[0_0_10px_rgba(225,29,72,.35)]' : 'border-white/15 bg-white/5 text-white/80'}`}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[9px] text-blue-100/60">Ưu tiên bộ giải mã khi khởi tạo Media3 native tiếp theo. Không ép được decoder của YouTube iframe.</p>
+                    </div>
+                    <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-white">Thông tin hình ảnh / codec</span>
+                        <button type="button" onClick={() => void refreshNativeVideoTracks()} className="text-[9px] font-bold text-cyan-200">Làm mới</button>
+                      </div>
+                      {nativeVideoTracks?.available ? (
+                        <>
+                          <p className="text-[10px] leading-relaxed text-white/85">
+                            {nativeVideoTracks.videoWidth || nativeVideoTracks.tracks.find((track) => track.typeLabel === 'video')?.width || '—'} × {nativeVideoTracks.videoHeight || nativeVideoTracks.tracks.find((track) => track.typeLabel === 'video')?.height || '—'}
+                            {' · '}{nativeVideoTracks.tracks.find((track) => track.typeLabel === 'video')?.frameRate || '—'} FPS
+                          </p>
+                          <p className="break-all text-[9px] text-blue-100/65">
+                            Codec: {nativeVideoTracks.tracks.find((track) => track.typeLabel === 'video')?.codecs || nativeVideoTracks.tracks.find((track) => track.typeLabel === 'video')?.mimeType || 'Chưa công bố'}
+                          </p>
+                          <p className="text-[9px] text-blue-100/65">Media3 · {nativeVideoTracks.playbackSpeed || videoPlaybackRate}×</p>
+                        </>
+                      ) : (
+                        <p className="text-[10px] leading-relaxed text-amber-100/80">
+                          {nativeVideoTracksError || 'Thông tin codec/FPS chỉ đọc được khi nguồn là Media3 native. YouTube iframe không cung cấp các trường này cho ứng dụng.'}
+                        </p>
+                      )}
+                    </div>
+                    <button type="button" onClick={() => void captureVideoFrame()}
+                      disabled={!nativeVideoTracks?.available}
+                      className="w-full rounded-xl border border-rose-100/50 bg-gradient-to-br from-rose-300 via-red-600 to-rose-950 px-3 py-2.5 text-[10px] font-black text-white shadow-[0_5px_15px_rgba(225,29,72,.35)] disabled:cursor-not-allowed disabled:opacity-40">
+                      CHỤP ẢNH KHUNG HÌNH VIDEO
+                    </button>
+                    <p className="text-[9px] text-blue-100/60">Ảnh được lưu tại thư viện Pictures/ViLuongBusiness. Chụp màn hình video chỉ hỗ trợ bề mặt TextureView của Media3 native.</p>
+                    <button type="button" onClick={() => {
+                      new Promise<void>((resolve) => {
+                        const ok = window.confirm('Khôi phục toàn bộ cài đặt trình phát về mặc định?');
+                        resolve();
+                        if (ok) void resetVideoPlayerSettings();
+                      });
+                    }} className="w-full rounded-xl border border-white/20 bg-white/5 px-3 py-2.5 text-[10px] font-bold text-white/90">
+                      KHÔI PHỤC CÀI ĐẶT MẶC ĐỊNH
+                    </button>
+                  </section>
                   <section className="space-y-1 rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
                     <h3 className="text-[10px] font-black tracking-[.18em] text-sky-200">THÔNG TIN VIDEO</h3>
                     <p className="break-words text-[11px] font-semibold text-white">{videoTrack.title || 'Video đang phát'}</p>
@@ -2387,6 +2445,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   </section>
                 </div>
               </aside>
+            )}
+
+            {videoFullscreen && videoTouchLocked && (
+              <div data-vl-video-touch-lock="true" className="absolute inset-0 z-[120] flex items-start justify-center bg-black/5 pt-4 pointer-events-auto">
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => {
+                  event.stopPropagation();
+                  setVideoTouchLocked(false);
+                  videoTouchLockedRef.current = false;
+                  revealVideoFullscreenControls();
+                }} className="rounded-full border border-rose-100/80 bg-gradient-to-br from-rose-300 via-red-600 to-rose-950 px-5 py-2.5 text-[11px] font-black text-white shadow-[0_5px_18px_rgba(225,29,72,.55)]">
+                  <icon className="mr-1 inline-block" /> MỞ KHÓA CẢM ỨNG
+                </button>
+              </div>
             )}
 
             <div
