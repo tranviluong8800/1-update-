@@ -1292,33 +1292,19 @@ public class MainActivity extends BridgeActivity {
         // a transient PAUSED event. The JS media bridge uses this as the source
         // of truth instead of racing document.hidden during screen-off/Home.
         ViLuongBridgePlugin.setAppInForeground(false);
+        super.onPause();
+
+        // EmbeddedBrowserManager is the sole owner of the browser WebView lifecycle.
+        // Invoke it after super.onPause() so its keep-playing decision is applied
+        // after Capacitor has delivered the Activity pause to Chromium.
         try {
             EmbeddedBrowserManager.getInstance().onActivityPause(isInPictureInPictureMode());
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            android.util.Log.w("VLWebViewMedia", "Could not hand off Activity pause to browser lifecycle owner", error);
         }
         AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
         if (existingCoordinator != null) {
             existingCoordinator.setAppInForeground(false);
-        }
-        super.onPause();
-
-        // Capacitor/Android pauses the main WebView with its Activity. If a
-        // user-started YouTube iframe session is active, resume only that WebView
-        // after the superclass lifecycle callback so Chromium can keep its audio
-        // pipeline alive in the background. The foreground service is the guard.
-        if (WebViewMediaKeepAliveService.isActive()) {
-            try {
-                android.webkit.WebView appWebView =
-                    getBridge() != null ? getBridge().getWebView() : null;
-                if (appWebView != null && !isFinishing() && !isDestroyed()) {
-                    appWebView.onResume();
-                    android.util.Log.i("VLWebViewMedia",
-                        "Activity paused; active media session keeps main WebView resumed");
-                }
-            } catch (Throwable error) {
-                android.util.Log.w("VLWebViewMedia",
-                    "Could not keep main WebView resumed during background playback", error);
-            }
         }
     }
 
