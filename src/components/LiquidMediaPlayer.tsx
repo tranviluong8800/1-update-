@@ -40,6 +40,8 @@ import {
   nativeStartMusicPlayback,
   nativeUpdateMediaSession,
   nativeClearMediaSession,
+  nativeSetWebViewMediaPlaybackActive,
+  nativeIsAppInForeground,
 } from '../utils/capacitorBridge';
 import { AUDIO_QUALITY_OPTIONS, bestAvailableYouTubeQuality, loadMediaQualityPreference, MediaQualityMode, qualityLabel, saveMediaQualityPreference } from '../services/mediaQuality';
 
@@ -194,6 +196,11 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const activeMusicTrackRef = useRef(playerState.music.currentTrack);
   const isMusicPlayingRef = useRef(false);
   const nativeMusicTrackIdRef = useRef<string | null>(null);
+  const nativeMusicYoutubeLeaseRef = useRef(false);
+  const musicPauseRequestedByUserRef = useRef(false);
+  const musicPauseRequestedByCommandRef = useRef(false);
+  const musicPauseRequestedByInterruptRef = useRef(false);
+  const musicLifecycleResumeGenerationRef = useRef(0);
   activeMusicTrackRef.current = playerState.music.currentTrack;
   isMusicPlayingRef.current = playerState.music.isPlaying;
 
@@ -326,6 +333,14 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   }, [playerState.musicViewMode, onCloseMusicScreen]);
 
   const stopMusicEngines = (forceNativeStop = false, preserveNativeTrack = false) => {
+    musicLifecycleResumeGenerationRef.current += 1;
+    musicPauseRequestedByUserRef.current = false;
+    musicPauseRequestedByCommandRef.current = false;
+    musicPauseRequestedByInterruptRef.current = false;
+    if (nativeMusicYoutubeLeaseRef.current) {
+      nativeMusicYoutubeLeaseRef.current = false;
+      if (isNativeAndroid()) void nativeSetWebViewMediaPlaybackActive(false);
+    }
     const nativeSessionMayExist = Boolean(nativeMusicTrackIdRef.current);
     if (!preserveNativeTrack && isNativeAndroid() && (forceNativeStop || nativeSessionMayExist)) {
       // An explicit Android Stop must reach Media3 even if JS lost its readiness flag.
@@ -541,6 +556,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         if (!isNativeAndroid() && track.audioPreviewUrl && audioRef.current) {
           audioRef.current.pause();
         } else if (ytPlayerRef.current && ytReadyRef.current) {
+          musicPauseRequestedByInterruptRef.current = true;
+          musicLifecycleResumeGenerationRef.current += 1;
           try {
             ytPlayerRef.current.pauseVideo();
           } catch {
@@ -552,10 +569,23 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         if (track.audioPreviewUrl && audioRef.current) {
           void audioRef.current.play().catch(() => {});
         } else if (ytPlayerRef.current && ytReadyRef.current) {
-          try {
-            ytPlayerRef.current.playVideo();
-          } catch {
-            // Ignore
+          const target = ytPlayerRef.current;
+          const generation = ++musicLifecycleResumeGenerationRef.current;
+          musicPauseRequestedByInterruptRef.current = false;
+          const resume = () => {
+            if (cancelled || generation !== musicLifecycleResumeGenerationRef.current
+                || ytPlayerRef.current !== target || !ytReadyRef.current) return;
+            try { target.playVideo(); } catch { /* Best-effort resume after interruption. */ }
+          };
+          if (isNativeAndroid()) {
+            void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+              if (!ready || cancelled || generation !== musicLifecycleResumeGenerationRef.current
+                  || ytPlayerRef.current !== target) return;
+              nativeMusicYoutubeLeaseRef.current = true;
+              resume();
+            });
+          } else {
+            resume();
           }
         }
       },
@@ -614,11 +644,33 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         });
       }, 7500);
 
-      void loadYouTubeIframeApi().then((YT) => {
+      void (async () => {
+        // The main Capacitor WebView owns the YouTube music iframe. Acquire the
+        // same native media lease used by in-app YouTube video before creating
+        // or navigating the iframe, so Activity.onPause cannot suspend Chromium.
+        if (isNativeAndroid()) {
+          const leaseReady = await nativeSetWebViewMediaPlaybackActive(true);
+          if (!leaseReady || cancelled) {
+            if (!cancelled) {
+              _updateChannelTelemetry('music', {
+                isPlaying: false,
+                isLoading: false,
+                errorMessage: 'Không khởi tạo được dịch vụ giữ nhạc YouTube khi ứng dụng chạy nền.',
+              });
+            }
+            return;
+          }
+          nativeMusicYoutubeLeaseRef.current = true;
+        }
+        const YT = await loadYouTubeIframeApi();
         if (cancelled || !YT?.Player || !ytHostRef.current) {
           if (ytStartupTimer !== null) {
             window.clearTimeout(ytStartupTimer);
             ytStartupTimer = null;
+          }
+          if (nativeMusicYoutubeLeaseRef.current) {
+            nativeMusicYoutubeLeaseRef.current = false;
+            if (isNativeAndroid()) void nativeSetWebViewMediaPlaybackActive(false);
           }
           if (!cancelled && !YT?.Player) {
             _updateChannelTelemetry('music', {
@@ -713,18 +765,49 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 isLoading: false,
                 errorMessage: 'YouTube hoặc chính sách tự phát của Android đã chặn lệnh phát tự động. Chạm nút Play để xác nhận phát.',
               });
+              if (nativeMusicYoutubeLeaseRef.current) {
+                nativeMusicYoutubeLeaseRef.current = false;
+                if (isNativeAndroid()) void nativeSetWebViewMediaPlaybackActive(false);
+              }
               audioTaskManager.notifyMediaPlaybackState(false, false);
             },
             onStateChange: (e) => {
-              if (cancelled) return;
+              if (cancelled || ytPlayerRef.current !== e.target) return;
               console.info('[VL-MUSIC-TRACE] player_state', {
                 trackId: track.id, videoId, state: e.data,
               });
+              const publishNativeMusicSession = (playing: boolean, loading = false) => {
+                if (!isNativeAndroid()) return;
+                const duration = Math.max(0, Number(e.target.getDuration()) || 0);
+                const position = Math.max(0, Number(e.target.getCurrentTime()) || 0);
+                const current = getMediaPlayerState().music;
+                nativeUpdateMediaSession({
+                  title: current.currentTrack?.title || track.title || 'YouTube Music',
+                  artist: current.currentTrack?.artist || track.artist || 'VĨ LƯƠNG BUSINESS',
+                  artworkUrl: current.currentTrack?.thumbnailUrl || track.thumbnailUrl || '',
+                  channel: 'music',
+                  playing,
+                  loading,
+                  positionMs: Math.round(position * 1000),
+                  durationMs: Math.round(duration * 1000),
+                  hasNext: current.currentIndex < current.queue.length - 1,
+                  hasPrevious: current.currentIndex > 0,
+                });
+              };
               if (e.data === 1) {
                 startedPlayback = true;
                 if (ytStartupTimer !== null) {
                   window.clearTimeout(ytStartupTimer);
                   ytStartupTimer = null;
+                }
+                musicLifecycleResumeGenerationRef.current += 1;
+                musicPauseRequestedByUserRef.current = false;
+                musicPauseRequestedByCommandRef.current = false;
+                musicPauseRequestedByInterruptRef.current = false;
+                if (isNativeAndroid()) {
+                  nativeMusicYoutubeLeaseRef.current = true;
+                  void nativeSetWebViewMediaPlaybackActive(true);
+                  publishNativeMusicSession(true);
                 }
                 const realDur = e.target.getDuration();
                 _updateChannelTelemetry('music', {
@@ -735,11 +818,101 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 });
                 audioTaskManager.notifyMediaPlaybackState(true, false);
               } else if (e.data === 2) {
-                _updateChannelTelemetry('music', { isPlaying: false, isLoading: false });
-                audioTaskManager.notifyMediaPlaybackState(false, false);
+                const pauseGeneration = ++musicLifecycleResumeGenerationRef.current;
+                const userPaused = musicPauseRequestedByUserRef.current;
+                const commandPaused = musicPauseRequestedByCommandRef.current;
+                const interrupted = musicPauseRequestedByInterruptRef.current;
+                musicPauseRequestedByUserRef.current = false;
+                musicPauseRequestedByCommandRef.current = false;
+
+                const commitPausedState = () => {
+                  if (isNativeAndroid()) {
+                    nativeMusicYoutubeLeaseRef.current = false;
+                    void nativeSetWebViewMediaPlaybackActive(false);
+                    publishNativeMusicSession(false);
+                  }
+                  _updateChannelTelemetry('music', { isPlaying: false, isLoading: false });
+                  audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
+                };
+
+                if (isNativeAndroid() && !userPaused && !commandPaused && !interrupted) {
+                  const resumeAfterLifecyclePause = () => {
+                    if (cancelled || ytPlayerRef.current !== e.target
+                        || musicLifecycleResumeGenerationRef.current !== pauseGeneration
+                        || musicPauseRequestedByUserRef.current
+                        || musicPauseRequestedByCommandRef.current
+                        || musicPauseRequestedByInterruptRef.current) return;
+                    void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+                      if (!ready || cancelled || ytPlayerRef.current !== e.target
+                          || musicLifecycleResumeGenerationRef.current !== pauseGeneration
+                          || musicPauseRequestedByUserRef.current
+                          || musicPauseRequestedByCommandRef.current
+                          || musicPauseRequestedByInterruptRef.current) return;
+                      nativeMusicYoutubeLeaseRef.current = true;
+                      window.setTimeout(() => {
+                        if (cancelled || ytPlayerRef.current !== e.target
+                            || musicLifecycleResumeGenerationRef.current !== pauseGeneration
+                            || musicPauseRequestedByUserRef.current
+                            || musicPauseRequestedByCommandRef.current
+                            || musicPauseRequestedByInterruptRef.current) return;
+                        try {
+                          if (e.target.getPlayerState() !== 1) e.target.playVideo();
+                        } catch { /* Best-effort resume after Android backgrounds the app. */ }
+                      }, 350);
+                    });
+                  };
+
+                  void nativeIsAppInForeground().then((nativeAppInForeground) => {
+                    if (cancelled || ytPlayerRef.current !== e.target
+                        || musicLifecycleResumeGenerationRef.current !== pauseGeneration
+                        || musicPauseRequestedByUserRef.current
+                        || musicPauseRequestedByCommandRef.current
+                        || musicPauseRequestedByInterruptRef.current) return;
+                    const backgroundLifecyclePause = document.hidden || nativeAppInForeground === false;
+                    if (backgroundLifecyclePause) {
+                      resumeAfterLifecyclePause();
+                      return;
+                    }
+                    window.setTimeout(() => {
+                      if (cancelled || ytPlayerRef.current !== e.target
+                          || musicLifecycleResumeGenerationRef.current !== pauseGeneration
+                          || musicPauseRequestedByUserRef.current
+                          || musicPauseRequestedByCommandRef.current
+                          || musicPauseRequestedByInterruptRef.current) return;
+                      void nativeIsAppInForeground().then((confirmedForeground) => {
+                        if (cancelled || ytPlayerRef.current !== e.target
+                            || musicLifecycleResumeGenerationRef.current !== pauseGeneration
+                            || musicPauseRequestedByUserRef.current
+                            || musicPauseRequestedByCommandRef.current
+                            || musicPauseRequestedByInterruptRef.current) return;
+                        if (document.hidden || confirmedForeground === false) {
+                          resumeAfterLifecyclePause();
+                        } else {
+                          commitPausedState();
+                        }
+                      });
+                    }, 450);
+                  });
+                  return;
+                }
+                commitPausedState();
               } else if (e.data === 3) {
+                if (isNativeAndroid()) {
+                  nativeMusicYoutubeLeaseRef.current = true;
+                  void nativeSetWebViewMediaPlaybackActive(true);
+                  publishNativeMusicSession(false, true);
+                }
                 _updateChannelTelemetry('music', { isLoading: true });
               } else if (e.data === 0) {
+                musicLifecycleResumeGenerationRef.current += 1;
+                musicPauseRequestedByCommandRef.current = false;
+                if (nativeMusicYoutubeLeaseRef.current) {
+                  nativeMusicYoutubeLeaseRef.current = false;
+                  if (isNativeAndroid()) {
+                    void nativeSetWebViewMediaPlaybackActive(false);
+                    nativeClearMediaSession();
+                  }
+                }
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const curM = getMediaPlayerState().music;
                 if (curM.queue.length > 1 && curM.currentIndex < curM.queue.length - 1) {
@@ -769,7 +942,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
             },
           },
         });
-      });
+      })();
     }
 
     return () => {
@@ -822,6 +995,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         return;
       }
       if (cmd.type === 'play') {
+        musicLifecycleResumeGenerationRef.current += 1;
+        musicPauseRequestedByUserRef.current = false;
+        musicPauseRequestedByCommandRef.current = false;
+        musicPauseRequestedByInterruptRef.current = false;
         if (track.audioPreviewUrl && audioRef.current) {
           audioRef.current.volume = audioTaskManager.getEffectiveMediaVolume() / 100;
           audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
@@ -833,11 +1010,27 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           });
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
-          try {
-            ytPlayerRef.current.setVolume(audioTaskManager.getEffectiveMediaVolume());
-            ytPlayerRef.current.playVideo();
-          } catch {
-            // Ignore
+          const target = ytPlayerRef.current;
+          const generation = musicLifecycleResumeGenerationRef.current;
+          const play = () => {
+            if (generation !== musicLifecycleResumeGenerationRef.current
+                || ytPlayerRef.current !== target || !ytReadyRef.current) return;
+            try {
+              target.setVolume(audioTaskManager.getEffectiveMediaVolume());
+              target.playVideo();
+            } catch {
+              // Ignore
+            }
+          };
+          if (isNativeAndroid()) {
+            void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+              if (!ready || generation !== musicLifecycleResumeGenerationRef.current
+                  || ytPlayerRef.current !== target) return;
+              nativeMusicYoutubeLeaseRef.current = true;
+              play();
+            });
+          } else {
+            play();
           }
         } else if (track.youtubeVideoId) {
           // Keep an Assistant Play request until the IFrame API reports ready.
@@ -847,6 +1040,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           });
         }
       } else if (cmd.type === 'pause') {
+        musicLifecycleResumeGenerationRef.current += 1;
+        musicPauseRequestedByCommandRef.current = true;
+        musicPauseRequestedByUserRef.current = Boolean(cmd.byUser);
         audioTaskManager.notifyMediaPlaybackState(false, cmd.byUser);
         if (track.audioPreviewUrl && audioRef.current) {
           audioRef.current.pause();
@@ -855,6 +1051,19 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
             ytPlayerRef.current.pauseVideo();
           } catch {
             // Ignore
+          }
+          if (isNativeAndroid()) {
+            nativeMusicYoutubeLeaseRef.current = false;
+            void nativeSetWebViewMediaPlaybackActive(false);
+            nativeUpdateMediaSession({
+              title: track.title || 'YouTube Music',
+              artist: track.artist || 'VĨ LƯƠNG BUSINESS',
+              artworkUrl: track.thumbnailUrl || '',
+              channel: 'music',
+              playing: false,
+              positionMs: Math.max(0, Math.round(ytPlayerRef.current.getCurrentTime() * 1000)),
+              durationMs: Math.max(0, Math.round(ytPlayerRef.current.getDuration() * 1000)),
+            });
           }
         }
       } else if (cmd.type === 'seek') {
