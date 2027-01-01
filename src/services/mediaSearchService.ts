@@ -662,6 +662,16 @@ export async function searchLegalMedia(
   let androidYouTubeMusicFallback: MediaTrackItem[] = [];
   if (isNativeAndroid() && kind === 'music' && items.length === 0) {
     androidYouTubeMusicFallback = await searchYouTubeFirst(query, 'music', limit);
+    // Verified YouTube IDs can play through the official visible IFrame inside
+    // LiquidMediaPlayer. They are never passed to NativeMusicPlaybackService/Media3
+    // and are not advertised as unrestricted background audio.
+    if (androidYouTubeMusicFallback.length > 0) {
+      items = androidYouTubeMusicFallback.map((track) => ({
+        ...track,
+        playableInApp: true,
+        isSearchOnly: false,
+      }));
+    }
   }
 
   const playableItems = items.filter((i) => i.playableInApp);
@@ -718,7 +728,7 @@ export async function searchLegalMedia(
     externalOptions: fallbackOptions,
     note: isNativeAndroid() && kind === 'music'
       ? youtubeFallback
-        ? `Chưa có luồng âm thanh trực tiếp được cấp phép cho "${query}". Em đã tìm thấy video YouTube chính thức "${youtubeFallback.title}". Anh có thể mở trong trình phát Web tích hợp (phát khi đang mở app; không giả lập phát nhạc nền).`
+        ? `Đã tìm thấy "${youtubeFallback.title}". Bài hát sẽ phát trong trình phát nhạc tích hợp khi ứng dụng đang mở; phát nền phụ thuộc giới hạn của YouTube.`
         : `Chưa tìm thấy luồng âm thanh được phép phát trực tiếp trong ứng dụng cho "${query}". Em không tự chuyển sang YouTube Music; anh có thể chọn nguồn ngoài nếu muốn.`
       : `Chưa lấy được nguồn phát trực tiếp trong app cho "${query}". Có thể mở kết quả tìm kiếm trên YouTube / trình duyệt chính thức.`,
   };
