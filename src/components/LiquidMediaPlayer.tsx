@@ -962,7 +962,14 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           </main>
         </div>
       </section>
-      {!showMusicOverlay && <div ref={ytHostRef} className="fixed left-[-10000px] top-0 h-[180px] w-[320px] opacity-0 pointer-events-none" aria-hidden="true" />}
+      <div
+        ref={ytHostRef}
+        className={showMusicOverlay && music.currentTrack?.youtubeVideoId
+          ? 'fixed left-3 bottom-[calc(env(safe-area-inset-bottom)+16px)] z-[2147483201] aspect-video w-[min(720px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-white/20 bg-black shadow-2xl'
+          : 'fixed left-[-10000px] top-0 h-[180px] w-[320px] overflow-hidden opacity-0 pointer-events-none'}
+        aria-label="YouTube audio session host"
+        aria-hidden={!showMusicOverlay || !music.currentTrack?.youtubeVideoId}
+      />
     </>
   );
 };
