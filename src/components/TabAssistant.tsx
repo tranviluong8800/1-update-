@@ -1095,7 +1095,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
   const openMovieInApp = (query: string, url?: string): void => {
     const cleanQuery = String(query || '').trim() || 'video';
-    // Movie recommendations use the same OnePlay route as voice commands.
+    // Movie recommendations use the same Web-tab inline route as voice commands.
     // Only a verified direct media file URL is passed as the lookup request;
     // ordinary watch/search URLs are resolved from the movie title instead.
     const directMediaUrl = String(url || '').trim();
