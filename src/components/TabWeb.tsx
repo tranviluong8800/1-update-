@@ -1205,7 +1205,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     showFloatingToast({
       severity: 'success',
       title: 'Đã lưu chế độ giải mã',
-      message: 'Ưu tiên giải mã áp dụng khi khởi tạo phiên Media3 native tiếp theo; không ép được decoder của YouTube iframe.',
+      message: 'Ưu tiên giải mã sẽ áp dụng khi dịch vụ Media3 được khởi tạo lại; không đổi decoder trực tiếp lúc video đang chạy hoặc với YouTube iframe.',
     });
   };
 
@@ -1254,6 +1254,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
       await nativeControlMusicPlayback('repeatVideo', { volume: 0 });
     }
     await nativeSetVideoDecoderMode('auto');
+    await nativeSetVideoResizeMode('fill');
+    await nativeSetVideoSubtitleStyle({ fontSize: 22, textColor: 'white', backgroundColor: 'transparent' });
     void nativeSetVideoScreenBrightness(70);
     showFloatingToast({ severity: 'success', title: 'Đã khôi phục cài đặt', message: 'Các tùy chọn ONE PLAY đã về mặc định.' });
   };
@@ -2464,7 +2466,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                           </button>
                         ))}
                       </div>
-                      <p className="mt-2 text-[9px] text-blue-100/60">Ưu tiên bộ giải mã khi khởi tạo Media3 native tiếp theo. Không ép được decoder của YouTube iframe.</p>
+                      <p className="mt-2 text-[9px] text-blue-100/60">Chế độ này được áp dụng khi dịch vụ Media3 khởi tạo lại; không đổi decoder trực tiếp lúc video đang chạy và không tác động YouTube iframe.</p>
                     </div>
                     <div className="rounded-2xl border border-sky-100/20 bg-slate-900/45 p-3">
                       <div className="mb-2 flex items-center justify-between">
