@@ -242,6 +242,49 @@ public final class NativeMedia3PlaybackInstrumentedTest {
     }
 
     @Test
+    public void musicMediaSessionExposesPlayPauseAndQueueSkipControls() throws Exception {
+        JSONArray queue = new JSONArray();
+        for (int i = 0; i < 2; i++) {
+            JSONObject track = new JSONObject();
+            track.put("id", "emulator-media-controls-" + i);
+            track.put("title", "Media Controls Track " + i);
+            track.put("artist", "Vĩ Lương Test");
+            track.put("fullTrackAudioUrl", audioServer.url());
+            track.put("mediaMimeType", "audio/wav");
+            track.put("durationSec", 12);
+            queue.put(track);
+        }
+
+        Intent music = new Intent(context, NativeMusicPlaybackService.class)
+            .setAction("vl.music.START")
+            .putExtra("tracksJson", queue.toString())
+            .putExtra("startIndex", 0)
+            .putExtra("volume", 80f);
+        context.startForegroundService(music);
+        awaitPlaying("emulator-media-controls-0", 20_000L);
+
+        assertTrue("MediaSession must expose Play/Pause to system media controls",
+            controller.isCommandAvailable(Player.COMMAND_PLAY_PAUSE));
+        assertTrue("MediaSession must expose Next while another queue item exists",
+            controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM));
+
+        controller.pause();
+        awaitPaused(5_000L);
+        assertTrue("Paused MediaSession must retain Play/Pause control",
+            controller.isCommandAvailable(Player.COMMAND_PLAY_PAUSE));
+        controller.play();
+        awaitPlaying("emulator-media-controls-0", 5_000L);
+
+        controller.seekToNextMediaItem();
+        awaitPlaying("emulator-media-controls-1", 5_000L);
+        assertTrue("MediaSession must expose Previous after advancing in the queue",
+            controller.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM));
+
+        controller.seekToPreviousMediaItem();
+        awaitPlaying("emulator-media-controls-0", 5_000L);
+    }
+
+    @Test
     public void sharedWebViewKeepAliveOwnersReleaseIndependently() throws Exception {
         String mainOwner = "test-main-webview";
         String browserOwner = "test-embedded-browser";
