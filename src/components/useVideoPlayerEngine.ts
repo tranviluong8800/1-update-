@@ -46,6 +46,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const pauseRequestedByCommandRef = useRef(false);
   // Invalidates delayed background-resume callbacks after any newer playback intent/state.
   const lifecycleResumeGenerationRef = useRef(0);
+  // Failed YouTube embeds are skipped within the current search queue instead of
+  // leaving the user on a permanent thumbnail/loading state.
+  const failedEmbedVideoIdsRef = useRef<Set<string>>(new Set());
+  const embedAutoSkipPendingRef = useRef(false);
+  const autoplayBlockedRetryGenerationRef = useRef(-1);
   const directNativeVideoRef = useRef(false);
   const nativeYouTubeSnapshotRef = useRef({ ready: false, playing: false, currentTime: 0, duration: 0, playbackRate: 1, playbackRates: [1] as number[], qualityLevels: [] as string[], quality: 'auto', playerState: -1 });
   const configRef = useRef({ savedVolume, videoMuted, videoPlaybackRate });
@@ -108,6 +113,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (observedEngineGenerationRef.current !== playerState.video.engineGeneration) {
       observedEngineGenerationRef.current = playerState.video.engineGeneration;
       forcePlayOnRetryRef.current = true;
+      failedEmbedVideoIdsRef.current.clear();
+      embedAutoSkipPendingRef.current = false;
+      autoplayBlockedRetryGenerationRef.current = -1;
       clearAutoplayRetryTimers();
       pendingPlaybackCommandRef.current = null;
       pauseRequestedByInterruptRef.current = false;
@@ -519,6 +527,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (cancelled || playerRef.current !== event.target) return;
               try {
               if (event.data === 1) {
+                embedAutoSkipPendingRef.current = false;
                 clearAutoplayRetryTimers();
                 lifecycleResumeGenerationRef.current += 1;
                 if (isNativeAndroid() && singleWebViewYouTube) {
@@ -542,7 +551,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 const duration = event.target.getDuration();
                 audioTaskManager.notifyMediaPlaybackState(true, false);
                 _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, durationSec: Number.isFinite(duration) && duration > 0 ? duration : undefined, errorMessage: null, endedAtMs: null });
-              } else if (event.data === 3) _updateChannelTelemetry('video', { isLoading: true });
+              } else if (event.data === 3) {
+                embedAutoSkipPendingRef.current = false;
+                _updateChannelTelemetry('video', { isLoading: true, errorMessage: null });
+              }
               else if (event.data === 2) {
                 const pauseGeneration = ++lifecycleResumeGenerationRef.current;
                 const userPaused = pauseRequestedByUserRef.current;
@@ -655,18 +667,127 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               try { if (Number.isFinite(event.data)) setVideoPlaybackRate(event.data); }
               catch (error) { reportMediaPlaybackError(error, 'useVideoPlayerEngine.onPlaybackRateChange'); }
             },
+            onAutoplayBlocked: (event) => {
+              if (cancelled || playerRef.current !== event.target) return;
+              const current = getMediaPlayerState().video;
+              const blockedTrackId = current.currentTrack?.id;
+              const generation = current.engineGeneration;
+              if (autoplayBlockedRetryGenerationRef.current === generation) {
+                _updateChannelTelemetry('video', {
+                  isPlaying: false,
+                  isLoading: false,
+                  errorMessage: 'YouTube đã chặn tự phát trong WebView. Anh chạm nút Phát một lần để xác nhận phiên phát.',
+                });
+                return;
+              }
+              autoplayBlockedRetryGenerationRef.current = generation;
+              if (!isNativeAndroid() || !singleWebViewYouTube) {
+                _updateChannelTelemetry('video', {
+                  isPlaying: false,
+                  isLoading: false,
+                  errorMessage: 'Trình duyệt chặn tự phát có âm thanh. Anh chạm Phát để bắt đầu video.',
+                });
+                return;
+              }
+              void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+                const latest = getMediaPlayerState().video;
+                if (cancelled || !ready || playerRef.current !== event.target
+                    || latest.currentTrack?.id !== blockedTrackId
+                    || latest.engineGeneration !== generation
+                    || pauseRequestedByUserRef.current
+                    || pauseRequestedByCommandRef.current
+                    || pauseRequestedByInterruptRef.current) {
+                  if (!ready && latest.currentTrack?.id === blockedTrackId) {
+                    _updateChannelTelemetry('video', {
+                      isPlaying: false,
+                      isLoading: false,
+                      errorMessage: 'Android chưa mở được quyền tự phát cho WebView video.',
+                    });
+                  }
+                  return;
+                }
+                window.setTimeout(() => {
+                  const stillCurrent = getMediaPlayerState().video;
+                  if (cancelled || playerRef.current !== event.target
+                      || stillCurrent.currentTrack?.id !== blockedTrackId
+                      || stillCurrent.engineGeneration !== generation) return;
+                  try { event.target.playVideo(); }
+                  catch (error) {
+                    reportMediaPlaybackError(error, 'useVideoPlayerEngine.onAutoplayBlocked.retry');
+                    _updateChannelTelemetry('video', {
+                      isPlaying: false,
+                      isLoading: false,
+                      errorMessage: 'Không thể gửi lại lệnh tự phát cho YouTube.',
+                    });
+                  }
+                }, 300);
+              }).catch((error) => {
+                reportMediaPlaybackError(error, 'useVideoPlayerEngine.onAutoplayBlocked');
+                _updateChannelTelemetry('video', {
+                  isPlaying: false,
+                  isLoading: false,
+                  errorMessage: 'Không thiết lập lại được quyền tự phát cho WebView.',
+                });
+              });
+            },
             onError: (event) => {
               if (cancelled) return;
+              const errorCode = Number(event.data);
+              const current = getMediaPlayerState().video;
+              const currentTrack = current.currentTrack;
+              const currentVideoId = currentTrack?.youtubeVideoId || '';
+              const embedDenied = errorCode === 101 || errorCode === 150;
+
+              // YouTube search results may contain videos whose owner disabled
+              // embedding. Skip those candidates in the already-loaded voice-search
+              // queue and keep the same iframe/foreground session alive.
+              if (embedDenied && currentTrack && currentVideoId
+                  && current.currentIndex < current.queue.length - 1
+                  && !failedEmbedVideoIdsRef.current.has(currentVideoId)
+                  && !embedAutoSkipPendingRef.current) {
+                failedEmbedVideoIdsRef.current.add(currentVideoId);
+                embedAutoSkipPendingRef.current = true;
+                const next = nextVideoTrack();
+                if (next) {
+                  console.warn('[VL-YT-EMBED-REJECTED-SKIP]', {
+                    code: errorCode,
+                    skippedVideoId: currentVideoId,
+                    nextVideoId: next.youtubeVideoId || null,
+                    remaining: Math.max(0, current.queue.length - current.currentIndex - 2),
+                  });
+                  _updateChannelTelemetry('video', {
+                    isPlaying: false,
+                    isLoading: true,
+                    currentTimeSec: 0,
+                    durationSec: next.durationSec ?? undefined,
+                    errorMessage: null,
+                    endedAtMs: null,
+                  });
+                  // Buffering/playing on the next item releases the pending guard.
+                  window.setTimeout(() => { embedAutoSkipPendingRef.current = false; }, 6000);
+                  return;
+                }
+                embedAutoSkipPendingRef.current = false;
+              }
+
               lifecycleResumeGenerationRef.current += 1;
               pauseRequestedByCommandRef.current = false;
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
-              const error = new Error('YouTube IFrame playback error code ' + String(event.data));
+              const error = new Error('YouTube IFrame playback error code ' + String(errorCode));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
               audioTaskManager.notifyMediaPlaybackState(false, false);
-              const fallbackMessage = Number(event.data) === 150
-                ? 'YouTube chặn phát video trong trình phát nhúng (mã 150). Anh có thể mở trang YouTube đầy đủ bằng trình duyệt để thử phát.'
-                : 'Video này không phát được trong trình phát nội bộ. Anh thử tìm video khác trong tab Web nhé.';
+              const fallbackMessage = errorCode === 101 || errorCode === 150
+                ? 'Các video tìm được đều bị chủ kênh chặn phát nhúng. Anh chọn video khác hoặc mở bằng ứng dụng YouTube.'
+                : errorCode === 153
+                  ? 'YouTube không nhận được thông tin Referer/nhận diện ứng dụng từ WebView (mã 153). Video này chưa thể phát nhúng trong phiên hiện tại.'
+                  : errorCode === 2
+                    ? 'YouTube từ chối mã video không hợp lệ (mã 2). Anh thử tìm video khác.'
+                    : errorCode === 5
+                      ? 'Trình phát HTML5 của YouTube gặp lỗi giải mã video (mã 5). Anh thử lại hoặc chọn video khác.'
+                      : errorCode === 100
+                        ? 'Video đã bị xóa, đặt riêng tư hoặc không còn khả dụng trên YouTube (mã 100).'
+                        : 'Video này không phát được trong trình phát nội bộ (mã ' + errorCode + '). Anh thử video khác trong tab Web nhé.';
               _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: fallbackMessage });
             },
           },
@@ -700,6 +821,33 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       stopEngine();
     };
   }, [enabled, singleWebViewYouTube, playerState.video.engineGeneration, retryVersion]);
+
+
+  // A buffering/ready iframe that never reaches PLAYING must not spin forever.
+  // This guard is scoped to the current track so a late timer cannot stop a new one.
+  useEffect(() => {
+    const track = playerState.video.currentTrack;
+    if (!track?.youtubeVideoId || !playerState.video.isLoading || playerState.video.isPlaying) return;
+    const trackId = track.id;
+    const timer = window.setTimeout(() => {
+      const current = getMediaPlayerState().video;
+      if (current.currentTrack?.id !== trackId || !current.isLoading || current.isPlaying) return;
+      let playerStateCode = -1;
+      try { playerStateCode = playerRef.current?.getPlayerState() ?? -1; } catch { /* Keep unknown state. */ }
+      if (playerStateCode === 1) return;
+      _updateChannelTelemetry('video', {
+        isPlaying: false,
+        isLoading: false,
+        errorMessage: 'YouTube đã tải khung video nhưng không bắt đầu phát sau 18 giây. Có thể video bị chặn nhúng hoặc WebView không được YouTube xác thực.',
+      });
+    }, 18000);
+    return () => window.clearTimeout(timer);
+  }, [
+    playerState.video.currentTrack?.id,
+    playerState.video.isLoading,
+    playerState.video.isPlaying,
+    playerState.video.engineGeneration,
+  ]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
