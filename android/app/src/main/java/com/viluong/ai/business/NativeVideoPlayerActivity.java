@@ -3,6 +3,7 @@ package com.viluong.ai.business;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.app.AlertDialog;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -383,7 +384,11 @@ public final class NativeVideoPlayerActivity extends Activity {
         if (mimeType != null && !mimeType.trim().isEmpty()) {
             serviceIntent.putExtra("mimeType", mimeType.trim());
         }
-        if ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+        if ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+                && "content".equalsIgnoreCase(scheme)) {
+            // Forward the temporary Gallery/Files read grant to the Media3 service.
+            serviceIntent.setData(videoUri);
+            serviceIntent.setClipData(ClipData.newRawUri(title, videoUri));
             serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         }
         try {
