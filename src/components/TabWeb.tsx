@@ -145,7 +145,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     try {
       const saved = localStorage.getItem('vl_video_display_mode');
       return saved === 'fit' || saved === 'stretch' || saved === 'original' || saved === 'fill' ? saved : 'fill';
-    } catch { return 'fit'; }
+    } catch { return 'fill'; }
   });
   const [videoRatioMenuOpen, setVideoRatioMenuOpen] = useState(false);
   const [videoRateMenuOpen, setVideoRateMenuOpen] = useState(false);
@@ -1236,7 +1236,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
           const second = event.touches[1];
           if (first && second) {
             const nextZoom = pinch.startZoom * touchDistance(first, second) / pinch.startDistance;
-            setVideoPinchZoom(Math.max(1, Math.min(3, nextZoom)));
+            setVideoPinchZoom(Math.max(0.65, Math.min(3, nextZoom)));
             setVideoFullscreenControlsVisible(true);
           }
         }
