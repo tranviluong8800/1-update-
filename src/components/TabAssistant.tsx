@@ -1205,15 +1205,14 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       return;
     }
 
-    // Movie requests use the same verified search/playback router as every other
-    // media request, then open the normal Web tab's inline player. Voice commands
-    // must not open standalone fullscreen OnePlay; users may tap fullscreen manually.
+    // Movie requests open the app-owned OnePlay route, not the Web tab.
+    // OnePlay is a portrait app screen with an inline 16:9 player, transport
+    // controls, related videos and the persistent bottom navigation.
+    // Fullscreen remains an explicit user action on the expand control.
     try {
       console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
       onSetAssistantMediaSafeMode(false);
-      // Keep the existing music queue/session intact; playVideoTrackList pauses
-      // the other media channel only after a verified video result is available.
       setActiveEmbed(null);
 
       const outcome = await playOrSearchMedia(query, 'movie', {
@@ -1222,20 +1221,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       });
       const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
       if (started) {
-        // This is the exact Web-tab inline layout: video frame, inline controls,
-        // seek bar, related videos and the persistent seven-tab navigation.
-        // The assistantMovieSession flag preserves a clean Back path to the source tab.
-        onNavigateTab('web', { assistantMovieSession: true });
+        onOpenDedicatedMediaPlayer('oneplay');
         setShowMiniBrowser(false);
         onSetWebMediaPlayerVisible(true);
-        // Let App mount/activate TabWeb and the visible inline player before Play.
+        // Let App mount the independent OnePlay screen before the first Play.
         await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-        // Explicitly issue Play after the video route is visible. The existing
-        // engine queues this command if its YouTube iframe is not ready.
         const playRequested = resumeVideo(false);
         console.info('[VL-MOVIE-AUTOPLAY]', {
           query, trackId: outcome.track?.id, playRequested,
-          target: 'web-inline-player', fullscreen: false,
+          target: 'standalone-oneplay-inline', fullscreen: false,
         });
       }
       const fallbackOptions = started
