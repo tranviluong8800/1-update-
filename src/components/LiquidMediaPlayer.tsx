@@ -266,6 +266,11 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     bridge.addListener('nativeMusicState', (payload: any) => {
       if (disposed) return;
+      console.info('[VL-MUSIC-TRACE] native_state_event', {
+        active: payload?.active, stopped: payload?.stopped, playing: payload?.playing,
+        loading: payload?.loading, trackId: payload?.trackId, state: payload?.playbackStateName,
+        error: payload?.error, byUser: payload?.byUser,
+      });
       if (payload?.stopped || payload?.active === false) {
         _clearNativeMusicState();
         nativeMusicTrackIdRef.current = null;
@@ -369,6 +374,17 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   // Mount / load Music Player engine whenever music.currentTrack.id changes
   useEffect(() => {
     const track = playerState.music.currentTrack;
+    console.info('[VL-MUSIC-TRACE] engine_effect', {
+      platform: isNativeAndroid() ? 'android' : 'web',
+      activeChannel: playerState.activeChannel,
+      trackId: track?.id || null,
+      sourceId: track?.sourceId || null,
+      sourceLabel: track?.sourceLabel || null,
+      hasFullTrackAudioUrl: Boolean(track?.fullTrackAudioUrl),
+      hasYoutubeVideoId: Boolean(track?.youtubeVideoId),
+      hasAudioPreviewUrl: Boolean(track?.audioPreviewUrl),
+      playableInApp: Boolean(track?.playableInApp),
+    });
     // The music engine must never mount while the video channel owns playback.
     // This prevents a hidden music IFrame from overlapping the active video player.
     if (!track || !track.playableInApp || track.isSearchOnly || playerState.activeChannel !== 'music') {
@@ -418,9 +434,18 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       };
       audioTaskManager.registerMediaController(nativeController);
 
+      console.info('[VL-MUSIC-TRACE] engine_selected', {
+        engine: 'NativeMusicPlaybackService/Media3', trackId: track.id,
+        queueLength: nativeQueue.length, startIndex: nativeIndex,
+      });
       void (async () => {
         const existing = await nativeGetMusicPlaybackState();
         if (cancelled) return;
+        console.info('[VL-MUSIC-TRACE] native_existing_state', {
+          active: existing?.active, playing: existing?.playing,
+          trackId: existing?.trackId, playbackStateName: existing?.playbackStateName,
+          error: existing?.error,
+        });
         if (existing?.active && existing.trackId === track.id) {
           _applyNativeMusicState(existing);
           nativeMusicTrackIdRef.current = track.id;
@@ -430,6 +455,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           tracks: nativeQueue,
           startIndex: nativeIndex,
           volume: audioTaskManager.getEffectiveMediaVolume(),
+        });
+        console.info('[VL-MUSIC-TRACE] native_start_bridge_result', {
+          ok: result?.ok, error: result?.error, trackId: track.id,
         });
         if (cancelled) return;
         if (!result.ok) {
@@ -450,6 +478,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
       return () => {
         cancelled = true;
+        console.info('[VL-MUSIC-TRACE] native_engine_effect_cleanup', { trackId: track.id, preservePlayback: true });
         // Deliberately do not stop/release the native player on React component cleanup.
       };
     } else if (isNativeAndroid() && track.audioPreviewUrl) {
@@ -789,6 +818,21 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       && playerState.musicViewMode === 'full'
       && music.currentTrack
   );
+  const musicEngineLabel = !music.currentTrack
+    ? 'Chưa có nguồn phát'
+    : isNativeAndroid() && music.currentTrack.fullTrackAudioUrl
+      ? 'Native Media3 · phát nền'
+      : isNativeAndroid() && music.currentTrack.youtubeVideoId
+        ? 'YouTube ID · không chạy trong player Android'
+        : isNativeAndroid() && music.currentTrack.audioPreviewUrl
+          ? 'AAC Preview · Android đã chặn'
+          : music.currentTrack.youtubeVideoId
+            ? 'YouTube IFrame'
+            : music.currentTrack.audioPreviewUrl
+              ? 'Web Audio · AAC Preview'
+              : music.currentTrack.fullTrackAudioUrl
+                ? 'Web Audio · direct stream'
+                : 'Nguồn trong ứng dụng · chưa xác định';
   const handleMusicOverlayPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest('button')) return;
     musicOverlayDragRef.current = {
@@ -858,7 +902,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           </div>
           <div className="flex items-center justify-between px-3 py-2 text-xs text-white/75">
             <span>{music.isLoading ? 'Đang tải nguồn nhạc…' : music.isPlaying ? 'Đang phát' : 'Đã tạm dừng'}</span>
-            <span>{isNativeAndroid() && music.currentTrack.fullTrackAudioUrl ? 'Media3 · HONOR MediaSession' : 'Nguồn trong ứng dụng'}</span>
+            <span className="max-w-[58%] truncate text-right" title={musicEngineLabel}>{musicEngineLabel}</span>
           </div>
         </section>
       )}
