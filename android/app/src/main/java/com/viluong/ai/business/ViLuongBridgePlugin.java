@@ -207,6 +207,8 @@ public class ViLuongBridgePlugin extends Plugin {
     private static final ConcurrentLinkedQueue<JSObject> pendingMediaSessionActions = new ConcurrentLinkedQueue<>();
     private static final int MAX_PENDING_MEDIA_ACTIONS = 32;
     private static volatile boolean appInForeground = false;
+    // True only while the YouTube iframe in Capacitor's MAIN WebView is meant to keep playing.
+    private static volatile boolean mainWebViewMediaPlaybackActive = false;
     private static volatile Boolean pendingLockScreenWake = null;
     private static volatile boolean pendingLockScreenWakeDetected = false;
     private static volatile String pendingLockScreenRemainder = null;
@@ -275,6 +277,10 @@ public class ViLuongBridgePlugin extends Plugin {
 
     public static void setAppInForeground(boolean foreground) {
         appInForeground = foreground;
+    }
+
+    public static boolean isMainWebViewMediaPlaybackActive() {
+        return mainWebViewMediaPlaybackActive;
     }
 
     private static ViLuongBridgePlugin getLiveBridgeInstance() {
@@ -1517,6 +1523,9 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void setWebViewMediaPlaybackActive(PluginCall call) {
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        // Publish synchronously before starting the FGS: MainActivity.onPause may run
+        // before Android invokes WebViewMediaKeepAliveService.onStartCommand().
+        mainWebViewMediaPlaybackActive = playing;
         try {
             if (playing) {
                 android.content.Context context = getContext().getApplicationContext();
@@ -1533,6 +1542,7 @@ public class ViLuongBridgePlugin extends Plugin {
             result.put("active", playing);
             call.resolve(result);
         } catch (Throwable error) {
+            if (playing) mainWebViewMediaPlaybackActive = false;
             Log.e("VLWebViewMedia", "Could not update WebView media keep-alive", error);
             call.reject("Không thể duy trì phát media nền: " + String.valueOf(error.getMessage()));
         }
