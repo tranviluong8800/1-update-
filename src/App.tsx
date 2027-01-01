@@ -38,7 +38,7 @@ import { FloatingToastBubble } from './components/FloatingToastBubble';
 import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
 import { MediaPlaybackErrorBoundary } from './components/MediaPlaybackErrorBoundary';
 import { audioTaskManager } from './services/audioTaskManager';
-import { handleNativeMediaSessionAction } from './services/mediaPlayerStore';
+import { handleNativeMediaSessionAction, setMediaViewMode } from './services/mediaPlayerStore';
 import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
 import { isMediaPlaybackError, reportMediaPlaybackError } from './services/mediaCrashDiagnostics';
 import { hasOpenBackModal } from './utils/backNavigation';
@@ -1489,6 +1489,7 @@ export default function App() {
 
   const closeDedicatedMediaPlayer = (kind: 'music' | 'oneplay') => {
     setDedicatedPlayerRoute((current) => current === kind ? null : current);
+    if (kind === 'music') setMediaViewMode('hidden');
     if (kind === 'oneplay') setShowWebMediaPlayer(false);
   };
 
@@ -1498,6 +1499,7 @@ export default function App() {
   ) => {
     if (dedicatedPlayerRoute && tabId !== activeTabRef.current) {
       setDedicatedPlayerRoute(null);
+      if (dedicatedPlayerRoute === 'music') setMediaViewMode('hidden');
       if (dedicatedPlayerRoute === 'oneplay') setShowWebMediaPlayer(false);
     }
     // Explicitly opening the Web tab restores the normal Web/player surfaces.
