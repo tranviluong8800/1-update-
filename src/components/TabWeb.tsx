@@ -975,24 +975,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoPinchGestureRef.current = null;
   }, [playerState.video.currentTrack?.id]);
 
-  useEffect(() => {
-    const endedAt = playerState.video.endedAtMs;
-    if (!videoRepeatEnabled || !endedAt || !playerState.video.currentTrack) return;
-    const timer = window.setTimeout(() => {
-      const livePlayer = videoYtPlayerRef.current;
-      if (livePlayer && videoYtReadyRef.current) {
-        try {
-          livePlayer.seekTo(0, true);
-          livePlayer.playVideo();
-          return;
-        } catch { /* Fall back to the shared playback command below. */ }
-      }
-      seekVideoTo(0);
-      toggleVideoPlayPause(false);
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, [videoRepeatEnabled, playerState.video.endedAtMs, playerState.video.currentTrack?.id]);
-
   useEffect(() => () => {
     if (videoSleepTimerRef.current !== null) {
       window.clearTimeout(videoSleepTimerRef.current);
