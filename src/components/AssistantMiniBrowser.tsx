@@ -4090,7 +4090,7 @@ export const AssistantMiniBrowser = forwardRef<
         aria-hidden={hideBottomActions || undefined}
         className={`vl-web-bottom-actions shrink-0 grid grid-cols-5 gap-1 border-t border-white/40 bg-white/90 dark:bg-slate-950/90 px-2 py-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] ${hideBottomActions ? 'invisible pointer-events-none' : ''}`}
       >
-        <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ArrowLeft className="w-4 h-4" /><span>Quay lại</span></button>
+        <button type="button" onClick={() => void handleGoBack()} disabled={!activeTab.pageUrl && activeTab.navIndex <= 0} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ArrowLeft className="w-4 h-4" /><span>Quay lại</span></button>
         {readerMode ? <>
           <button type="button" onClick={() => void handleReadPage()} onContextMenu={(e) => { e.preventDefault(); setReaderOptionsOpen((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Pause className="w-4 h-4" /><span>{readerPlaying ? 'Tạm dừng' : 'Tiếp tục'}</span></button>
           <button type="button" onClick={handleReaderSpeed} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Gauge className="w-4 h-4" /><span>{readerSpeed.toFixed(1)}x</span></button>
