@@ -39,6 +39,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.Player;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.session.MediaController;
@@ -53,6 +54,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * PlayerView is only a surface/controller. The sole ExoPlayer lives in
@@ -79,6 +83,13 @@ public final class NativeVideoPlayerActivity extends Activity {
 
     private MediaController controller;
     private ListenableFuture<MediaController> controllerFuture;
+    private final ExecutorService incomingVideoExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "VLLocalVideoResolver");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final AtomicLong incomingVideoRequestGeneration = new AtomicLong(0L);
+
     private AudioManager audioManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int touchSlop;
@@ -136,6 +147,12 @@ public final class NativeVideoPlayerActivity extends Activity {
         }
         @Override public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata metadata) {
             if (metadata.title != null && titleView != null) titleView.setText(metadata.title);
+        }
+        @Override public void onPlayerError(PlaybackException error) {
+            android.util.Log.e("VLNativeVideo", "MEDIA3_EXTERNAL_VIDEO_ERROR code="
+                + error.errorCode + " name=" + error.getErrorCodeName(), error);
+            if (clockView != null) clockView.setText("Không đọc được video");
+            showGestureHint("Media3 không đọc được tệp: " + error.getErrorCodeName());
         }
     };
 
@@ -340,15 +357,15 @@ public final class NativeVideoPlayerActivity extends Activity {
     private void startIncomingVideoPlayback(@Nullable Intent incoming) {
         if (incoming == null) {
             android.util.Log.w("VLNativeVideo", "EXT_VIDEO intent=null");
+            showGestureHint("Không nhận được tệp video");
             return;
         }
         String action = incoming.getAction();
-        Uri diagnosticData = incoming.getData();
         android.content.ClipData diagnosticClip = incoming.getClipData();
         android.util.Log.i("VLNativeVideo", "EXT_VIDEO received action=" + action
             + " type=" + incoming.getType()
             + " flags=0x" + Integer.toHexString(incoming.getFlags())
-            + " dataPresent=" + (diagnosticData != null)
+            + " dataPresent=" + (incoming.getData() != null)
             + " clipCount=" + (diagnosticClip == null ? 0 : diagnosticClip.getItemCount())
             + " streamExtra=" + incoming.hasExtra(Intent.EXTRA_STREAM));
         if (!Intent.ACTION_VIEW.equals(action)
@@ -378,7 +395,8 @@ public final class NativeVideoPlayerActivity extends Activity {
                         videoUri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
                     }
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable extractionError) {
+                android.util.Log.w("VLNativeVideo", "Could not extract shared video URI", extractionError);
             }
         }
         if (videoUri == null && incoming.getClipData() != null
@@ -387,71 +405,98 @@ public final class NativeVideoPlayerActivity extends Activity {
         }
         if (videoUri == null) {
             android.util.Log.w("VLNativeVideo", "External video intent did not contain a URI.");
+            showGestureHint("Ứng dụng nguồn không gửi đường dẫn video");
             return;
         }
 
-        String scheme = videoUri.getScheme();
-        android.util.Log.i("VLNativeVideo", "EXT_VIDEO uri_resolved scheme=" + scheme
-            + " authority=" + videoUri.getAuthority()
-            + " readGrant=" + ((incoming.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0));
-        if (!("content".equalsIgnoreCase(scheme)
-                || "file".equalsIgnoreCase(scheme)
-                || "http".equalsIgnoreCase(scheme)
-                || "https".equalsIgnoreCase(scheme))) {
-            android.util.Log.w("VLNativeVideo", "Rejected unsupported video URI scheme: " + scheme);
-            showGestureHint("Định dạng video không được hỗ trợ");
-            return;
-        }
+        final Uri requestedUri = videoUri;
+        final String requestedMime = incoming.getType();
+        String requestedTitle = requestedUri.getLastPathSegment();
+        if (requestedTitle == null || requestedTitle.trim().isEmpty()) requestedTitle = "Video";
+        final String suggestedTitle = requestedTitle;
+        final int grantFlags = incoming.getFlags()
+            & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        android.util.Log.i("VLNativeVideo", "EXT_VIDEO uri_resolved scheme=" + requestedUri.getScheme()
+            + " authority=" + requestedUri.getAuthority()
+            + " readGrant=" + ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0));
 
-        int grantFlags = incoming.getFlags()
-                & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         if ((incoming.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0
                 && (grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
-                && "content".equalsIgnoreCase(scheme)) {
+                && "content".equalsIgnoreCase(requestedUri.getScheme())) {
             try {
-                getContentResolver().takePersistableUriPermission(videoUri, grantFlags);
+                getContentResolver().takePersistableUriPermission(
+                    requestedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (SecurityException | IllegalArgumentException ignored) {
-                // Many Gallery/File providers issue a temporary URI grant only.
-                // The same app UID can still read it for this playback session.
+                // Most Gallery providers grant temporary access only. We stage the
+                // bytes in this Activity while that grant is still valid.
             }
         }
 
-        String mimeType = incoming.getType();
-        if (mimeType == null || mimeType.trim().isEmpty()) {
+        final long requestGeneration = incomingVideoRequestGeneration.incrementAndGet();
+        if (clockView != null) clockView.setText("Đang đọc video...");
+        showGestureHint("Đang đọc video từ bộ nhớ điện thoại");
+
+        // Important: the URI grant is guaranteed to the receiving Activity. Copy it
+        // here, before handing playback to the MediaSessionService. Media3 then opens
+        // an app-private file:// URI and no longer depends on a temporary provider grant.
+        incomingVideoExecutor.execute(() -> {
             try {
-                mimeType = getContentResolver().getType(videoUri);
-            } catch (Throwable ignored) {
+                LocalVideoSourceResolver.ResolvedSource source = LocalVideoSourceResolver.resolve(
+                    getApplicationContext(), requestedUri, suggestedTitle, requestedMime);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()
+                            || requestGeneration != incomingVideoRequestGeneration.get()) return;
+                    launchResolvedVideoInMedia3(source);
+                });
+            } catch (Throwable error) {
+                android.util.Log.e("VLNativeVideo", "LOCAL_VIDEO_RESOLVE_FAILED uri="
+                    + requestedUri + " grantFlags=0x" + Integer.toHexString(grantFlags), error);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()
+                            || requestGeneration != incomingVideoRequestGeneration.get()) return;
+                    if (clockView != null) clockView.setText("Không đọc được tệp video");
+                    String message = error.getMessage();
+                    showGestureHint("Không mở được video: "
+                        + (message == null || message.trim().isEmpty() ? "Không có quyền đọc tệp" : message));
+                });
             }
-        }
-        String title = videoUri.getLastPathSegment();
-        if (title == null || title.trim().isEmpty()) title = "Video";
+        });
+    }
 
+    private void launchResolvedVideoInMedia3(LocalVideoSourceResolver.ResolvedSource source) {
+        if (source == null || source.uri == null) {
+            showGestureHint("Không xác định được tệp video");
+            return;
+        }
+        if (titleView != null) titleView.setText(source.title);
+        if (clockView != null) clockView.setText("Đang nạp video...");
         Intent serviceIntent = new Intent(this, NativeMusicPlaybackService.class);
         serviceIntent.setAction(NativeMusicPlaybackService.ACTION_START_VIDEO);
-        serviceIntent.putExtra("uri", videoUri.toString());
-        serviceIntent.putExtra("title", title);
-        if (mimeType != null && !mimeType.trim().isEmpty()) {
-            serviceIntent.putExtra("mimeType", mimeType.trim());
-        }
-        if ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
-                && "content".equalsIgnoreCase(scheme)) {
-            // Forward the temporary Gallery/Files read grant to the Media3 service.
-            serviceIntent.setData(videoUri);
-            serviceIntent.setClipData(ClipData.newRawUri(title, videoUri));
-            serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        serviceIntent.putExtra("uri", source.uri.toString());
+        serviceIntent.putExtra("title", source.title);
+        if (source.mimeType != null && !source.mimeType.trim().isEmpty()) {
+            serviceIntent.putExtra("mimeType", source.mimeType);
         }
         try {
+            // All content:// sources have already been staged to app-private cache.
+            // Keep the data URI for service diagnostics, but there is no temporary
+            // Gallery/Files permission to forward across the service boundary.
+            serviceIntent.setData(source.uri);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent);
             } else {
                 startService(serviceIntent);
             }
-            android.util.Log.i("VLNativeVideo", "EXT_VIDEO forwarded_to_media3 scheme=" + scheme
-                + " readGrantForwarded=" + ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
-                + " mimeType=" + (mimeType == null ? "unknown" : mimeType));
+            android.util.Log.i("VLNativeVideo", "EXT_VIDEO forwarded_to_media3"
+                + " scheme=" + source.uri.getScheme()
+                + " staged=" + source.copiedToCache
+                + " bytes=" + source.sizeBytes
+                + " mimeType=" + (source.mimeType == null || source.mimeType.isEmpty() ? "sniff" : source.mimeType));
+            showGestureHint("Đã gửi video cho Media3");
         } catch (Throwable error) {
-            android.util.Log.e("VLNativeVideo", "Could not start Media3 for external video URI.", error);
-            showGestureHint("Không mở được video bằng Media3");
+            android.util.Log.e("VLNativeVideo", "Could not start Media3 for resolved video.", error);
+            if (clockView != null) clockView.setText("Không khởi chạy được Media3");
+            showGestureHint("Không khởi chạy được Media3: " + String.valueOf(error.getMessage()));
         }
     }
 
@@ -924,6 +969,8 @@ public final class NativeVideoPlayerActivity extends Activity {
         super.onStop();
     }
     @Override protected void onDestroy() {
+        incomingVideoRequestGeneration.incrementAndGet();
+        incomingVideoExecutor.shutdownNow();
         handler.removeCallbacksAndMessages(null);
         if (controller != null) {
             controller.removeListener(playerListener);
