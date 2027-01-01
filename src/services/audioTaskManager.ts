@@ -394,7 +394,7 @@ class AudioTaskManager {
   private pausedByInterrupt = false;
   private interruptPauseMode: 'none' | 'duck' | 'pause' = 'none';
 
-  private controller: MediaPlaybackController | null = null;
+  private controllers = new Map<MediaKind, MediaPlaybackController>();
   private stopNotificationTtsHook: (() => void) | null = null;
 
   private notificationQueue: QueuedNotificationSpeech[] = [];
@@ -759,7 +759,7 @@ class AudioTaskManager {
 
   private syncEffectiveVolumeToController(): void {
     try {
-      this.controller?.applyEffectiveVolume(this.getEffectiveMediaVolume());
+      this.controllers.get(this.activeMediaKind || 'music')?.applyEffectiveVolume(this.getEffectiveMediaVolume());
     } catch {
       // Ignore controller errors
     }
@@ -774,40 +774,40 @@ class AudioTaskManager {
    * Enforces mutual exclusion: switching Music <-> Movie stops & releases the previous player first.
    */
   registerMediaController(next: MediaPlaybackController): void {
-    if (this.controller && this.controller !== next) {
-      try {
-        this.controller.stopAndRelease();
-      } catch {
-        // Ignore
-      }
-      this.pausedByInterrupt = false;
-      this.interruptPauseMode = 'none';
+    const previous = this.controllers.get(next.kind);
+    if (previous && previous !== next) {
+      try { previous.stopAndRelease(); } catch { /* Ignore stale controller teardown. */ }
     }
-    this.controller = next;
+    this.controllers.set(next.kind, next);
     this.activeMediaKind = next.kind;
     this.inExternalApp = false;
     this.userManuallyPaused = false;
-    // A newly registered player may be paused while the previous player was
-    // playing. Never carry the previous controller's playback flag across.
-    try {
-      this.mediaPlaying = Boolean(next.isPlaying());
-    } catch {
-      this.mediaPlaying = false;
-    }
+    this.pausedByInterrupt = false;
+    this.interruptPauseMode = 'none';
+    try { this.mediaPlaying = Boolean(next.isPlaying()); } catch { this.mediaPlaying = false; }
     setGlobalSelfAudioState({ isMusicPlaying: this.mediaPlaying });
     this.syncEffectiveVolumeToController();
     this.emit();
   }
 
   unregisterMediaController(target?: MediaPlaybackController): void {
-    if (target && this.controller && this.controller !== target) return;
-    this.controller = null;
-    this.activeMediaKind = null;
-    this.mediaPlaying = false;
+    if (target) {
+      if (this.controllers.get(target.kind) !== target) return;
+      this.controllers.delete(target.kind);
+      if (this.activeMediaKind !== target.kind) { this.emit(); return; }
+    } else {
+      this.controllers.clear();
+    }
+    const fallbackKind: MediaKind | null = this.controllers.has('music') ? 'music'
+      : this.controllers.has('movie') ? 'movie' : null;
+    this.activeMediaKind = fallbackKind;
+    const fallback = fallbackKind ? this.controllers.get(fallbackKind) : null;
+    try { this.mediaPlaying = Boolean(fallback?.isPlaying()); } catch { this.mediaPlaying = false; }
     this.pausedByInterrupt = false;
     this.interruptPauseMode = 'none';
     this.userManuallyPaused = false;
-    setGlobalSelfAudioState({ isMusicPlaying: false, songTitle: '', songArtist: '' });
+    setGlobalSelfAudioState({ isMusicPlaying: this.mediaPlaying });
+    this.syncEffectiveVolumeToController();
     this.emit();
   }
 
@@ -833,10 +833,11 @@ class AudioTaskManager {
   }
 
   markExternalAppOpened(): void {
-    if (this.controller) {
+    const controller = this.activeMediaKind ? this.controllers.get(this.activeMediaKind) : null;
+    if (controller) {
       try {
-        if (this.controller.isPlaying()) {
-          this.controller.pauseForInterrupt();
+        if (controller.isPlaying()) {
+          controller.pauseForInterrupt();
         }
       } catch {
         // Ignore
@@ -848,14 +849,15 @@ class AudioTaskManager {
   }
 
   private applyInterruptToMedia(mode: 'duck' | 'pause'): void {
-    if (!this.controller) return;
+    const controller = this.activeMediaKind ? this.controllers.get(this.activeMediaKind) : null;
+    if (!controller) return;
     if (mode === 'pause') {
       this.syncEffectiveVolumeToController();
-      if (this.controller.isPlaying() && !this.userManuallyPaused) {
+      if (controller.isPlaying() && !this.userManuallyPaused) {
         this.pausedByInterrupt = true;
         this.interruptPauseMode = 'pause';
         try {
-          this.controller.pauseForInterrupt();
+          controller.pauseForInterrupt();
         } catch {
           // Ignore
         }
@@ -878,10 +880,11 @@ class AudioTaskManager {
     }
     this.interruptPauseMode = 'none';
     this.syncEffectiveVolumeToController();
-    if (this.pausedByInterrupt && !this.userManuallyPaused && this.controller) {
+    const controller = this.activeMediaKind ? this.controllers.get(this.activeMediaKind) : null;
+    if (this.pausedByInterrupt && !this.userManuallyPaused && controller) {
       this.pausedByInterrupt = false;
       try {
-        this.controller.resumeFromInterrupt();
+        controller.resumeFromInterrupt();
       } catch {
         // Ignore
       }
