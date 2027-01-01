@@ -271,6 +271,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [relatedVideosHasMore, setRelatedVideosHasMore] = useState(true);
   const relatedVideosPageTokenRef = useRef<string | null>(null);
   const relatedVideosLoadingRef = useRef(false);
+  const relatedVideosEmptyPagesRef = useRef(0);
   const relatedVideosTrackIdRef = useRef<string | null>(null);
   const relatedVideosScrollRef = useRef<HTMLDivElement | null>(null);
   const videoPopupDragRef = useRef({
@@ -1868,8 +1869,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   useEffect(() => {
     relatedVideosTrackIdRef.current = videoTrack?.id || null;
-    relatedVideosPageTokenRef.current = null;
+    // The first queue is page 1. Native Android continues with HTML search page 2,
+    // while browsers use the official YouTube Data API's first opaque page token.
+    relatedVideosPageTokenRef.current = isNativeAndroid() ? 'native:2' : null;
     relatedVideosLoadingRef.current = false;
+    relatedVideosEmptyPagesRef.current = 0;
     setRelatedVideosLoading(false);
     setRelatedVideosHasMore(Boolean(videoTrack?.youtubeVideoId));
   }, [videoTrack?.id]);
@@ -1888,8 +1892,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (relatedVideosTrackIdRef.current !== requestedTrackId) return;
       const added = appendVideoQueue(page.items);
       relatedVideosPageTokenRef.current = page.nextPageToken;
-      setRelatedVideosHasMore(Boolean(page.nextPageToken));
-      if (added === 0 && !page.nextPageToken) setRelatedVideosHasMore(false);
+      if (added > 0) {
+        relatedVideosEmptyPagesRef.current = 0;
+      } else {
+        relatedVideosEmptyPagesRef.current += 1;
+      }
+      // Stop after repeated pages that contain only duplicates (some YouTube
+      // search responses may repeat results between page numbers).
+      setRelatedVideosHasMore(
+        Boolean(page.nextPageToken) && relatedVideosEmptyPagesRef.current < 2
+      );
     } catch (error) {
       console.warn('[TabWeb] Không tải thêm được video liên quan.', error);
       setRelatedVideosHasMore(false);
@@ -2962,15 +2974,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
             <section
               data-no-tab-swipe="true"
               aria-label="Video liên quan"
-              className="app-card-muted mt-1 max-h-[min(52dvh,440px)] overflow-y-auto overscroll-contain rounded-2xl border border-white/60 p-3"
-              style={{ touchAction: 'pan-y' }}
+              className="app-card-muted mt-1 h-[min(42dvh,340px)] overflow-y-auto overscroll-y-contain rounded-2xl border border-white/60 p-3"
+              style={{
+                touchAction: 'pan-y',
+                overscrollBehaviorY: 'contain',
+                WebkitOverflowScrolling: 'touch',
+              }}
               ref={relatedVideosScrollRef}
               onTouchStart={(event) => event.stopPropagation()}
+              onTouchMove={(event) => event.stopPropagation()}
               onScroll={(event) => {
                 const element = event.currentTarget;
-                if (element.scrollHeight - element.scrollTop - element.clientHeight < 220) {
-                  void loadMoreRelatedVideos();
-                }
+                const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
+                if (remaining < 150) void loadMoreRelatedVideos();
               }}
             >
               <div className="mb-2 flex items-center justify-between gap-2">
