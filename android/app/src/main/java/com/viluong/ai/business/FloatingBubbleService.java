@@ -3294,14 +3294,15 @@ public class FloatingBubbleService extends Service {
         MediaController controller = videoOverlayController;
         if (controller != null) {
             try {
-                if (controller.isCommandAvailable(Player.COMMAND_STOP)) controller.stop();
-                else if (controller.isCommandAvailable(Player.COMMAND_CLEAR_MEDIA_ITEMS)) {
-                    controller.clearMediaItems();
-                } else if (controller.isCommandAvailable(Player.COMMAND_PAUSE)) {
-                    controller.pause();
-                }
+                // Use the dedicated local-video session command so the service
+                // writes its explicit-stop tombstone, clears the queue and drops
+                // the media notification instead of leaving a stopped item alive.
+                androidx.media3.session.SessionCommand stopCommand =
+                    new androidx.media3.session.SessionCommand("vl.video.STOP", new android.os.Bundle());
+                controller.sendCustomCommand(stopCommand, android.os.Bundle.EMPTY);
             } catch (Throwable error) {
                 Log.w(TAG, "Could not stop local video from floating close button", error);
+                try { controller.stop(); } catch (Throwable ignored) {}
             }
         }
         removeVideoOverlayOnMain();
