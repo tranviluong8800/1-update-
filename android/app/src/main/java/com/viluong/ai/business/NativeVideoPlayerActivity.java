@@ -612,21 +612,38 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private void requestVideoMediaPermission() {
-        if (hasVideoMediaPermission()) {
-            retryPendingVideoResolution();
-            return;
-        }
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                requestPermissions(new String[]{
-                    android.Manifest.permission.READ_MEDIA_VIDEO,
-                    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
-                }, REQUEST_VIDEO_ACCESS_PERMISSION);
+                boolean fullAccess = checkSelfPermission(android.Manifest.permission.READ_MEDIA_VIDEO)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                boolean selectedAccess = checkSelfPermission(
+                    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                if (fullAccess) {
+                    retryPendingVideoResolution();
+                    return;
+                }
+                // If Android 14 granted selected-only access, request again from this
+                // explicit button so the user can reselect/add the video URI.
+                if (selectedAccess || !fullAccess) {
+                    requestPermissions(new String[]{
+                        android.Manifest.permission.READ_MEDIA_VIDEO,
+                        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+                    }, REQUEST_VIDEO_ACCESS_PERMISSION);
+                }
             } else if (Build.VERSION.SDK_INT >= 33) {
+                if (hasVideoMediaPermission()) {
+                    retryPendingVideoResolution();
+                    return;
+                }
                 requestPermissions(new String[]{
                     android.Manifest.permission.READ_MEDIA_VIDEO
                 }, REQUEST_VIDEO_ACCESS_PERMISSION);
             } else if (Build.VERSION.SDK_INT >= 23) {
+                if (hasVideoMediaPermission()) {
+                    retryPendingVideoResolution();
+                    return;
+                }
                 requestPermissions(new String[]{
                     android.Manifest.permission.READ_EXTERNAL_STORAGE
                 }, REQUEST_VIDEO_ACCESS_PERMISSION);
