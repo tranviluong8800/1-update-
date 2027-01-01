@@ -1934,11 +1934,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                                         </details>
                   </>
                 )}
-                <div className="flex items-center gap-1.5 text-[10px]">
 
-                      </div>
-                    </>
-                  )}
                   {videoVolumeVisible && (
                   <>
                   <button type="button" onClick={() => {
