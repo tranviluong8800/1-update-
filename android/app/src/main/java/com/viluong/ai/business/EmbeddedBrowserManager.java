@@ -1199,6 +1199,7 @@ public final class EmbeddedBrowserManager {
             }
             final String title = payload.optString("title", "").trim();
             final String artist = payload.optString("artist", "").trim();
+            final String artworkUrl = payload.optString("artworkUrl", "").trim();
             final boolean active = payload.optBoolean("active", false);
             final boolean playing = payload.optBoolean("playing", false);
             final boolean video = "video".equalsIgnoreCase(payload.optString("kind", "audio"));
@@ -1280,7 +1281,7 @@ public final class EmbeddedBrowserManager {
                     lastBrowserMediaPublishAtMs = now;
                     AiForegroundService.updateBrowserMediaSessionState(
                         owner.getContext().getApplicationContext(),
-                        true, playing, false, video, title, artist, positionMs, durationMs
+                        true, playing, false, video, title, artist, positionMs, durationMs, artworkUrl
                     );
                 }
                 if (!playing) {
@@ -1320,10 +1321,13 @@ public final class EmbeddedBrowserManager {
             "var title=text(meta&&meta.title)||text(m.getAttribute('aria-label'))||text(m.getAttribute('title'))||text(document.title)||'Media trên website';" +
             "var site=document.querySelector('meta[property=\"og:site_name\"]');" +
             "var artist=text(meta&&meta.artist)||text(site&&site.content)||location.hostname;" +
+            "var art=meta&&meta.artwork&&meta.artwork.length?meta.artwork[meta.artwork.length-1].src:'';" +
+            "art=text(art)||text(m.poster)||text((document.querySelector('meta[property=\\\"og:image\\\"]')||{}).content);" +
+            "if(art&&!/^https?:\\/\\//i.test(art))art='';" +
             "var duration=Number.isFinite(m.duration)?Math.max(0,m.duration):0;var position=Number.isFinite(m.currentTime)?Math.max(0,m.currentTime):0;" +
-            "var kind=m.tagName==='VIDEO'?'video':'audio';var key=[playing,kind,title,Math.floor(position),Math.floor(duration)].join('|');" +
+            "var kind=m.tagName==='VIDEO'?'video':'audio';var key=[playing,kind,title,artist,art,Math.floor(position),Math.floor(duration)].join('|');" +
             "var now=Date.now();if(!force&&key===lastState&&now-lastSent<1200)return;lastState=key;lastSent=now;" +
-            "try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:true,playing:playing,kind:kind,title:title,artist:artist,positionMs:Math.round(position*1000),durationMs:Math.round(duration*1000),token:documentToken()}));}catch(e){}}" +
+            "try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:true,playing:playing,kind:kind,title:title,artist:artist,artworkUrl:art,positionMs:Math.round(position*1000),durationMs:Math.round(duration*1000),token:documentToken()}));}catch(e){}}" +
             "document.addEventListener('play',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
             "document.addEventListener('playing',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
             "document.addEventListener('pause',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;if(backgroundEnabled()&&Date.now()>=explicitPauseUntil&&Date.now()-lastMediaInteractionAt>=1400)resumeBackgroundMedia(active,0);setTimeout(function(){publish(true,false);},80);}},true);" +
