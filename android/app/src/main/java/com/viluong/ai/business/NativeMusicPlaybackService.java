@@ -72,6 +72,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     private boolean explicitlyStopped = false;
     private boolean userPaused = false;
     private boolean appDucked = false;
+    private boolean microphoneMuted = false;
+    private float userVolume = 1f;
     private boolean publishByUser = false;
     private long lastPersistAtMs = 0L;
 
@@ -355,7 +357,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         queueIndex = Math.max(0, Math.min(mediaItems.size() - 1, requestedIndex));
         float requestedVolumePercent = intent.getFloatExtra("volume", 100f);
         replaceQueue(accepted, mediaItems, queueIndex, "music", true);
-        player.setVolume(normalizeVolumePercent(requestedVolumePercent));
+        userVolume = normalizeVolumePercent(requestedVolumePercent);
+            player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
         saveState();
         publish(false);
     }
@@ -387,7 +390,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         player.setAudioAttributes(sourceAttributes, true);
         // Never leak a prior video-repeat preference into a newly opened music queue.
         player.setRepeatMode(Player.REPEAT_MODE_OFF);
-        player.setVolume(1f);
+        userVolume = 1f;
+        player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
         player.setMediaItems(mediaItems, startIndex, 0L);
         player.prepare();
         player.setPlayWhenReady(play);
@@ -441,7 +445,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 }
                 break;
             case "volume":
-                player.setVolume(normalizeVolumePercent(requestedVolume));
+                userVolume = normalizeVolumePercent(requestedVolume);
+                player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
                 break;
             case "speed":
                 if (player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
@@ -452,11 +457,21 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 break;
             case "duck":
                 appDucked = true;
-                player.setVolume(0.2f);
+                player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
                 break;
             case "unduck":
                 appDucked = false;
-                player.setVolume(1f);
+                player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
+                break;
+            case "micmute":
+                microphoneMuted = true;
+                player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
+                Log.i(TAG, "AUDIO_COORDINATOR microphone muted media output");
+                break;
+            case "micunmute":
+                microphoneMuted = false;
+                player.setVolume(microphoneMuted ? 0f : (appDucked ? userVolume * 0.2f : userVolume));
+                Log.i(TAG, "AUDIO_COORDINATOR microphone released; media volume restored");
                 break;
             case "stop":
                 stopAndClear(byUser);
