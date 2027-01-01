@@ -650,10 +650,8 @@ export async function searchLegalMedia(
       items = await searchYouTubeDataApi(query, kind, limit);
     }
 
-    // 3. Music legal preview fallback via iTunes Search API
-    if (items.length === 0 && kind === 'music') {
-      items = await searchItunesMusicPreviews(query, limit);
-    }
+    // iTunes 30-second previews are forbidden for this app's music playback.
+    // Never query or enqueue preview URLs as a fallback.
   }
 
   // Android music fallback: search the official, embeddable YouTube catalogue
