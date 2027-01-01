@@ -68,3 +68,12 @@ assert.ok(engine.includes('sau 18 giây')
 assert.ok(engine.includes('errorCode === 153')
   && engine.includes('Referer/nhận diện ứng dụng'),
   'YouTube error 153 must be reported separately from owner-disabled embedding.');
+
+const appHtml = readFileSync('index.html', 'utf8');
+assert.ok(engine.includes("document.createElement('iframe')")
+  && engine.includes("mountEl.referrerPolicy = 'strict-origin-when-cross-origin'")
+  && engine.includes("playerUrl.searchParams.set('origin', window.location.origin)")
+  && engine.includes("new YT.Player(mountEl, {"),
+  'The YouTube iframe must send the app origin with an explicit safe Referer policy before its first navigation.');
+assert.ok(appHtml.includes('<meta name="referrer" content="strict-origin-when-cross-origin" />'),
+  'The main WebView document must not suppress the Referer header required by YouTube embeds.');
