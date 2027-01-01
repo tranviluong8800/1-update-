@@ -57,9 +57,14 @@ assert.ok(floating.includes('metrics.widthPixels / 2') &&
   'Dragging the title bar must snap the floating window to the nearest screen edge.');
 assert.ok(floating.includes('0xE82C568D') && floating.includes('0xD6B9D8FF'),
   'The compact floating window must use the translucent cobalt-violet Liquid Glass treatment.');
-assert.ok(floating.includes('makeVideoOverlayResizeHandleBackground()') &&
-  floating.includes('0xF8FF7894') && floating.includes('0xF2E00046') &&
-  floating.includes('0xFFFFD9E3') && floating.includes('dp(38), dp(38)'),
+const resizeBackgroundStart = floatingService.indexOf('private GradientDrawable makeVideoOverlayResizeHandleBackground()');
+const resizeBackgroundEnd = floatingService.indexOf('private void connectVideoOverlayControllerOnMain()', resizeBackgroundStart);
+const resizeBackground = floatingService.slice(resizeBackgroundStart, resizeBackgroundEnd);
+assert.ok(floating.includes('makeVideoOverlayResizeHandleBackground()')
+  && floating.includes('new FrameLayout.LayoutParams(dp(38), dp(38)')
+  && resizeBackground.includes('0xF8FF7894')
+  && resizeBackground.includes('0xF2E00046')
+  && resizeBackground.includes('0xFFFFD9E3'),
   'The resize handle must be a large, high-contrast ruby Liquid Glass control.');
 console.log('Media3 hardware volume and immersive focus regression: 7 assertions passed.');
 
