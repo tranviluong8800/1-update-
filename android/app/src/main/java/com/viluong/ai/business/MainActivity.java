@@ -1226,6 +1226,9 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         activityResumed = true;
+        // Publish foreground state immediately so a delayed YouTube PAUSED callback
+        // cannot mistake a just-resumed Activity for a screen-off transition.
+        ViLuongBridgePlugin.setAppInForeground(true);
         // Refresh the notification-reader tile after returning from system Settings.
         NotificationReaderTileService.requestTileSync(getApplicationContext());
         try {
@@ -1244,7 +1247,6 @@ public class MainActivity extends BridgeActivity {
         uiHandler.postDelayed(republishCutout, 420L);
         uiHandler.postDelayed(republishCutout, 1200L);
         uiHandler.postDelayed(republishCutout, 2400L);
-        ViLuongBridgePlugin.setAppInForeground(true);
         boolean lockedNow = isKeyguardCurrentlyLocked();
         if (!lockedNow) {
             setLockScreenOverlayActive(false);
