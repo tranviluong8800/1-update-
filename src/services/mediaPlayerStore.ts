@@ -302,6 +302,7 @@ export function _updateMediaTelemetry(
 
 export function _applyNativeMusicState(payload: {
   active?: boolean;
+  channel?: string;
   trackId?: string;
   title?: string;
   artist?: string;
@@ -314,7 +315,7 @@ export function _applyNativeMusicState(payload: {
   queueJson?: string;
   error?: string;
 }): void {
-  if (!payload?.active) return;
+  if (!payload?.active || payload.channel === 'video') return;
   let nativeQueue: MediaTrackItem[] = state.music.queue;
   if (state.music.queue.length === 0 && typeof payload.queueJson === 'string' && payload.queueJson.trim()) {
     try {
