@@ -27,18 +27,13 @@ import androidx.media3.session.MediaSessionService;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The one native Media3 playback owner for direct audio/video streams.
- *
- * Authorized full-track audio URLs and direct MP4/HLS/DASH video URLs enter this service.
+ * Native Media3 playback owner for full-track audio only.
+ * Direct video playback is isolated in NativeVideoPlaybackService.
  * Preview URLs and YouTube watch IDs are never accepted as full-song audio sources.
- * The separate video UI may still use YouTube's official IFrame for video playback.
  *
  * No queue is auto-resumed after process death. A stale persisted queue must
  * never resurrect audio behind the user's back ("ghost music").
@@ -48,7 +43,6 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     private static final String TAG = "VLMedia3Service";
     private static final String PREFS = "vl_native_music_state";
     private static final String ACTION_START = "vl.music.START";
-    public static final String ACTION_START_VIDEO = "vl.media.START_VIDEO";
 
     private static final String KEY_QUEUE = "queue_json";
     private static final String KEY_INDEX = "track_index";
@@ -190,7 +184,6 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                             .build();
                     Player.Commands playerCommands =
                         MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-                            .add(Player.COMMAND_SET_VIDEO_SURFACE)
                             .add(Player.COMMAND_GET_TRACKS)
                             .add(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)
                             .add(Player.COMMAND_SET_SPEED_AND_PITCH)
@@ -255,8 +248,6 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         try {
             if (ACTION_START.equals(action)) {
                 startMusicQueue(intent);
-            } else if (ACTION_START_VIDEO.equals(action)) {
-                startDirectVideo(intent);
             } else if (intent.hasExtra("control")) {
                 handleControl(
                     intent.getStringExtra("control"),
@@ -270,59 +261,14 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         } catch (Throwable error) {
             lastError = "Media3 service: " + String.valueOf(error.getMessage());
             Log.e(TAG, lastError, error);
-            if (ACTION_START_VIDEO.equals(action)) {
-                rememberFailedVideoStart(intent);
-            } else {
-                stopAndClear(false);
-                publish(false);
-            }
+            stopAndClear(false);
+            publish(false);
         }
 
         // Keep MediaSessionService's notification/foreground lifecycle active.
         // We choose START_NOT_STICKY only for a null restart intent above so a
         // process death cannot resurrect a previous track.
         return super.onStartCommand(intent, flags, startId);
-    }
-
-    /**
-     * Preserve a failed direct-video start long enough for the Web/native bridge
-     * to read the real Media3 error. A generic stop tombstone would erase the URI
-     * and lastError before waitForNativeMediaReady() can report why it failed.
-     */
-    private void rememberFailedVideoStart(Intent intent) {
-        String source = intent == null ? "" : intent.getStringExtra("uri");
-        if (source == null || source.trim().isEmpty()) {
-            Uri data = intent == null ? null : intent.getData();
-            source = data == null ? "" : data.toString();
-        }
-        if (source == null || source.trim().isEmpty()) {
-            source = intent == null ? "" : intent.getStringExtra("url");
-        }
-        String title = intent == null ? "Video" : intent.getStringExtra("title");
-        String artist = intent == null ? "Vĩ Lương Business" : intent.getStringExtra("artist");
-        try {
-            while (queue.length() > 0) queue.remove(queue.length() - 1);
-            JSONObject failedItem = new JSONObject();
-            failedItem.put("id", "direct-video-failed-" + android.os.SystemClock.elapsedRealtime());
-            failedItem.put("title", title == null ? "Video" : title);
-            failedItem.put("artist", artist == null ? "Vĩ Lương Business" : artist);
-            failedItem.put("fullTrackAudioUrl", source);
-            failedItem.put("audioPreviewUrl", source);
-            failedItem.put("mimeType", intent == null ? "" : intent.getStringExtra("mimeType"));
-            queue.put(failedItem);
-            queueIndex = 0;
-            channel = "video";
-            explicitlyStopped = false;
-            userPaused = true;
-            publishByUser = false;
-            if (player != null) clearPlayerSafely(true);
-            saveState();
-            publish(false);
-        } catch (Throwable stateError) {
-            Log.e(TAG, "Could not preserve failed direct-video start state.", stateError);
-            stopAndClear(false);
-            publish(false);
-        }
     }
 
     private void startMusicQueue(Intent intent) throws Exception {
@@ -380,129 +326,6 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         player.setVolume(normalizeVolumePercent(requestedVolumePercent));
         saveState();
         publish(false);
-    }
-
-    private void startDirectVideo(Intent intent) throws Exception {
-        // External Gallery/File Manager launches hand the app a content:// URI.
-        // Existing in-app direct streams continue to use the "url" extra.
-        String source = intent.getStringExtra("uri");
-        Log.i(TAG, "MEDIA3_DIAG direct_video_intent dataPresent=" + (intent.getData() != null)
-            + " extraUriPresent=" + (source != null && !source.trim().isEmpty())
-            + " readGrant=" + ((intent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
-            + " clipCount=" + (intent.getClipData() == null ? 0 : intent.getClipData().getItemCount()));
-        if (source == null || source.trim().isEmpty()) {
-            Uri dataUri = intent.getData();
-            source = dataUri == null ? "" : dataUri.toString();
-        }
-        if (source == null || source.trim().isEmpty()) {
-            source = intent.getStringExtra("url");
-        }
-        if (!isSupportedVideoUri(source)) {
-            throw new IllegalArgumentException(
-                "Video cần URI content://, file:// hoặc URL HTTP/HTTPS trực tiếp.");
-        }
-        Uri sourceUri = Uri.parse(source.trim());
-        String title = intent.getStringExtra("title");
-        String artist = intent.getStringExtra("artist");
-        String mimeType = intent.getStringExtra("mimeType");
-        Log.i(TAG, "MEDIA3_SOURCE channel=video scheme=" + sourceUri.getScheme()
-            + " authority=" + sourceUri.getAuthority()
-            + " host=" + sourceUri.getHost()
-            + " mimeType=" + (mimeType == null || mimeType.trim().isEmpty() ? "auto" : mimeType.trim()));
-        if ("content".equalsIgnoreCase(sourceUri.getScheme())) {
-            // SAF/Gallery providers can expose virtual or pipe-backed documents that
-            // openFileDescriptor/Media3 cannot reliably seek. Stage the granted stream
-            // into app-private cache, then let Media3 read a normal seekable local file.
-            File stagedFile = stageContentUriForPlayback(sourceUri);
-            sourceUri = Uri.fromFile(stagedFile);
-            Log.i(TAG, "MEDIA3_DIAG content_uri_staged bytes=" + stagedFile.length()
-                + " cacheFileReady=" + stagedFile.isFile());
-        }
-
-        JSONObject item = new JSONObject();
-        item.put("id", "direct-video-" + android.os.SystemClock.elapsedRealtime());
-        item.put("title", title == null ? "Video" : title);
-        item.put("artist", artist == null ? "Vĩ Lương Business" : artist);
-        // Both the persisted state reader and live event publisher use this
-        // canonical source field. Keep audioPreviewUrl for legacy UI compatibility.
-        item.put("fullTrackAudioUrl", sourceUri.toString());
-        item.put("audioPreviewUrl", sourceUri.toString());
-        item.put("mimeType", mimeType == null ? "" : mimeType);
-        JSONArray singleQueue = new JSONArray();
-        singleQueue.put(item);
-
-        MediaMetadata metadata = new MediaMetadata.Builder()
-            .setTitle(item.optString("title"))
-            .setArtist(item.optString("artist"))
-            .setAlbumTitle("Vĩ Lương Business")
-            .build();
-        MediaItem.Builder mediaItem = new MediaItem.Builder()
-            .setMediaId(item.optString("id"))
-            .setUri(sourceUri)
-            .setMediaMetadata(metadata);
-        if (isUsableVideoMimeType(mimeType)) {
-            mediaItem.setMimeType(mimeType.trim());
-        } else if (mimeType != null && !mimeType.trim().isEmpty()) {
-            Log.i(TAG, "MEDIA3_SOURCE ignoring non-specific video MIME=" + mimeType
-                + "; Media3 will sniff the actual container.");
-        }
-
-        List<MediaItem> items = new ArrayList<>();
-        items.add(mediaItem.build());
-        replaceQueue(singleQueue, items, 0, "video", true);
-    }
-
-    private static boolean isUsableVideoMimeType(String mimeType) {
-        if (mimeType == null) return false;
-        String value = mimeType.trim().toLowerCase(java.util.Locale.ROOT);
-        return value.startsWith("video/")
-            || "application/vnd.apple.mpegurl".equals(value)
-            || "application/x-mpegurl".equals(value)
-            || "application/dash+xml".equals(value);
-    }
-
-    private File stageContentUriForPlayback(Uri sourceUri) throws Exception {
-        File cacheDir = new File(getCacheDir(), "incoming-videos");
-        if (!cacheDir.exists() && !cacheDir.mkdirs()) {
-            throw new java.io.IOException("Cannot create private video cache directory.");
-        }
-
-        String suffix = ".media";
-        String displayName = sourceUri.getLastPathSegment();
-        if (displayName != null) {
-            int dot = displayName.lastIndexOf('.');
-            if (dot >= 0 && dot < displayName.length() - 1) {
-                String candidate = displayName.substring(dot);
-                if (candidate.matches("\\.[A-Za-z0-9]{1,8}")) suffix = candidate;
-            }
-        }
-        File staged = File.createTempFile("vl-video-", suffix, cacheDir);
-        long totalBytes = 0L;
-        byte[] buffer = new byte[64 * 1024];
-        try (InputStream input = getContentResolver().openInputStream(sourceUri)) {
-            if (input == null) throw new java.io.IOException("Content provider returned an empty video stream.");
-            try (FileOutputStream output = new FileOutputStream(staged)) {
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    output.write(buffer, 0, count);
-                    totalBytes += count;
-                }
-                output.flush();
-                output.getFD().sync();
-            }
-        } catch (Exception error) {
-            // Do not leave a partial file that could be mistaken for a valid video.
-            //noinspection ResultOfMethodCallIgnored
-            staged.delete();
-            throw error;
-        }
-        if (totalBytes <= 0L) {
-            //noinspection ResultOfMethodCallIgnored
-            staged.delete();
-            throw new java.io.IOException("The selected video file is empty or unreadable.");
-        }
-        Log.i(TAG, "MEDIA3_DIAG content_copy_complete bytes=" + totalBytes);
-        return staged;
     }
 
     private void replaceQueue(JSONArray newQueue, List<MediaItem> mediaItems,
@@ -595,12 +418,6 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                     Log.w(TAG, "Playback speed change is not available for the current session.");
                 }
                 break;
-            case "repeatVideo":
-                if ("video".equals(channel)) {
-                    player.setRepeatMode(requestedVolume >= 0.5f
-                        ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
-                }
-                break;
             case "duck":
                 appDucked = true;
                 player.setVolume(0.2f);
@@ -671,16 +488,6 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         return "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
     }
 
-    private static boolean isSupportedVideoUri(String source) {
-        if (source == null || source.trim().isEmpty()) return false;
-        Uri uri = Uri.parse(source.trim());
-        String scheme = uri.getScheme();
-        return "https".equalsIgnoreCase(scheme)
-            || "http".equalsIgnoreCase(scheme)
-            || "content".equalsIgnoreCase(scheme)
-            || "file".equalsIgnoreCase(scheme);
-    }
-
     private static String playbackStateName(int state) {
         switch (state) {
             case Player.STATE_IDLE: return "IDLE";
@@ -703,6 +510,15 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         }
     }
 
+    private boolean isOtherMediaServicePlaying() {
+        try {
+            return getSharedPreferences("vl_native_video_state", MODE_PRIVATE)
+                .getBoolean(KEY_IS_PLAYING, false);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void publish(boolean byUser) {
         if (player == null) return;
         syncQueueIndex();
@@ -717,7 +533,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             boolean mediaIsPlaying = active && player.isPlaying();
             AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
             if (coordinator != null) {
-                coordinator.setMediaPlayingState(mediaIsPlaying);
+                coordinator.setMediaPlayingState(mediaIsPlaying || isOtherMediaServicePlaying());
             }
 
             payload.put("active", active);
@@ -807,7 +623,6 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             + " isPlaying=" + (player != null && player.isPlaying()));
         mainHandler.removeCallbacks(progressTicker);
         AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
-        if (coordinator != null) coordinator.setMediaPlayingState(false);
         ExoPlayer oldPlayer = player;
         player = null;
         if (oldPlayer != null) {
@@ -831,6 +646,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 .putBoolean(KEY_IS_PLAYING, false)
                 .apply();
         } catch (Throwable ignored) {}
+        if (coordinator != null) coordinator.setMediaPlayingState(isOtherMediaServicePlaying());
         super.onDestroy();
     }
 

@@ -253,6 +253,18 @@
             </intent-filter>
         </service>
 
+        <!-- Dedicated Media3 owner for direct local/network video playback. -->
+        <service
+            android:name=".NativeVideoPlaybackService"
+            android:enabled="true"
+            android:exported="true"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
         <!-- External video files open directly in the dedicated immersive native player. -->
         <activity
             android:name=".NativeVideoPlayerActivity"

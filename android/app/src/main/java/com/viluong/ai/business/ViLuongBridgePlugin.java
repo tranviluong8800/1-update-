@@ -1635,7 +1635,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 // YouTube runs in its own WebView rather than the shared Media3
                 // ExoPlayer. Stop the old Media3 queue first so an invisible
                 // direct-video surface cannot keep audio playing underneath it.
-                Intent stopPreviousMedia = new Intent(getContext(), NativeMusicPlaybackService.class);
+                Intent stopPreviousMedia = new Intent(getContext(), NativeVideoPlaybackService.class);
                 stopPreviousMedia.putExtra("control", "stop");
                 stopPreviousMedia.putExtra("byUser", false);
                 getContext().startService(stopPreviousMedia);
@@ -1823,8 +1823,8 @@ public class ViLuongBridgePlugin extends Plugin {
                         if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
 
                         Context context = getContext();
-                        Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
-                        serviceIntent.setAction(NativeMusicPlaybackService.ACTION_START_VIDEO);
+                        Intent serviceIntent = new Intent(context, NativeVideoPlaybackService.class);
+                        serviceIntent.setAction(NativeVideoPlaybackService.ACTION_START_VIDEO);
                         serviceIntent.putExtra("uri", resolved.uri.toString());
                         serviceIntent.putExtra("url", resolved.uri.toString());
                         serviceIntent.putExtra("title", resolved.title);
@@ -2145,7 +2145,7 @@ public class ViLuongBridgePlugin extends Plugin {
         surface.setVisibility(View.INVISIBLE);
 
         SessionToken token = new SessionToken(activity,
-            new ComponentName(activity, NativeMusicPlaybackService.class));
+            new ComponentName(activity, NativeVideoPlaybackService.class));
         ListenableFuture<MediaController> future =
             new MediaController.Builder(activity, token).buildAsync();
         nativeVideoSurfaceControllerFuture = future;
@@ -2241,6 +2241,71 @@ public class ViLuongBridgePlugin extends Plugin {
         } catch (Throwable error) {
             JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);
         }
+    }
+
+    @PluginMethod
+    public void controlNativeVideoPlayback(PluginCall call) {
+        String action = call.getString("action", "pause");
+        Log.w("VLVideoMedia3Bridge", "MEDIA3_DIAG video_bridge_control action=" + action
+            + " byUser=" + Boolean.TRUE.equals(call.getBoolean("byUser", false))
+            + " positionMs=" + call.getLong("positionMs", 0L));
+        Intent intent = new Intent(getContext(), NativeVideoPlaybackService.class);
+        intent.putExtra("control", action);
+        intent.putExtra("positionMs", call.getLong("positionMs", 0L));
+        intent.putExtra("byUser", Boolean.TRUE.equals(call.getBoolean("byUser", false)));
+        Double volumeValue = call.getDouble("volume", 100.0);
+        intent.putExtra("volume", volumeValue != null ? volumeValue.floatValue() : 100.0f);
+        try {
+            if ("stop".equalsIgnoreCase(action)) {
+                getContext().startService(intent);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(intent);
+            } else {
+                getContext().startService(intent);
+            }
+            JSObject ret = new JSObject(); ret.put("ok", true); call.resolve(ret);
+        } catch (Throwable error) {
+            JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void getNativeVideoPlaybackState(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            SharedPreferences prefs = getContext().getSharedPreferences("vl_native_video_state", Context.MODE_PRIVATE);
+            String queueJson = prefs.getString("queue_json", "[]");
+            JSONArray queue = new JSONArray(queueJson);
+            int index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt("track_index", 0)));
+            JSONObject track = queue.optJSONObject(index);
+            boolean active = track != null;
+            ret.put("channel", "video");
+            ret.put("active", active);
+            ret.put("trackId", active ? track.optString("id", "") : "");
+            ret.put("title", active ? track.optString("title", "") : "");
+            ret.put("artist", active ? track.optString("artist", "") : "");
+            ret.put("audioPreviewUrl", active
+                ? track.optString("fullTrackAudioUrl", track.optString("audioPreviewUrl", "")) : "");
+            ret.put("playing", active && prefs.getBoolean("is_playing", false));
+            ret.put("wantsPlay", active && prefs.getBoolean("wants_play", false));
+            ret.put("userPaused", prefs.getBoolean("user_paused", false));
+            ret.put("explicitlyStopped", prefs.getBoolean("explicitly_stopped", false));
+            ret.put("stoppedTrackId", prefs.getString("stopped_track_id", ""));
+            ret.put("positionMs", Math.max(0L, prefs.getLong("position_ms", 0L)));
+            ret.put("index", index);
+            ret.put("queueJson", queueJson);
+            ret.put("volume", prefs.getFloat("volume", 100f));
+            int playbackState = prefs.getInt("playback_state", 0);
+            ret.put("playbackState", playbackState);
+            ret.put("playbackStateName", prefs.getString("playback_state_name", "IDLE"));
+            ret.put("loading", active && playbackState == 2);
+            ret.put("durationMs", Math.max(0L, prefs.getLong("duration_ms", 0L)));
+            ret.put("error", prefs.getString("last_error", ""));
+        } catch (Throwable error) {
+            ret.put("active", false);
+            ret.put("error", "Không đọc được trạng thái video: " + error.getMessage());
+        }
+        call.resolve(ret);
     }
 
     @PluginMethod

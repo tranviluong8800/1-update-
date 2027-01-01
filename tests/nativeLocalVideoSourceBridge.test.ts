@@ -11,6 +11,10 @@ const activity = readFileSync(
   'utf8',
 );
 const service = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java',
+  'utf8',
+);
+const musicService = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java',
   'utf8',
 );
@@ -124,17 +128,24 @@ assert.match(bridge, /public void consumePendingLocalVideo\(PluginCall call\)/);
 assert.match(tabWeb, /nativeConsumePendingLocalVideo\(\)/);
 assert.match(tabWeb, /playVideoTrackList\(\[localTrack\], 0\)/);
 
-// The single Media3 queue and state bridge must carry the same resolved URI.
+// The dedicated video Media3 queue and state bridge must carry the same resolved URI.
 // Generic application/octet-stream must not be forced as a MediaItem MIME.
 assert.match(service, /item\.put\("fullTrackAudioUrl", sourceUri\.toString\(\)\)/);
 assert.match(service, /item\.put\("audioPreviewUrl", sourceUri\.toString\(\)\)/);
 assert.match(service, /item\.optString\("fullTrackAudioUrl", item\.optString\("audioPreviewUrl", ""\)\)/);
 assert.match(service, /isUsableVideoMimeType\(mimeType\)/);
 assert.match(service, /rememberFailedVideoStart\(intent\)/);
+assert.match(service, /vl_native_video_state/);
+assert.match(service, /vl\.video\.START/);
+assert.match(bridge, /new Intent\(context, NativeVideoPlaybackService\.class\)/);
+assert.match(bridge, /new ComponentName\(activity, NativeVideoPlaybackService\.class\)/);
+assert.match(manifest, /android:name="\.NativeVideoPlaybackService"/);
+assert.doesNotMatch(musicService, /ACTION_START_VIDEO|startDirectVideo|repeatVideo/,
+  'NativeMusicPlaybackService must no longer own direct-video playback or video transport controls.');
 assert.match(service, /failedItem\.put\("fullTrackAudioUrl", source\)/);
 assert.match(service, /failedItem\.put\("audioPreviewUrl", source\)/);
 assert.match(service, /if \(isUsableVideoMimeType\(mimeType\)\) \{[\s\S]*?mediaItem\.setMimeType\(mimeType\.trim\(\)\)/,
   'Only recognized video/HLS/DASH MIME values may be forced into the Media3 item.');
 
 
-console.log('Native local-video URI, SAF picker, MIME and Media3 bridge regression: regression checks passed.');
+console.log('Native local-video URI, SAF picker, MIME and isolated video Media3 service regression: regression checks passed.');

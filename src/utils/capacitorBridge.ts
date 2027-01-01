@@ -389,6 +389,30 @@ export interface ViLuongBridgePlugin {
     volume?: number;
     byUser?: boolean;
   }) => Promise<{ ok: boolean; error?: string }>;
+  controlNativeVideoPlayback?: (options: {
+    action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck' | 'speed' | 'repeatVideo';
+    positionMs?: number;
+    volume?: number;
+    byUser?: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  getNativeVideoPlaybackState?: () => Promise<{
+    active?: boolean;
+    trackId?: string;
+    title?: string;
+    artist?: string;
+    audioPreviewUrl?: string;
+    playing?: boolean;
+    wantsPlay?: boolean;
+    loading?: boolean;
+    positionMs?: number;
+    durationMs?: number;
+    index?: number;
+    queueJson?: string;
+    error?: string;
+    channel?: 'video';
+    playbackState?: number;
+    playbackStateName?: string;
+  }>;
   getNativeMusicPlaybackState?: () => Promise<{
     active?: boolean;
     trackId?: string;
@@ -3052,6 +3076,28 @@ export async function nativeControlMusicPlayback(
   });
 }
 
+let nativeVideoOperationQueue: Promise<void> = Promise.resolve();
+function runNativeVideoOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = nativeVideoOperationQueue.then(operation, operation);
+  nativeVideoOperationQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+export async function nativeControlVideoPlayback(
+  action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck' | 'speed' | 'repeatVideo',
+  options: { positionMs?: number; volume?: number; byUser?: boolean } = {}
+): Promise<boolean> {
+  return runNativeVideoOperation(async () => {
+    if (!isNativeAndroid() || !ViLuongBridge?.controlNativeVideoPlayback) return false;
+    try {
+      const result = await ViLuongBridge.controlNativeVideoPlayback({ action, ...options });
+      return Boolean(result?.ok);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export async function nativeConsumePendingLocalVideo(): Promise<{ available: boolean; uri?: string; title?: string; mimeType?: string }> {
   if (!isNativeAndroid() || !ViLuongBridge?.consumePendingLocalVideo) {
     return { available: false };
@@ -3188,6 +3234,15 @@ export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlayback
   }
 }
 
+export async function nativeGetVideoPlaybackState(): Promise<NativeMusicPlaybackSnapshot | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getNativeVideoPlaybackState) return null;
+  try {
+    return await ViLuongBridge.getNativeVideoPlaybackState();
+  } catch {
+    return null;
+  }
+}
+
 async function waitForNativeMediaReady(
   channel: 'music' | 'video',
   expectedTrackId?: string,
@@ -3197,7 +3252,9 @@ async function waitForNativeMediaReady(
   const startedAt = Date.now();
   let latest: NativeMusicPlaybackSnapshot | null = null;
   while (Date.now() - startedAt < timeoutMs) {
-    latest = await nativeGetMusicPlaybackState();
+    latest = channel === 'video'
+      ? await nativeGetVideoPlaybackState()
+      : await nativeGetMusicPlaybackState();
     const matching = Boolean(latest?.active && latest.channel === channel
       && (!expectedTrackId || latest.trackId === expectedTrackId)
       && (!expectedSourceUrl || latest.audioPreviewUrl === expectedSourceUrl));

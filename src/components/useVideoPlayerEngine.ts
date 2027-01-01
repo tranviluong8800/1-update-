@@ -6,7 +6,7 @@ import {
   MediaPlayerState, nextVideoTrack, playVideoTrackList, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
-import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeIsAppInForeground, nativeUpdateMediaSession, nativeClearMediaSession, getBridge } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlVideoPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeIsAppInForeground, nativeUpdateMediaSession, nativeClearMediaSession, getBridge } from '../utils/capacitorBridge';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -121,10 +121,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       const nativeController: MediaPlaybackController = {
         kind: 'movie',
         isPlaying: () => getMediaPlayerState().video.isPlaying,
-        pauseForInterrupt: () => { void nativeControlMusicPlayback('pause', { byUser: false }); },
-        resumeFromInterrupt: () => { void nativeControlMusicPlayback('play', { byUser: false }); },
+        pauseForInterrupt: () => { void nativeControlVideoPlayback('pause', { byUser: false }); },
+        resumeFromInterrupt: () => { void nativeControlVideoPlayback('play', { byUser: false }); },
         applyEffectiveVolume: () => { /* Android STREAM_MUSIC owns output volume. */ },
-        stopAndRelease: () => { void nativeControlMusicPlayback('stop', { byUser: false }); },
+        stopAndRelease: () => { void nativeControlVideoPlayback('stop', { byUser: false }); },
       };
       audioTaskManager.registerMediaController(nativeController);
       _updateChannelTelemetry('video', { isLoading: true, isPlaying: false, errorMessage: null });
@@ -143,8 +143,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         if (result.ok) {
           // Apply saved video preferences to the shared Media3 session only after
           // the service has accepted the new direct-video item.
-          void nativeControlMusicPlayback('speed', { volume: configRef.current.videoPlaybackRate || 1 });
-          void nativeControlMusicPlayback('repeatVideo', { volume: playbackOptionsRef.current.repeatCurrentVideo ? 1 : 0 });
+          void nativeControlVideoPlayback('speed', { volume: configRef.current.videoPlaybackRate || 1 });
+          void nativeControlVideoPlayback('repeatVideo', { volume: playbackOptionsRef.current.repeatCurrentVideo ? 1 : 0 });
         }
       });
       return () => {
@@ -155,7 +155,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           const latest = getMediaPlayerState();
           // Never let an old hook cleanup STOP a replacement video session.
           if (latest.video.currentTrack?.id === track.id && latest.activeChannel !== 'video') {
-            void nativeControlMusicPlayback('stop', { byUser: false });
+            void nativeControlVideoPlayback('stop', { byUser: false });
           }
         }
       };
@@ -730,7 +730,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       stopEngine();
       if (directNativeVideoRef.current) {
         directNativeVideoRef.current = false;
-        void nativeControlMusicPlayback('stop', { byUser: false });
+        void nativeControlVideoPlayback('stop', { byUser: false });
       }
       return;
     }
@@ -767,9 +767,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (directNativeVideoRef.current) {
       if (command.type === 'play' || command.type === 'pause') {
         audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
-        void nativeControlMusicPlayback(command.type, { byUser: Boolean(command.byUser) });
+        void nativeControlVideoPlayback(command.type, { byUser: Boolean(command.byUser) });
       } else if (command.type === 'seek') {
-        void nativeControlMusicPlayback('seek', {
+        void nativeControlVideoPlayback('seek', {
           positionMs: Math.max(0, Math.round(command.seconds * 1000)),
           byUser: false,
         });

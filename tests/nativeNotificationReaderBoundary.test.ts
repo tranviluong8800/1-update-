@@ -60,7 +60,7 @@ assert.ok(audioCoordinator.includes('params.putInt(TextToSpeech.Engine.KEY_PARAM
   'Assistant and legacy notification TTS must share the same explicit Android output stream and configured gain.');
 assert.ok(audioManager.includes('const DUCK_MULTIPLIER = 0.2')
   && audioManager.includes('getEffectiveMediaVolume()')
-  && audioManager.includes('controller?.applyEffectiveVolume(this.getEffectiveMediaVolume())'),
+  && audioManager.includes("this.controllers.get(this.activeMediaKind || 'music')?.applyEffectiveVolume(this.getEffectiveMediaVolume())"),
   'The 20% duck multiplier must affect only registered app media playback, not the native TTS gain.');
 assert.ok(app.includes('volume: settings.assistantVolume')
   && app.includes('nativeSyncNotificationTtsConfig'),
