@@ -27,9 +27,17 @@ assert.ok(!tabWeb.includes('className={`truncate text-[14px] font-black ${videoP
   'The inline player must not repeat the current video title and channel below the video surface.');
 assert.ok(tabWeb.includes('height: relatedVideosPanelHeight')
   && tabWeb.includes('ResizeObserver')
-  && tabWeb.includes('mainRect.bottom - playerRect.bottom')
+  && tabWeb.includes('main.clientHeight - playerContentBottom - 8')
+  && tabWeb.includes('playerRect.bottom - mainRect.top + main.scrollTop')
   && tabWeb.includes('main.app-main-scroll-region'),
-  'The related-video list must fill the exact remaining visible height below the player and track the reclaimed 7-tab viewport.');
+  'The related-video list must fill the remaining viewport using scroll-stable content coordinates, not resize while the parent scrolls.');
+assert.ok(tabWeb.includes('vl-related-video-item'),
+  'Related-video rows must use the optimized offscreen rendering class for smooth long-list scrolling.');
+const videoCss = readFileSync('src/index.css', 'utf8');
+assert.ok(videoCss.includes('.vl-related-video-item')
+  && videoCss.includes('content-visibility: auto')
+  && videoCss.includes('contain-intrinsic-size: auto 76px'),
+  'Offscreen related-video rows must skip unnecessary WebView layout and paint work.');
 assert.ok(!tabWeb.includes('h-[min(42dvh,340px)]') && !tabWeb.includes('max-h-[min(52dvh,440px)]'),
   'The related-video panel must not be constrained to a fixed 42dvh/52dvh box.');
 assert.ok(tabWeb.includes('overflow-y-auto overscroll-y-contain')
