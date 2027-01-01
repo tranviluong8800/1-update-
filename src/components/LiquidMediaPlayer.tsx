@@ -5,6 +5,7 @@ import {
   Headphones,
   Loader2,
   Music2,
+  Settings2,
   Pause,
   Play,
   SkipBack,
@@ -181,6 +182,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const [isDucked, setIsDucked] = useState<boolean>(() => audioTaskManager.isDucked());
   const [musicQuality, setMusicQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('music'));
   const [musicQualityNote, setMusicQualityNote] = useState('');
+  const [musicQualityMenuOpen, setMusicQualityMenuOpen] = useState(false);
   const [musicAvailableQualities, setMusicAvailableQualities] = useState<string[]>([]);
   const musicQualityRef = useRef<MediaQualityMode>(musicQuality);
   musicQualityRef.current = musicQuality;
@@ -908,6 +910,42 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold">{music.currentTrack.title}</div>
               <div className="truncate text-xs text-white/65">{music.currentTrack.artist || 'Vĩ Lương BUSINESS'}</div>
+            </div>
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Chọn chất lượng âm thanh"
+                title="Chất lượng âm thanh"
+                aria-expanded={musicQualityMenuOpen}
+                className="rounded-full p-2 hover:bg-white/15"
+                onClick={() => setMusicQualityMenuOpen((open) => !open)}
+              >
+                <Settings2 className="h-5 w-5" />
+              </button>
+              {musicQualityMenuOpen && (
+                <div role="menu" aria-label="Chất lượng âm thanh" className="absolute right-0 top-[calc(100%+8px)] z-[140] w-52 rounded-xl border border-white/20 bg-slate-950/95 p-2 text-white shadow-2xl backdrop-blur-xl">
+                  <p className="px-2 pb-1 text-[11px] font-bold text-cyan-200">Ưu tiên chất lượng</p>
+                  {AUDIO_QUALITY_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={musicQuality === option.value}
+                      onClick={() => {
+                        handleMusicQualityChange(option.value);
+                        setMusicQualityMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs hover:bg-white/10 ${musicQuality === option.value ? 'bg-cyan-400/15 text-cyan-100' : 'text-white/85'}`}
+                    >
+                      <span>{option.value === 'auto-max' ? 'Tự động – cao nhất' : option.label}</span>
+                      <span>{musicQuality === option.value ? '✓' : ''}</span>
+                    </button>
+                  ))}
+                  <p className="px-2 pt-2 text-[10px] leading-snug text-white/65">
+                    {musicQualityNote || 'YouTube và nguồn AAC có thể tự quyết định bitrate; lựa chọn này là mức ưu tiên, không bảo đảm kbps.'}
+                  </p>
+                </div>
+              )}
             </div>
             <button
               type="button"
