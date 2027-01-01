@@ -1123,9 +1123,17 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
         const outcome = await playOrSearchMedia(query, 'music', {
           openSearchAutomatically: false,
-          openFull: true,
+          // Voice requests should reveal the full inline player in the Web tab.
+          // The separate "full" mode hides that card and only shows the tiny floating status window.
+          openFull: false,
         });
         const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
+        if (started) {
+          // Re-assert the visible inline-player mode after async source resolution.
+          setMediaViewMode('mini');
+          onSetWebMediaPlayerVisible(true);
+          onNavigateTab('web');
+        }
         const fallbackOptions = started
           ? []
           : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
