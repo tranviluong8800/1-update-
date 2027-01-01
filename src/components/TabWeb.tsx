@@ -1247,16 +1247,33 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoSubtitleBackground('transparent');
     setVideoBrightness(70);
     setVideoPlaybackRate(1);
-    if (videoYtPlayerRef.current && videoYtReadyRef.current) applyVideoPlaybackRate(1);
+    setVideoQuality('auto-max');
+    saveMediaQualityPreference('video', 'auto-max');
+    setVideoPinchZoom(1);
+    setVideoTouchLocked(false);
+    videoTouchLockedRef.current = false;
+    setVideoSettingsOpen(false);
+    setVideoSleepTimer(null);
+    if (videoTapRef.current) {
+      window.clearTimeout(videoTapRef.current.timer);
+      videoTapRef.current = null;
+    }
+    if (videoYtPlayerRef.current && videoYtReadyRef.current) {
+      applyVideoPlaybackRate(1);
+      applyVideoQuality('auto-max');
+    }
     const currentTrack = getMediaPlayerState().video.currentTrack;
     if (isNativeAndroid() && currentTrack?.directPlaybackUrl) {
       await nativeControlMusicPlayback('speed', { volume: 1 });
       await nativeControlMusicPlayback('repeatVideo', { volume: 0 });
+      await nativeSetVideoTrack({ trackType: 1, groupIndex: -1, trackIndex: -2 });
+      await nativeSetVideoTrack({ trackType: 3, groupIndex: -1, trackIndex: -2 });
     }
     await nativeSetVideoDecoderMode('auto');
     await nativeSetVideoResizeMode('fill');
     await nativeSetVideoSubtitleStyle({ fontSize: 22, textColor: 'white', backgroundColor: 'transparent' });
     void nativeSetVideoScreenBrightness(70);
+    void refreshNativeVideoTracks();
     showFloatingToast({ severity: 'success', title: 'Đã khôi phục cài đặt', message: 'Các tùy chọn ONE PLAY đã về mặc định.' });
   };
 
