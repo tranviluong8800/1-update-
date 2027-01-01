@@ -71,7 +71,7 @@ assert.match(typescript, /result\.sourceUri \|\| options\.url/);
 assert.match(bridge, /LocalVideoSourceResolver\.resolve\(/);
 assert.match(bridge, /result\.put\("sourceUri", resolved\.uri\.toString\(\)\)/);
 assert.match(tabWeb, /nativePickLocalVideoFromStorage/);
-assert.match(tabWeb, /Video trong bộ nhớ điện thoại/);
+assert.match(tabWeb, /Video từ bộ nhớ máy/);
 assert.match(tabWeb, /MỞ VIDEO/);
 
 // The legacy Gallery/Files -> MainActivity route is retained: it stores the
