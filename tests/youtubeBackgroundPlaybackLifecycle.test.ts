@@ -58,8 +58,8 @@ assert.ok(source.includes('lifecycleResumeGenerationRef.current += 1;'),
 assert.ok(pauseHandler.includes('getPlayerState() !== 1'),
   'Background recovery must avoid sending a duplicate play command when the YouTube iframe has already resumed');
 
-assert.ok(source.includes("if (command.type === 'play') {\n        pauseRequestedByUserRef.current = false;"),
-  'A new user Play command must clear any stale pause intent before calling the YouTube iframe');
+assert.ok(source.includes("if (command.type === 'play') {\n        lifecycleResumeGenerationRef.current += 1;\n        pauseRequestedByUserRef.current = false;\n        pauseRequestedByCommandRef.current = false;"),
+  'A new user Play command must invalidate stale lifecycle resumes and clear previous pause intent before calling the YouTube iframe');
 
 const pauseCommandStart = source.indexOf("pauseRequestedByUserRef.current = Boolean(command.byUser)");
 const pauseCommandEnd = source.indexOf("\n      }", pauseCommandStart);
