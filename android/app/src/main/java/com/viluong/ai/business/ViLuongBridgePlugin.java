@@ -310,16 +310,32 @@ public class ViLuongBridgePlugin extends Plugin {
     public static void storePendingLocalVideo(Context context, Intent incoming) {
         if (context == null || incoming == null) return;
         String action = incoming.getAction();
-        if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) return;
+        if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)
+                && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
         Uri uri = incoming.getData();
-        if (uri == null && Intent.ACTION_SEND.equals(action)) {
+        if (uri == null && (Intent.ACTION_SEND.equals(action)
+                || Intent.ACTION_SEND_MULTIPLE.equals(action))) {
             try {
-                if (Build.VERSION.SDK_INT >= 33) uri = incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
-                else {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+                        ArrayList<Uri> streams = incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+                        if (streams != null && !streams.isEmpty()) uri = streams.get(0);
+                    } else {
+                        uri = incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+                    }
+                } else {
                     //noinspection deprecation
-                    uri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                    if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+                        ArrayList<Uri> streams = incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                        if (streams != null && !streams.isEmpty()) uri = streams.get(0);
+                    } else {
+                        //noinspection deprecation
+                        uri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                    }
                 }
-            } catch (Throwable ignored) { }
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not extract a pending local video stream URI", error);
+            }
         }
         if (uri == null && incoming.getClipData() != null && incoming.getClipData().getItemCount() > 0) {
             uri = incoming.getClipData().getItemAt(0).getUri();
