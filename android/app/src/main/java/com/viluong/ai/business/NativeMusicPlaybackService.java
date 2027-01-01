@@ -270,14 +270,59 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         } catch (Throwable error) {
             lastError = "Media3 service: " + String.valueOf(error.getMessage());
             Log.e(TAG, lastError, error);
-            stopAndClear(false);
-            publish(false);
+            if (ACTION_START_VIDEO.equals(action)) {
+                rememberFailedVideoStart(intent);
+            } else {
+                stopAndClear(false);
+                publish(false);
+            }
         }
 
         // Keep MediaSessionService's notification/foreground lifecycle active.
         // We choose START_NOT_STICKY only for a null restart intent above so a
         // process death cannot resurrect a previous track.
         return super.onStartCommand(intent, flags, startId);
+    }
+
+    /**
+     * Preserve a failed direct-video start long enough for the Web/native bridge
+     * to read the real Media3 error. A generic stop tombstone would erase the URI
+     * and lastError before waitForNativeMediaReady() can report why it failed.
+     */
+    private void rememberFailedVideoStart(Intent intent) {
+        String source = intent == null ? "" : intent.getStringExtra("uri");
+        if (source == null || source.trim().isEmpty()) {
+            Uri data = intent == null ? null : intent.getData();
+            source = data == null ? "" : data.toString();
+        }
+        if (source == null || source.trim().isEmpty()) {
+            source = intent == null ? "" : intent.getStringExtra("url");
+        }
+        String title = intent == null ? "Video" : intent.getStringExtra("title");
+        String artist = intent == null ? "Vĩ Lương Business" : intent.getStringExtra("artist");
+        try {
+            while (queue.length() > 0) queue.remove(queue.length() - 1);
+            JSONObject failedItem = new JSONObject();
+            failedItem.put("id", "direct-video-failed-" + android.os.SystemClock.elapsedRealtime());
+            failedItem.put("title", title == null ? "Video" : title);
+            failedItem.put("artist", artist == null ? "Vĩ Lương Business" : artist);
+            failedItem.put("fullTrackAudioUrl", source);
+            failedItem.put("audioPreviewUrl", source);
+            failedItem.put("mimeType", intent == null ? "" : intent.getStringExtra("mimeType"));
+            queue.put(failedItem);
+            queueIndex = 0;
+            channel = "video";
+            explicitlyStopped = false;
+            userPaused = true;
+            publishByUser = false;
+            if (player != null) clearPlayerSafely(true);
+            saveState();
+            publish(false);
+        } catch (Throwable stateError) {
+            Log.e(TAG, "Could not preserve failed direct-video start state.", stateError);
+            stopAndClear(false);
+            publish(false);
+        }
     }
 
     private void startMusicQueue(Intent intent) throws Exception {
