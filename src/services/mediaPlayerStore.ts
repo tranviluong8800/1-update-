@@ -920,8 +920,16 @@ function switchVideoTrackInPlace(nextIndex: number): MediaTrackItem | null {
 /** Append more related video results without restarting the currently playing track. */
 export function appendVideoQueue(items: MediaTrackItem[]): number {
   const existingIds = new Set(state.video.queue.map((item) => item.id));
+  const existingYoutubeIds = new Set(
+    state.video.queue.map((item) => item.youtubeVideoId).filter((id): id is string => Boolean(id))
+  );
   const additions = items
-    .filter((item) => item.playableInApp && !item.isSearchOnly && !existingIds.has(item.id))
+    .filter((item) =>
+      item.playableInApp
+      && !item.isSearchOnly
+      && !existingIds.has(item.id)
+      && (!item.youtubeVideoId || !existingYoutubeIds.has(item.youtubeVideoId))
+    )
     .map((item) => ({ ...item, kind: 'movie' as const }));
   if (additions.length === 0) return 0;
   const nextVideo: MediaChannelState = {
