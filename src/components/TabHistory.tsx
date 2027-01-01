@@ -73,8 +73,8 @@ const PROACTIVE_GROUP_ORDER: ProactiveNotifGroup[] = [
 ];
 
 const STATUS_LABELS: Record<ProactiveNotifStatus, string> = {
-  pending: 'Chờ xác nhận',
-  deferred: 'Hẹn nhắc lại sau',
+  pending: 'Chưa xử lý',
+  deferred: 'Chờ xử lý',
   ordered: 'Đã mở tạo đơn',
   reminded: 'Đã lưu khách & nhắc lịch',
   dismissed: 'Đã bỏ qua',
