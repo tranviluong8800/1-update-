@@ -5,6 +5,7 @@ import { join } from 'node:path';
 const root = process.cwd();
 const bridge = readFileSync(join(root, 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
 const tabWeb = readFileSync(join(root, 'src/components/TabWeb.tsx'), 'utf8');
+const mediaSearch = readFileSync(join(root, 'src/services/mediaSearchService.ts'), 'utf8');
 
 // The YouTube video filter must be URL-encoded exactly once.
 assert.ok(bridge.includes('&sp=EgIQAQ%3D%3D'));
@@ -21,8 +22,25 @@ assert.ok(bridge.includes('fetchYouTubeInitialInnerTubeSearchPage')
   && bridge.includes('payload.put("query", query)')
   && bridge.includes('payload.put("params", "EgIQAQ==")')
   && bridge.includes('fetchYouTubeInitialRelatedPage(query, limit)')
-  && bridge.includes('fetchYouTubeContinuationPage(continuationToken, limit)')
+  && bridge.includes('fetchYouTubeContinuationPage(continuationToken, query, limit)')
   && bridge.includes('findYouTubeContinuationToken(response)'));
+ 
+// Current YouTube responses can expire continuation state or return alternate
+// renderer layouts. Refresh the session once, then let the queue dedupe page one.
+assert.ok(bridge.includes('refreshYouTubeContinuationSession(query, limit, out.errorMsg)')
+  && bridge.includes('fetchYouTubeInitialRelatedPage(query, limit)'),
+  'An empty/stale continuation response must refresh its YouTube search context.');
+assert.ok(bridge.includes('continuationItemViewModel')
+  && bridge.includes('innertubeCommand')
+  && bridge.includes('X-Goog-Api-Format-Version')
+  && bridge.includes('x-origin'),
+  'WEB continuation parsing and request headers must follow the current InnerTube response shape.');
+assert.ok(['compactVideoRenderer', 'gridVideoRenderer', 'videoCardRenderer', 'videoLockupRenderer']
+  .every((key) => bridge.includes(key)),
+  'Related-video parsing must support compact, grid and card renderer variants.');
+assert.ok(mediaSearch.includes('const relatedQuery = cleanQuery;')
+  && !mediaSearch.includes('${cleanQuery} phim'),
+  'Related search must not force a movie keyword onto music, OST or other video titles.');
 
 // Failed continuation requests expose the reason and retain a manual retry path.
 assert.ok(tabWeb.includes('{relatedVideosLoadError}'));
