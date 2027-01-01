@@ -2259,8 +2259,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                           ['original', 'Nguyên tỷ lệ'],
                         ] as const).map(([mode, label]) => (
                           <button key={mode} type="button" role="menuitemradio" aria-checked={videoDisplayMode === mode} data-video-display-option={mode} onPointerDown={(event) => event.stopPropagation()} onClick={() => {
-                            setVideoDisplayMode(mode);
-                            try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ }
+                            selectVideoDisplayMode(mode);
                             setVideoRatioMenuOpen(false);
                           }} className={`vl-video-glass-menu-item ${videoDisplayMode === mode ? 'is-selected' : ''}`}>
                             <span>{label}</span><span className="vl-video-glass-menu-check">{videoDisplayMode === mode ? '✓' : ''}</span>
