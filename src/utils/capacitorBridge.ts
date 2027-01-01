@@ -373,7 +373,7 @@ export interface ViLuongBridgePlugin {
   }) => Promise<{ ok: boolean; player?: string; sourceStaged?: boolean; sourceBytes?: number; sourceUri?: string; error?: string }>;
   pickLocalVideoFromStorage?: () => Promise<{ opened: boolean; cancelled?: boolean; title?: string; mimeType?: string; error?: string }>;
   getAppLifecycleState?: () => Promise<{ appInForeground?: boolean; backgroundPlaybackServiceActive?: boolean }>;
-  setWebViewMediaPlaybackActive?: (options: { playing: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
+  setWebViewMediaPlaybackActive?: (options: { playing: boolean }) => Promise<{ ok: boolean; active?: boolean; gesturePolicyApplied?: boolean }>;
   getBrowserBackgroundMediaEnabled?: () => Promise<{ ok: boolean; enabled?: boolean }>;
   setBrowserBackgroundMediaEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number; generation?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
