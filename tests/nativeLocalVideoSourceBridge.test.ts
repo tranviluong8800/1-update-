@@ -20,6 +20,10 @@ const bridge = readFileSync(
 );
 const typescript = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
+const mainActivity = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/MainActivity.java',
+  'utf8',
+);
 
 // Android file providers do not always label a video as video/*.
 assert.match(manifest, /android:name="\.NativeVideoPlayerActivity"/);
@@ -69,6 +73,15 @@ assert.match(bridge, /result\.put\("sourceUri", resolved\.uri\.toString\(\)\)/);
 assert.match(tabWeb, /nativePickLocalVideoFromStorage/);
 assert.match(tabWeb, /Video trong bộ nhớ điện thoại/);
 assert.match(tabWeb, /MỞ VIDEO/);
+
+// The legacy Gallery/Files -> MainActivity route is retained: it stores the
+// pending document until the Web bridge is ready, then TabWeb consumes it.
+assert.match(mainActivity, /ViLuongBridgePlugin\.storePendingLocalVideo\(this, getIntent\(\)\)/);
+assert.match(mainActivity, /ViLuongBridgePlugin\.storePendingLocalVideo\(this, intent\)/);
+assert.match(bridge, /notifyListeners\("incomingLocalVideo", data, true\)/);
+assert.match(bridge, /public void consumePendingLocalVideo\(PluginCall call\)/);
+assert.match(tabWeb, /nativeConsumePendingLocalVideo\(\)/);
+assert.match(tabWeb, /playVideoTrackList\(\[localTrack\], 0\)/);
 
 // The single Media3 queue and state bridge must carry the same resolved URI.
 // Generic application/octet-stream must not be forced as a MediaItem MIME.
