@@ -190,10 +190,11 @@ assert.ok(repeatWorker.includes('PERIODIC_WORK_TAG')
   && listenerNative.includes('cancelAllWorkByTag(UnansweredMessageReminderWorker.PERIODIC_WORK_TAG)'),
   'Disabling repeats must cancel periodic work without cancelling the pending 10-minute first reminder.');
 assert.ok(repeatWorker.includes('manager.notify(notificationKey, notificationId')
-  && listenerNative.includes('reason == REASON_CLICK')
+  && listenerNative.includes('Opening/reading a source notification is NOT equivalent to replying.')
+  && !listenerNative.includes('cancelUnansweredMessageReminder(getApplicationContext(), reminderKey)')
   && app.includes('cancelUnansweredMessageReminder?.({ notificationKey: conversationKey })')
   && app.includes('const conversationKey = senderKey'),
-  'Opening a reminder or explicitly confirming the reply must stop that message repeat cycle.');
+  'Opening or reading a source message must keep reminders active; only explicit confirmation must stop the conversation repeat cycle.');
 assert.ok(historyUi.includes('installedApps')
   && historyUi.includes('profileLabel')
   && historyUi.includes('isClone')
