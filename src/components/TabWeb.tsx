@@ -275,6 +275,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
   });
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
+  const [videoMiniPlayerWidth, setVideoMiniPlayerWidth] = useState(260);
+  const videoMiniPlayerResizeRef = useRef<{ active: boolean; pointerId: number; startX: number; startWidth: number }>({
+    active: false, pointerId: -1, startX: 0, startWidth: 260,
+  });
   const [videoHeadphoneMode, setVideoHeadphoneMode] = useState(false);
   const [relatedVideosLoading, setRelatedVideosLoading] = useState(false);
   const [relatedVideosHasMore, setRelatedVideosHasMore] = useState(true);
@@ -722,6 +726,38 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setUnifiedVideoFullscreen(false);
     }
   }, [playerState.activeChannel]);
+
+  const handleMiniPlayerResizeStart = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!videoPopupCollapsed || event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const resize = videoMiniPlayerResizeRef.current;
+    resize.active = true;
+    resize.pointerId = event.pointerId;
+    resize.startX = event.clientX;
+    resize.startWidth = videoMiniPlayerWidth;
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Android WebView capture fallback. */ }
+  };
+
+  const handleMiniPlayerResizeMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const resize = videoMiniPlayerResizeRef.current;
+    if (!resize.active || resize.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // Dragging the bottom-right ruby handle outward grows the player; inward shrinks it.
+    const maxWidth = Math.max(180, Math.min(460, window.innerWidth - 24));
+    const nextWidth = Math.round(Math.max(180, Math.min(maxWidth, resize.startWidth + event.clientX - resize.startX)));
+    setVideoMiniPlayerWidth(nextWidth);
+  };
+
+  const handleMiniPlayerResizeEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const resize = videoMiniPlayerResizeRef.current;
+    if (!resize.active || resize.pointerId !== event.pointerId) return;
+    resize.active = false;
+    resize.pointerId = -1;
+    event.stopPropagation();
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+  };
 
   const handleVideoPopupPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button,input,select,label,a,summary,details')) return;
@@ -2589,12 +2625,30 @@ export const TabWeb: React.FC<TabWebProps> = ({
               : videoFullscreen
                 ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent p-0 text-white shadow-none'
                 : videoPopupCollapsed
-                ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(68vw,260px)] max-w-[260px] -translate-x-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
+                ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col gap-1 overflow-hidden rounded-[16px] border border-white/90 bg-gradient-to-br from-white/90 via-sky-100/90 to-indigo-200/90 p-1.5 text-blue-950 shadow-[0_12px_32px_rgba(65,85,180,.28)] backdrop-blur-2xl'
                 : (standalonePlayerMode || assistantMovieSessionActive)
                   ? "vl-video-inline-compact relative mx-auto block aspect-video w-full max-w-none overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"
                   : "vl-video-inline-compact relative mx-auto block aspect-[4/3] w-full max-w-[760px] overflow-hidden rounded-[22px] border border-white/75 bg-gradient-to-br from-sky-100/55 via-indigo-100/45 to-violet-200/55 p-0 text-slate-900 shadow-[0_12px_34px_rgba(58,75,180,.18)] backdrop-blur-2xl"}
           >
 
+            {videoPopupCollapsed && videoPopupOpen && (
+              <button
+                type="button"
+                data-vl-mini-player-resize="true"
+                aria-label="Giữ và kéo để thay đổi kích thước mini-player"
+                title="Giữ và kéo để phóng to hoặc thu nhỏ"
+                onPointerDown={handleMiniPlayerResizeStart}
+                onPointerMove={handleMiniPlayerResizeMove}
+                onPointerUp={handleMiniPlayerResizeEnd}
+                onPointerCancel={handleMiniPlayerResizeEnd}
+                onLostPointerCapture={() => { videoMiniPlayerResizeRef.current.active = false; videoMiniPlayerResizeRef.current.pointerId = -1; }}
+                className="absolute bottom-0 right-0 z-[80] flex h-7 w-7 touch-none select-none items-center justify-center rounded-tl-xl border-l border-t border-rose-100/90 bg-gradient-to-br from-rose-300 via-red-600 to-rose-950 text-[19px] font-black leading-none text-white shadow-[-3px_-3px_12px_rgba(225,29,72,.42),inset_0_1px_2px_rgba(255,255,255,.85)] active:brightness-125"
+                style={{ touchAction: 'none', cursor: 'nwse-resize' }}
+              >↘</button>
+            )}
+            {videoPopupCollapsed && videoPopupOpen && (
+              <style>{`[data-vl-video-player="true"][data-vl-oneplay-ui="true"] { width: ${videoMiniPlayerWidth}px; }`}</style>
+            )}
             {videoPopupCollapsed && (
               <div
                 data-no-tab-swipe="true"
