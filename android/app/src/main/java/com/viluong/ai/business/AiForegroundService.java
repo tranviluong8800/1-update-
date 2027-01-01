@@ -208,7 +208,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
     public static boolean shouldRunForegroundServiceOnBoot(Context context) {
         loadConfig(context);
-        return (isBackgroundAssistantToggleActive() && lockScreenAssistantEnabled)
+        // The lock-screen switch controls only lock-screen UI. It must not gate
+        // restoration of the background wake-word service after APK replacement
+        // or reboot; the user's background-mic switches are authoritative here.
+        boolean assistantWakeNeedsService = isBackgroundAssistantToggleActive()
+            && context != null
+            && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        return assistantWakeNeedsService
             || NotificationReaderService.isNotificationAccessGranted(context);
     }
 
