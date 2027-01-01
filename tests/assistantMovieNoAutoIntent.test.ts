@@ -52,10 +52,24 @@ assert.ok(web.includes('VideoPlayerSurface'), 'The existing video surface must r
 assert.ok(engine.includes('nativeOpenVideoPlayer'), 'Native video playback from local files must remain available.');
 assert.ok(player.includes('<audio ref={audioRef}'), 'The shared media engine must mount the browser audio element it controls.');
 assert.ok(player.includes('ref={ytHostRef}'), 'The shared media engine must mount the visible YouTube iframe host it controls.');
+const autoplayLeaseStart = engine.indexOf('const leaseReady = await nativeSetWebViewMediaPlaybackActive(true)');
+const iframeApiLoad = engine.indexOf('const YT = await loadYouTubeIframeApi()', autoplayLeaseStart);
+const iframeNavigation = engine.indexOf('mountEl.src = playerUrl.toString()', autoplayLeaseStart);
 assert.ok(engine.includes('forcePlayOnRetryRef.current = true')
-  && engine.includes('schedulePlaybackRetries') && engine.includes('if (ready) startPlayback();')
-  && engine.includes('event.target.playVideo()'),
-  'A fresh Assistant movie request must autoplay after YouTube IFrame readiness.');
+  && engine.includes('nativePlaybackLeaseActive')
+  && engine.includes('schedulePlaybackRetries')
+  && engine.includes('event.target.playVideo()')
+  && autoplayLeaseStart >= 0
+  && iframeApiLoad > autoplayLeaseStart
+  && iframeNavigation > autoplayLeaseStart,
+  'A fresh Assistant movie must acquire the Android playback lease before the YouTube iframe loads, then play after onReady.');
+const searchStart = lookup.indexOf('async function searchYouTubeFirst(');
+const searchEnd = lookup.indexOf('async function searchBackendMediaEndpoint(', searchStart);
+const androidSearch = lookup.slice(searchStart, searchEnd);
+assert.ok(androidSearch.includes('youtubeKeyConfigured')
+  && androidSearch.includes('searchYouTubeDataApi(query, kind, limit)')
+  && androidSearch.indexOf('searchYouTubeDataApi(query, kind, limit)') < androidSearch.indexOf('nativeResolveYouTubeTrack(query, limit)'),
+  'Android movie lookup must prefer embeddable=true YouTube results before unfiltered native search when a key is configured.');
 console.log('Assistant media YouTube handoff regression: all assertions passed.');
 
 assert.ok(engine.includes('failedEmbedVideoIdsRef.current.add(currentVideoId)')
