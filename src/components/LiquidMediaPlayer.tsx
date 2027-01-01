@@ -7,7 +7,6 @@ import {
   Play,
   SkipBack,
   SkipForward,
-  Volume2,
   X,
 } from 'lucide-react';
 import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
@@ -171,8 +170,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() => getMediaPlayerState());
 
-  const [savedVolume, setSavedVolume] = useState<number>(() => audioTaskManager.getSavedMediaVolume());
   const [isDucked, setIsDucked] = useState<boolean>(() => audioTaskManager.isDucked());
+  const [musicQueueExpanded, setMusicQueueExpanded] = useState(false);
   const [musicQuality, setMusicQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('music'));
   const [musicQualityNote, setMusicQualityNote] = useState('');
   const [musicQualityMenuOpen, setMusicQualityMenuOpen] = useState(false);
@@ -250,7 +249,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   useEffect(() => {
     const unsubState = subscribeMediaPlayerState(setPlayerState);
     const unsubAudio = audioTaskManager.subscribe((snap) => {
-      setSavedVolume(snap.savedMediaVolume);
       setIsDucked(snap.isDucked);
     });
     return () => {
@@ -966,9 +964,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               <p className="px-2 pt-2 text-[10px] leading-snug text-white/65">{musicQualityNote || 'Bitrate thực tế tùy nguồn phát.'}</p>
             </div>
           )}
-          <main className="flex flex-1 flex-col items-center justify-center gap-5 py-6">
+          <main className="flex flex-1 flex-col items-center justify-start gap-3 py-4 sm:gap-4 sm:py-5">
             {music.currentTrack?.youtubeVideoId ? (
-              <div className="w-full max-w-2xl overflow-hidden rounded-[24px] border border-white/20 bg-black shadow-[0_22px_65px_rgba(0,0,0,.5)]">
+              <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/20 bg-black shadow-[0_18px_48px_rgba(0,0,0,.42)]">
                 <div ref={ytHostRef} className="aspect-video w-full bg-black" aria-label="Nguồn phát nhạc YouTube tích hợp" />
               </div>
             ) : (
@@ -978,14 +976,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               </div>
             )}
             <div className="w-full max-w-xl text-center">
-              <div className="truncate text-xl font-black sm:text-2xl">{music.currentTrack?.title || 'Đang tìm bài hát…'}</div>
+              <div className="mx-auto line-clamp-2 max-w-xl text-lg font-black leading-snug sm:text-xl">{music.currentTrack?.title || 'Đang tìm bài hát…'}</div>
               <div className="mt-1 truncate text-sm text-cyan-100/70">{music.currentTrack?.artist || 'Vĩ Lương BUSINESS'}</div>
               <div className="mt-2 text-[11px] text-white/55">{music.isLoading ? 'Đang nạp nguồn phát…' : music.isPlaying ? 'Đang phát' : music.errorMessage || 'Sẵn sàng phát'}</div>
-            </div>
-            <div className="flex w-full max-w-xl items-center gap-3 rounded-2xl border border-white/15 bg-white/5 px-3 py-2">
-              <Volume2 className="h-4 w-4 shrink-0 text-cyan-100" />
-              <input type="range" min={0} max={100} step={1} value={savedVolume} onChange={(event) => audioTaskManager.setUserMediaVolume(Number(event.target.value))} aria-label="Âm lượng nhạc" className="h-2 min-w-0 flex-1 cursor-pointer accent-cyan-300" />
-              <span className="w-10 text-right text-[11px] font-bold tabular-nums text-white/70">{savedVolume}%</span>
             </div>
             <div className="w-full max-w-xl">
               <div className="mb-2 flex items-center gap-3 text-[11px] font-semibold tabular-nums text-white/70">
@@ -1006,14 +999,14 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 </button>
               </div>
             </div>
-            <div className="flex w-full max-w-xl flex-wrap items-center justify-center gap-3 text-xs text-white/65">
-              <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5">{musicEngineLabel}</span>
-              {isDucked && <span className="rounded-full border border-amber-200/30 bg-amber-300/10 px-3 py-1.5 text-amber-100">Đang giảm âm lượng tạm thời</span>}
-            </div>
+            {isDucked && <div className="text-[10px] text-amber-100/80">Âm lượng đang được giảm tạm thời</div>}
             {music.queue.length > 1 && (
-              <section className="w-full max-w-xl rounded-2xl border border-white/15 bg-white/5 p-3">
-                <div className="mb-2 text-[11px] font-extrabold tracking-wider text-cyan-100">DANH SÁCH PHÁT · {music.queue.length} BÀI</div>
-                <div className="max-h-44 space-y-1 overflow-y-auto">
+              <section className="w-full max-w-xl rounded-2xl border border-white/15 bg-white/5 p-2.5">
+                <button type="button" aria-expanded={musicQueueExpanded} onClick={() => setMusicQueueExpanded((expanded) => !expanded)} className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-left text-[11px] font-extrabold tracking-wider text-cyan-100">
+                  <span>DANH SÁCH PHÁT · {music.queue.length} BÀI</span>
+                  <span className="flex items-center gap-1 text-white/65"><span>{musicQueueExpanded ? 'Thu gọn' : 'Mở danh sách'}</span><span>{musicQueueExpanded ? '⌃' : '⌄'}</span></span>
+                </button>
+                {musicQueueExpanded && <div className="mt-1 max-h-44 space-y-1 overflow-y-auto">
                   {music.queue.map((item, index) => (
                     <button key={`${item.id}-${index}`} type="button" onClick={() => playMusicTrackList(music.queue, index, { viewMode: 'full' })} className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs ${index === music.currentIndex ? 'bg-cyan-300/15 text-cyan-100' : 'text-white/75 hover:bg-white/10'}`}>
                       <span className="w-5 shrink-0 tabular-nums">{index + 1}.</span>
@@ -1021,7 +1014,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                       <span className="max-w-[35%] truncate text-white/45">{item.artist}</span>
                     </button>
                   ))}
-                </div>
+                </div>}
               </section>
             )}
           </main>
