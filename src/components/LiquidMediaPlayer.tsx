@@ -75,7 +75,8 @@ export interface YTGlobal {
   Player: new (
     element: HTMLElement,
     config: {
-      videoId: string;
+      // Optional when YT.Player attaches to an iframe whose src already has the video ID.
+      videoId?: string;
       width?: string | number;
       height?: string | number;
       playerVars?: Record<string, number | string>;
