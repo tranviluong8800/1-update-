@@ -76,6 +76,7 @@ public class MainActivity extends BridgeActivity {
     private static final String DEFAULT_NAV_BAR_HEX = "#F0F9FF";
 
     private Float originalVideoWindowBrightness = null;
+    private Boolean originalVideoKeepScreenOn = null;
     private boolean videoPictureInPictureRequested = false;
     private boolean videoFullscreenWindowActive = false;
 
@@ -284,6 +285,32 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             runAfterVideoWindowLayoutSettles("landscape".equalsIgnoreCase(mode), onSettled);
+        });
+    }
+
+    /** Keep the display awake only while the active video player requests it. */
+    public void setVideoKeepScreenOn(boolean enabled) {
+        runOnUiThread(() -> {
+            try {
+                Window window = getWindow();
+                if (window == null) return;
+                if (enabled) {
+                    if (originalVideoKeepScreenOn == null) {
+                        originalVideoKeepScreenOn = (window.getAttributes().flags
+                            & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
+                    }
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else if (originalVideoKeepScreenOn != null) {
+                    if (originalVideoKeepScreenOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                    originalVideoKeepScreenOn = null;
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongMainActivity", "Could not update video keep-screen-on flag", error);
+            }
         });
     }
 
