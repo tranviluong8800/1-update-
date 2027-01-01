@@ -3078,7 +3078,7 @@ async function waitForNativeMediaReady(
   };
 }
 
-export function nativeUpdateMediaSession(options: {
+export async function nativeUpdateMediaSession(options: {
   title: string;
   artist?: string;
   channel?: 'music' | 'video';
@@ -3088,9 +3088,15 @@ export function nativeUpdateMediaSession(options: {
   durationMs?: number;
   hasNext?: boolean;
   hasPrevious?: boolean;
-}) {
-  if (!isNativeAndroid() || !ViLuongBridge?.updateMediaSession) return;
-  void ViLuongBridge.updateMediaSession(options).catch(() => {});
+}): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.updateMediaSession) return false;
+  try {
+    const result = await ViLuongBridge.updateMediaSession(options);
+    return Boolean(result?.ok);
+  } catch (error) {
+    console.warn('[VLMediaSession] Could not publish video session:', error);
+    return false;
+  }
 }
 
 export function nativeClearMediaSession() {
