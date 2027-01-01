@@ -172,6 +172,7 @@ interface LiquidMediaPlayerProps {
 }
 
 export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
+  activeTab,
   onNavigateToTab,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() => getMediaPlayerState());
@@ -890,6 +891,20 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     <>
       {/* Browser audio preview source must remain attached to a real media element. */}
       <audio ref={audioRef} preload="none" className="hidden" />
+
+      {/* Keep the WebView mounted to preserve its page/session, but cover its
+          visible content while the independent music surface is open on the Web tab. */}
+      {showMusicOverlay && activeTab === 'web' && (
+        <div
+          className="fixed inset-x-0 top-[72px] bottom-[82px] z-[110] overflow-hidden bg-[radial-gradient(ellipse_at_top,rgba(39,75,155,.98),rgba(8,13,35,.99)_62%)]"
+          aria-label="Không gian trình phát nhạc độc lập"
+        >
+          <div className="absolute inset-x-0 top-8 text-center text-[11px] font-extrabold tracking-[0.28em] text-cyan-100/55">
+            VĨ LƯƠNG · MUSIC PLAYER
+          </div>
+          <div className="absolute inset-x-8 bottom-8 h-px bg-gradient-to-r from-transparent via-cyan-300/30 to-transparent" />
+        </div>
+      )}
 
       {/* Movable music mini-window. X stops/closes; headphones hide the window
           while leaving the Media3/MediaSession playback running in the background. */}
