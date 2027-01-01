@@ -1455,7 +1455,8 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         String action = intent != null ? intent.getAction() : null;
-        if (Intent.ACTION_VIEW.equals(action) || Intent.ACTION_SEND.equals(action)) {
+        if (Intent.ACTION_VIEW.equals(action) || Intent.ACTION_SEND.equals(action)
+                || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
             ViLuongBridgePlugin.storePendingLocalVideo(this, intent);
             return;
         }
