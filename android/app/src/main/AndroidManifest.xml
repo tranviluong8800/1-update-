@@ -171,6 +171,18 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.VOICE" />
             </intent-filter>
+            <!-- Open local videos inside the unified Vĩ Lương Business player UI. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
         </activity>
 
         <!-- Parallel Compose shell; MainActivity remains the launcher until migration is verified. -->
@@ -257,19 +269,6 @@
             android:theme="@style/AppTheme.NoActionBar"
             android:supportsPictureInPicture="true"
             android:screenOrientation="unspecified">
-            <!-- Receive videos opened from Gallery, Files and other document providers. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:mimeType="video/*" />
-            </intent-filter>
-            <!-- Also allow a single video shared to Vĩ Lương BUSINESS. -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="video/*" />
-            </intent-filter>
         </activity>
 
         <!-- Keeps the main Capacitor WebView alive only during an active YouTube iframe session. -->
