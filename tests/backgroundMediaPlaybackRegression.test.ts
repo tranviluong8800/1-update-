@@ -57,6 +57,8 @@ for (const [name, source, channel] of [
     `${name} recovery must respect Play, explicit Stop and manual Pause state.`);
   assert.ok(source.includes('setMediaItems(mediaItems, startIndex, Math.max(0L, startPositionMs))'),
     `${name} recovery must resume from the last saved position.`);
+  assert.ok(source.includes('.putFloat(KEY_VOLUME, Math.max(0f, Math.min(1f, userVolume)) * 100f)'),
+    `${name} must persist user volume separately from temporary duck/microphone mute gain.`);
 }
 
 assert.ok(instrumentedPlayback.includes('musicKeepsPlayingAfterHomeAndScreenOff')
