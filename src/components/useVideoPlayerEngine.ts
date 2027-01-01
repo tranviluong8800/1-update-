@@ -1017,7 +1017,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       const bridge = getBridge();
       if (!bridge || cancelled) return;
       handle = await bridge.addListener('nativeMediaState', (data: any) => {
-        if (data?.channel !== 'video') return;
+        if (data?.channel !== 'video' || data?.active !== true) return;
+        // Media3 is only authoritative while the current app track is a direct
+        // native stream. Its service keeps publishing snapshots after pause;
+        // those late snapshots must never overwrite an active YouTube iframe.
+        const current = getMediaPlayerState().video;
+        if (!current.currentTrack?.directPlaybackUrl) return;
         _updateChannelTelemetry('video', {
           isPlaying: Boolean(data.playing),
           isLoading: Boolean(data.loading),
