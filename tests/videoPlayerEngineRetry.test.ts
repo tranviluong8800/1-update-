@@ -34,7 +34,7 @@ assert.match(engine, /if \(!enabled\) \{[\s\S]*?stopEngine\(\);\s*return;/,
 const watchdogStart = engine.indexOf('// A buffering/ready iframe that never reaches PLAYING must not spin forever.');
 const watchdogEnd = engine.indexOf('}, [', watchdogStart);
 const watchdog = engine.slice(watchdogStart, watchdogEnd);
-assert.ok(watchdog.includes('nativeSetWebViewMediaPlaybackActive(false)')
+assert.ok(watchdog.includes('releaseVideoWebViewMediaLease()')
   && watchdog.includes('playback_watchdog_timeout')
   && watchdog.includes('playerStateCode')
   && watchdog.includes('current.currentIndex < current.queue.length - 1')
