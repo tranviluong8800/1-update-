@@ -52,6 +52,14 @@ assert.ok(pauseHandler.includes('getPlayerState() !== 1'),
 assert.ok(source.includes("if (command.type === 'play') {\n        pauseRequestedByUserRef.current = false;"),
   'A new user Play command must clear any stale pause intent before calling the YouTube iframe');
 
+const pauseCommandStart = source.indexOf("pauseRequestedByUserRef.current = Boolean(command.byUser)");
+const pauseCommandEnd = source.indexOf("\n      }", pauseCommandStart);
+const pauseCommand = source.slice(pauseCommandStart, pauseCommandEnd);
+assert.ok(pauseCommand.includes('nativeSetWebViewMediaPlaybackActive(false)')
+  && pauseCommand.includes('nativeUpdateMediaSession({')
+  && pauseCommand.includes('playing: false'),
+  'An explicit pause must update the native service and MediaSession even if YouTube does not emit a second PAUSED event');
+
 assert.ok(source.includes('pauseRequestedByUserRef.current = Boolean(command.byUser)'),
   'Explicit user pause intent must be recorded before calling the YouTube iframe');
 
@@ -71,4 +79,4 @@ assert.match(activityPause,
 assert.ok(mainActivity.includes('ViLuongBridgePlugin.isMainWebViewMediaPlaybackActive()'),
   'The Activity pause branch must use the native main-WebView playback ownership flag');
 
-console.log('YouTube background playback lifecycle: 17 assertions passed.');
+console.log('YouTube background playback lifecycle: 18 assertions passed.');
