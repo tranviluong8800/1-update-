@@ -2651,9 +2651,7 @@ export const AssistantMiniBrowser = forwardRef<
       }}
       className={`app-card overflow-hidden flex flex-col border border-white/60 shadow-[0_18px_48px_rgba(37,99,235,0.18)] transition-[box-shadow,border-color] duration-200 ${browserFullScreen ? 'fixed inset-x-0 top-[var(--content-safe-top,44px)] bottom-0 z-[90] h-auto w-full min-h-0 rounded-none border-0' : ''} ${
         fullScreenMode
-          ? (bottomNavHidden
-              ? 'h-[calc(100dvh-var(--content-safe-top,44px))] min-h-0'
-              : 'h-[calc(100dvh-var(--content-safe-top,44px)-var(--vl-bottom-nav-height,110px))] min-h-0')
+          ? 'h-[calc(100dvh-var(--content-safe-top,44px)-var(--vl-bottom-nav-height,110px))] min-h-0'
           : expanded
             ? 'h-[76svh] min-h-[420px]'
             : 'h-[56svh] min-h-[380px]'

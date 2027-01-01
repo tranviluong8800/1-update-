@@ -47,9 +47,18 @@ assert.ok(!css.includes('app-main-scroll-region-nav-hidden'),
   'The hidden navigation must not trigger a max-height layout change in the shared viewport.');
 assert.ok(css.includes('position: fixed !important') && css.includes('bottom: 0 !important'),
   'The nav positioning must be immune to conflicting normal-flow styles.');
-assert.ok(css.includes('.app-canvas > main.app-main-scroll-region.vl-bottom-nav-reclaimed')
-  && css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px)) !important'),
-  'Auto-hidden 7-tab navigation must reclaim only its reserved bottom strip while preserving the safe-top inset.');
+assert.ok(!app.includes("bottomNavAutoHidden ? 'vl-bottom-nav-reclaimed' : ''"),
+  'Hiding the 7-tab dock must not change the shared main viewport class.');
+assert.ok(!css.includes('.app-canvas > main.app-main-scroll-region.vl-bottom-nav-reclaimed'),
+  'Hiding the 7-tab dock must never expand or resize the shared main viewport.');
+assert.match(miniBrowser,
+  /fullScreenMode\s*\?\s*'h-\\[calc\\(100dvh-var\\(--content-safe-top,44px\\)-var\\(--vl-bottom-nav-height,110px\\)\\)\\] min-h-0'/,
+  'The native browser viewport must keep the same nav-reserved height while the dock hides or shows.');
+assert.match(app,
+  /if \(direction === 'up'\) hideBottomNav\(\);\s*else showBottomNav\(\);/,
+  'Upward swipe must still hide the dock and downward swipe must still reveal it.');
+assert.match(app, /onContentSwipe=\{handleBottomNavVerticalSwipe\}/,
+  'Native WebView vertical-swipe events must remain connected to the dock visibility handler.');
 assert.ok(css.includes('max-height: 100dvh !important'),
   'Web video fullscreen must reclaim the viewport height reserved for the hidden nav.');
 assert.ok(css.includes('bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;'),

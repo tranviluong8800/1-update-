@@ -2010,7 +2010,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       window.removeEventListener('resize', scheduleMeasure);
       window.removeEventListener('orientationchange', scheduleMeasure);
     };
-  }, [bottomNavHidden, videoTrack?.id, videoFullscreen, videoHeadphoneMode, videoPopupCollapsed, showMediaPlayer]);
+  }, [videoTrack?.id, videoFullscreen, videoHeadphoneMode, videoPopupCollapsed, showMediaPlayer]);
 
   // If a short page does not yet fill the visible list viewport, fetch the next
   // continuation immediately. This avoids stopping after the first 10 items
