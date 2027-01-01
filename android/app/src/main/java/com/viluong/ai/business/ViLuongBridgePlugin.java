@@ -19,6 +19,7 @@ import android.content.ContentResolver;
 import android.content.ContentProviderOperation;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -1752,6 +1753,11 @@ public class ViLuongBridgePlugin extends Plugin {
                     serviceIntent.putExtra("artist", artist);
                     serviceIntent.putExtra("mimeType", playbackMime);
                     if ("content".equalsIgnoreCase(scheme)) {
+                        // URI permission grants are propagated from an Intent's data/ClipData,
+                        // not from a plain string extra. The MediaSessionService owns ExoPlayer,
+                        // so explicitly forward the Gallery read grant to that service.
+                        serviceIntent.setData(uri);
+                        serviceIntent.setClipData(ClipData.newRawUri(playbackTitle, uri));
                         serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
