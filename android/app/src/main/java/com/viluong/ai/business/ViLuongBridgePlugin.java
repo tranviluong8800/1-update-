@@ -7801,6 +7801,45 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setNativeVideoSubtitleStyle(PluginCall call) {
+        PlayerView surface = nativeVideoSurfaceView;
+        JSObject result = new JSObject();
+        if (surface == null || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3
+                || surface.getSubtitleView() == null) {
+            result.put("ok", false);
+            result.put("error", "Kiểu chữ phụ đề chỉ chỉnh được trên bề mặt Media3 native.");
+            call.resolve(result);
+            return;
+        }
+        try {
+            int fontSize = Math.max(12, Math.min(42, call.getInt("fontSize", 22)));
+            int foreground = Color.WHITE;
+            int background = Color.TRANSPARENT;
+            String textColor = call.getString("textColor", "white");
+            String backgroundColor = call.getString("backgroundColor", "transparent");
+            if ("yellow".equalsIgnoreCase(textColor)) foreground = Color.YELLOW;
+            else if ("cyan".equalsIgnoreCase(textColor)) foreground = Color.CYAN;
+            else if ("white".equalsIgnoreCase(textColor)) foreground = Color.WHITE;
+            if ("black".equalsIgnoreCase(backgroundColor)) background = 0xB8000000;
+            else if ("blue".equalsIgnoreCase(backgroundColor)) background = 0xB8203A70;
+            else if ("transparent".equalsIgnoreCase(backgroundColor)) background = Color.TRANSPARENT;
+            surface.getSubtitleView().setStyle(new androidx.media3.ui.CaptionStyleCompat(
+                foreground, background, Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                Color.BLACK, null));
+            surface.getSubtitleView().setFractionalTextSize(fontSize / 100f);
+            result.put("ok", true);
+            result.put("fontSize", fontSize);
+            result.put("textColor", textColor);
+            result.put("backgroundColor", backgroundColor);
+        } catch (Throwable error) {
+            result.put("ok", false);
+            result.put("error", error.getMessage() == null ? "Không đổi được kiểu phụ đề." : error.getMessage());
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void setNativeVideoDecoderMode(PluginCall call) {
         String mode = call.getString("mode", "auto");
         if (!"auto".equals(mode) && !"hardware".equals(mode) && !"software".equals(mode)) {
