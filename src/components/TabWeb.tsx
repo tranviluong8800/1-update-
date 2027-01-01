@@ -3234,14 +3234,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
               )}
               {Boolean(relatedVideosLoadError) && relatedVideosHasMore && !relatedVideosLoading && (
-                <button
+                <>
+                  <div
+                    data-no-tab-swipe="true"
+                    role="status"
+                    className="mt-2 rounded-lg border border-rose-200/70 bg-rose-50/70 px-3 py-2 text-[11px] leading-relaxed text-rose-800"
+                  >
+                    {relatedVideosLoadError}
+                  </div>
+                  <button
                   type="button"
                   data-no-tab-swipe="true"
                   onClick={() => void loadMoreRelatedVideos(true)}
                   className="mt-2 w-full rounded-xl border border-white/70 bg-white/45 px-3 py-2 text-xs font-bold text-blue-700 shadow-sm active:scale-[.99]"
                 >
-                  Thử tải video tiếp theo
-                </button>
+                    Thử tải video tiếp theo
+                  </button>
+                </>
               )}
               {!relatedVideosHasMore && !relatedVideosLoading && videoTrack.youtubeVideoId && (
                 <div className="py-3 text-center text-[10px] font-semibold app-text-muted">

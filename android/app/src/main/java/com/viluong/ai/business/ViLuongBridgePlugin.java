@@ -7049,7 +7049,7 @@ public class ViLuongBridgePlugin extends Plugin {
         try {
             String encoded = URLEncoder.encode(query, "UTF-8");
             URL url = new URL(
-                "https://www.youtube.com/results?search_query=" + encoded + "&sp=EgIQAQ%253D%253D"
+                "https://www.youtube.com/results?search_query=" + encoded + "&sp=EgIQAQ%3D%3D"
             );
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
@@ -7217,7 +7217,7 @@ public class ViLuongBridgePlugin extends Plugin {
         try {
             String encoded = URLEncoder.encode(query, "UTF-8");
             URL url = new URL(
-                "https://www.youtube.com/results?search_query=" + encoded + "&sp=EgIQAQ%253D%253D"
+                "https://www.youtube.com/results?search_query=" + encoded + "&sp=EgIQAQ%3D%3D"
             );
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
