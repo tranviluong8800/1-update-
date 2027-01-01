@@ -103,6 +103,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static volatile boolean videoPipEligible = false;
     private static volatile String mediaTitle = "";
     private static volatile String mediaArtist = "";
+    private static volatile String mediaArtworkUrl = "";
     private static volatile long mediaPositionMs = 0L;
     private static volatile long mediaDurationMs = 0L;
     private static volatile boolean mediaHasNext = false;
@@ -1092,6 +1093,24 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean hasNext,
         boolean hasPrevious
     ) {
+        updateMediaSessionState(context, active, playing, buffering, video, title, artist,
+            positionMs, durationMs, hasNext, hasPrevious, "");
+    }
+
+    public static void updateMediaSessionState(
+        Context context,
+        boolean active,
+        boolean playing,
+        boolean buffering,
+        boolean video,
+        String title,
+        String artist,
+        long positionMs,
+        long durationMs,
+        boolean hasNext,
+        boolean hasPrevious,
+        String artworkUrl
+    ) {
         mediaActive = active && title != null && !title.trim().isEmpty();
         mediaPlaying = mediaActive && playing;
         mediaBuffering = mediaActive && buffering;
@@ -1099,6 +1118,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
         mediaBrowser = false;
         mediaTitle = mediaActive ? title.trim() : "";
         mediaArtist = artist == null ? "" : artist.trim();
+        String safeArtworkUrl = artworkUrl == null ? "" : artworkUrl.trim();
+        mediaArtworkUrl = mediaActive
+            && (safeArtworkUrl.startsWith("https://") || safeArtworkUrl.startsWith("http://"))
+            ? safeArtworkUrl : "";
         mediaPositionMs = Math.max(0L, positionMs);
         mediaDurationMs = Math.max(0L, durationMs);
         mediaHasNext = hasNext;
@@ -1172,6 +1195,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         videoPipEligible = false;
         mediaTitle = "";
         mediaArtist = "";
+        mediaArtworkUrl = "";
         mediaPositionMs = 0L;
         mediaDurationMs = 0L;
         mediaHasNext = false;
@@ -1479,12 +1503,19 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     @Override public void onSeekTo(long position) { ViLuongBridgePlugin.emitMediaSessionAction("seek", position); }
                 }, mainHandler);
             }
-            mediaSession.setMetadata(new MediaMetadata.Builder()
+            MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, mediaTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaArtist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, "Vĩ Lương BUSINESS")
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDurationMs)
-                .build());
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDurationMs);
+            // Android System UI reads album-art metadata from the MediaSession for
+            // embedded/YouTube playback, just as Media3 does for direct native tracks.
+            if (!mediaArtworkUrl.isEmpty()) {
+                metadataBuilder
+                    .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, mediaArtworkUrl)
+                    .putString(MediaMetadata.METADATA_KEY_ART_URI, mediaArtworkUrl);
+            }
+            mediaSession.setMetadata(metadataBuilder.build());
             long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                 | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
                 | PlaybackState.ACTION_SEEK_TO;
