@@ -1212,9 +1212,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       return;
     }
 
-    // Movie requests use the shared verified video pipeline, then open the
-    // selected Web tab with its normal inline 16:9 player, transport controls,
-    // seek bar and related-video list. Fullscreen is user-triggered only.
+    // Movie requests open the app-owned OnePlay route, not the Web tab.
+    // OnePlay is a portrait app screen with an inline 16:9 player, transport
+    // controls, related videos and the persistent bottom navigation.
+    // Fullscreen remains an explicit user action on the expand control.
     try {
       console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
@@ -1227,16 +1228,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       });
       const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
       if (started) {
-        onNavigateTab('web', { assistantMovieSession: true });
+        onOpenDedicatedMediaPlayer('oneplay');
         setShowMiniBrowser(false);
-        onSetWebMediaPlayerVisible(true);
-        // Mount TabWeb on the Web-tab surface before sending the queued Play.
-        await new Promise<void>((resolve) => window.requestAnimationFrame(() =>
-          window.requestAnimationFrame(() => resolve())));
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
         const playRequested = resumeVideo(false);
         console.info('[VL-MOVIE-AUTOPLAY]', {
           query, trackId: outcome.track?.id, playRequested,
-          target: 'web-inline-player', fullscreen: false,
+          target: 'standalone-oneplay-inline', fullscreen: false,
         });
       }
       const fallbackOptions = started
