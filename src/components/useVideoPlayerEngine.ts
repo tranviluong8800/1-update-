@@ -389,6 +389,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       stopAndRelease: stopEngine,
     };
     audioTaskManager.registerMediaController(controller);
+    // Android keeps the main WebView autoplay gate closed while no video session
+    // owns it. Acquire the native media-playback lease BEFORE loading the YouTube
+    // iframe; opening it only after IFrame onReady is too late on some HONOR WebViews.
+    let nativePlaybackLeaseActive = false;
     const mount = async () => {
       const host = hostRef.current;
       if (!host) return;
@@ -397,9 +401,32 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       // IFrame inside the app WebView; never let both video surfaces overlap.
       await releaseLegacyNativeYouTube;
       if (cancelled || hostRef.current !== host) return;
+      if (isNativeAndroid() && singleWebViewYouTube) {
+        console.info('[VL-VIDEO-TRACE] autoplay_preflight_start', {
+          trackId: track.id, videoId: track.youtubeVideoId,
+          engineGeneration: playerState.video.engineGeneration,
+        });
+        const leaseReady = await nativeSetWebViewMediaPlaybackActive(true);
+        if (cancelled || hostRef.current !== host) {
+          if (leaseReady) void nativeSetWebViewMediaPlaybackActive(false);
+          return;
+        }
+        if (!leaseReady) {
+          throw new Error('Android không mở được quyền phát media cho WebView trước khi tải YouTube.');
+        }
+        nativePlaybackLeaseActive = true;
+        console.info('[VL-VIDEO-TRACE] autoplay_preflight_ready', {
+          trackId: track.id, videoId: track.youtubeVideoId,
+          engineGeneration: playerState.video.engineGeneration,
+        });
+      }
       const YT = await loadYouTubeIframeApi();
       if (cancelled || hostRef.current !== host) return;
       if (!YT?.Player) {
+        if (nativePlaybackLeaseActive) {
+          nativePlaybackLeaseActive = false;
+          void nativeSetWebViewMediaPlaybackActive(false);
+        }
         _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát video nội bộ. Anh có thể mở kết quả khác trong tab Web.' });
         return;
       }
@@ -432,6 +459,14 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         playerReadyTimer = window.setTimeout(() => {
           playerReadyTimer = null;
           if (cancelled || readyRef.current) return;
+          if (nativePlaybackLeaseActive) {
+            nativePlaybackLeaseActive = false;
+            void nativeSetWebViewMediaPlaybackActive(false);
+          }
+          console.warn('[VL-VIDEO-TRACE] iframe_ready_timeout', {
+            trackId: track.id, videoId: track.youtubeVideoId,
+            engineGeneration: playerState.video.engineGeneration,
+          });
           _updateChannelTelemetry('video', {
             isPlaying: false,
             isLoading: false,
@@ -447,6 +482,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               try {
               readyRef.current = true;
+              console.info('[VL-VIDEO-TRACE] iframe_ready', {
+                trackId: track.id, videoId: track.youtubeVideoId,
+                engineGeneration: playerState.video.engineGeneration,
+                playerState: event.target.getPlayerState?.() ?? -1,
+                nativePlaybackLeaseActive,
+              });
               const queuedTrackLoad = pendingTrackLoadRef.current;
               pendingTrackLoadRef.current = null;
               if (queuedTrackLoad?.youtubeVideoId) event.target.loadVideoById(queuedTrackLoad.youtubeVideoId);
@@ -509,15 +550,21 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                     });
                   };
                   if (isNativeAndroid() && singleWebViewYouTube) {
-                    void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
-                      // Keep the first Play immediately behind the confirmed native handshake.
-                      if (ready) startPlayback();
-                      if (ready) schedulePlaybackRetries();
-                      else _updateChannelTelemetry('video', {
-                        isPlaying: false, isLoading: false,
-                        errorMessage: 'Android chưa sẵn sàng giữ phiên phát video trong nền.',
+                    // The native WebView media lease was acquired before the iframe
+                    // was created, so its very first autoplay attempt is not racing
+                    // MainActivity's default requires-user-gesture policy.
+                    if (nativePlaybackLeaseActive) {
+                      startPlayback();
+                      schedulePlaybackRetries();
+                    } else {
+                      console.error('[VL-VIDEO-TRACE] autoplay_lease_missing_on_ready', {
+                        trackId: track.id, videoId: track.youtubeVideoId,
                       });
-                    });
+                      _updateChannelTelemetry('video', {
+                        isPlaying: false, isLoading: false,
+                        errorMessage: 'Phiên phát Android chưa được mở trước khi YouTube khởi tạo. Anh bấm Thử lại.',
+                      });
+                    }
                   } else {
                     startPlayback();
                     schedulePlaybackRetries();
@@ -534,6 +581,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
             },
             onStateChange: (event) => {
               if (cancelled || playerRef.current !== event.target) return;
+              console.info('[VL-VIDEO-TRACE] iframe_state', {
+                trackId: track.id, videoId: track.youtubeVideoId,
+                engineGeneration: playerState.video.engineGeneration,
+                state: event.data,
+              });
               try {
               if (event.data === 1) {
                 embedAutoSkipPendingRef.current = false;
@@ -678,6 +730,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
             },
             onAutoplayBlocked: (event) => {
               if (cancelled || playerRef.current !== event.target) return;
+              console.warn('[VL-VIDEO-TRACE] autoplay_blocked', {
+                trackId: track.id, videoId: track.youtubeVideoId,
+                engineGeneration: playerState.video.engineGeneration,
+                playerState: (() => { try { return event.target.getPlayerState(); } catch { return -1; } })(),
+                nativePlaybackLeaseActive,
+              });
               const current = getMediaPlayerState().video;
               const blockedTrackId = current.currentTrack?.id;
               const generation = current.engineGeneration;
@@ -742,6 +800,13 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
             onError: (event) => {
               if (cancelled) return;
               const errorCode = Number(event.data);
+              console.error('[VL-VIDEO-TRACE] iframe_error', {
+                trackId: track.id, videoId: track.youtubeVideoId,
+                engineGeneration: playerState.video.engineGeneration,
+                errorCode,
+                queueIndex: getMediaPlayerState().video.currentIndex,
+                queueLength: getMediaPlayerState().video.queue.length,
+              });
               const current = getMediaPlayerState().video;
               const currentTrack = current.currentTrack;
               const currentVideoId = currentTrack?.youtubeVideoId || '';
@@ -808,6 +873,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Trình phát video nội bộ gặp lỗi. Anh có thể thử lại hoặc mở video trong tab Web.' });
       }
       } catch (error) {
+        if (nativePlaybackLeaseActive) {
+          nativePlaybackLeaseActive = false;
+          void nativeSetWebViewMediaPlaybackActive(false);
+        }
         if (cancelled) return;
         reportMediaPlaybackError(error, 'useVideoPlayerEngine.mount');
         audioTaskManager.notifyMediaPlaybackState(false, false);
