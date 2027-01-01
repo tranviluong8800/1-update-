@@ -1114,75 +1114,22 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       || (kind === 'movie' ? 'video đang thịnh hành' : 'nhạc Việt đang thịnh hành');
     const context = 'kind=' + kind + '; source=' + source + '; query=' + query;
 
-    // Song requests must use the existing search + in-app player pipeline.
-    // Opening YouTube search results is navigation, not playback.
+    // Voice music requests stay on the current tab and use the global LiquidMediaPlayer.
+    // The YouTube IFrame is mounted inside that player; no Web-tab navigation occurs.
     if (kind === 'music') {
       try {
         console.info('[VL-MEDIA-REQUEST-START]', context);
         setLoading(true);
         onSetAssistantMediaSafeMode(false);
-        pauseMedia(false);
         setActiveEmbed(null);
-        setShowMiniBrowser(true);
-        onSetWebMediaPlayerVisible(true);
-        onNavigateTab('web');
-
         const outcome = await playOrSearchMedia(query, 'music', {
           openSearchAutomatically: false,
-          // Voice requests should reveal the full inline player in the Web tab.
-          // The separate "full" mode hides that card and only shows the tiny floating status window.
-          openFull: false,
+          openFull: true,
         });
         const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
-        if (started) {
-          // Re-assert the visible inline-player mode after async source resolution.
-          setMediaViewMode('mini');
-          onSetWebMediaPlayerVisible(true);
-          onNavigateTab('web');
-        }
-
-        // If Android has no licensed direct audio stream, use the verified
-        // official YouTube result in the existing in-app Web player. Never pass
-        // a YouTube watch URL to Media3 and never label it as background audio.
-        const youtubeOption = !started && outcome.searchResult.externalOptions
-          .find((option) => option.id === 'youtube');
-        // A voice request must stay inside Vĩ Lương BUSINESS. Never call the
-        // native YouTube intent here: that intent launches the external YouTube app.
-        // Route the verified YouTube result through the existing in-app Web browser.
-        let openedOfficialYouTube = false;
-        if (youtubeOption) {
-          setShowMiniBrowser(true);
-          onSetWebMediaPlayerVisible(true);
-          onNavigateTab('web');
-          const action: BrowserAction = {
-            type: 'search',
-            query,
-            source: 'youtube',
-            speechReply: '',
-            actionLabel: 'Phát nhạc trong Vĩ Lương: ' + query,
-          };
-          for (let attempt = 0; attempt < 24; attempt += 1) {
-            const browser = miniBrowserRef.current;
-            if (browser?.dispatchAction(action).ok) {
-              openedOfficialYouTube = true;
-              break;
-            }
-            await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-          }
-        }
-        const fallbackOptions = started || openedOfficialYouTube
-          ? []
-          : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
-              id: 'assistant-media-' + Date.now() + '-' + index,
-              label: 'Mở ' + option.label,
-              url: option.url,
-            }));
         const reply = started
           ? outcome.spokenReply
-          : openedOfficialYouTube
-            ? 'Em đã chuyển bài hát vào trình phát YouTube tích hợp trong Vĩ Lương BUSINESS, không mở ứng dụng YouTube bên ngoài.'
-            : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.')
-              + (fallbackOptions.length ? ' Anh có thể chọn nguồn nghe bên dưới.' : '');
+          : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.');
 
         console.info('[VL-MEDIA-REQUEST-RESULT]', {
           kind, source, query, status: outcome.status, trackId: outcome.track?.id || null,
@@ -1199,16 +1146,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           role: 'assistant',
           text: reply,
           timestamp: new Date().toISOString(),
-          ...(fallbackOptions.length ? { mediaOptions: fallbackOptions } : {}),
           actionSummary: started
             ? 'Phát nhạc: ' + (outcome.track?.title || query)
-            : 'Tìm nguồn phát: ' + query,
+            : 'Không tìm được nguồn phát: ' + query,
         });
         if (!started) {
           showCapsuleNotice({
             severity: 'warning',
-            title: 'Chưa có nguồn phát trực tiếp',
-            message: 'Không tự mở trang tìm kiếm rồi coi như đã phát. Anh có thể chọn nguồn nghe trong tin nhắn.',
+            title: 'Chưa tìm được nguồn phát',
+            message: 'Ứng dụng không tự chuyển sang tab Web hoặc mở trang tìm kiếm thay thế.',
           });
         }
         if (settings.assistantReadAloud) speakAndGlow(reply, false);
