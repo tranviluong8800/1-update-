@@ -1808,6 +1808,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
               
               <div className={`flex items-center justify-between gap-2 text-[11px] font-extrabold tabular-nums ${videoPopupOpen ? 'text-blue-50' : 'text-blue-950'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
+                {!videoFullscreen && (
+                  <label className={`inline-flex h-7 shrink-0 items-center rounded-full border border-white/30 bg-white/75 px-2 shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
+                    <span className="sr-only">Tốc độ phát</span>
+                    <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Mở danh sách tốc độ phát" title="Tốc độ phát" className={`max-w-[64px] bg-transparent text-[11px] font-black outline-none ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
+                      {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
+                    </select>
+                  </label>
+                )}
                 <div className="flex items-center gap-1.5 text-[10px]">
                   {videoFullscreen && (
                     <>
@@ -1863,16 +1871,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
 
 
-            {!videoFullscreen && (
-              <div className="vl-video-inline-speed mt-1 flex items-center justify-end">
-                <label className={`inline-flex h-7 items-center rounded-full border border-white/30 bg-white/75 px-2 shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
-                  <span className="sr-only">Tốc độ phát</span>
-                  <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Mở danh sách tốc độ phát" title="Tốc độ phát" className={`max-w-[64px] bg-transparent text-[11px] font-black outline-none ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
-                    {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
-                  </select>
-                </label>
-              </div>
-            )}
             <div className="vl-video-inline-progress-row mt-2 flex min-w-0 items-center gap-2 px-1 text-[9px] font-semibold tabular-nums text-blue-950/80">
               <span className="w-9 shrink-0 text-left">{formatMediaClock(video.currentTimeSec)}</span>
               <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="h-2 min-w-0 flex-1 cursor-pointer rounded-full accent-violet-600" />
