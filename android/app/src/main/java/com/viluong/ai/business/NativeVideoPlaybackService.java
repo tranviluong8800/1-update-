@@ -187,6 +187,7 @@ public final class NativeVideoPlaybackService extends MediaSessionService {
                 .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_OVERFLOW })
                 .build();
         mediaSession = new MediaSession.Builder(this, player)
+            .setId("viluong-video-" + java.util.UUID.randomUUID().toString())
             .setCallback(new MediaSession.Callback() {
                 @Override public com.google.common.util.concurrent.ListenableFuture<MediaSession.ConnectionResult>
                 onConnectAsync(MediaSession session, MediaSession.ControllerInfo controller) {
