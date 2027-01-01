@@ -1476,6 +1476,7 @@ export default function App() {
 
   const openDedicatedMediaPlayer = (kind: 'music' | 'oneplay') => {
     setAssistantMediaSafeMode(false);
+    if (kind === 'oneplay') showBottomNavTemporarily();
     // Hide the native browser surface before bringing a player route to the foreground.
     setShowMiniBrowser(false);
     if (kind === 'oneplay') {
@@ -7401,7 +7402,7 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`app-main-scroll-region flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+        className={`app-main-scroll-region relative isolate flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
             : settings.weatherAlertEnabled
@@ -7860,7 +7861,9 @@ export default function App() {
 
         {(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && (
           <div
-            className={(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') && !assistantMediaSafeMode ? 'block' : 'hidden'}
+            className={dedicatedPlayerRoute === 'oneplay'
+              ? (!assistantMediaSafeMode ? 'absolute inset-0 z-20 block overflow-y-auto overscroll-y-contain bg-gradient-to-b from-sky-50 via-white to-blue-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950' : 'hidden')
+              : (activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden')}
             aria-hidden={(activeTab !== 'web' && dedicatedPlayerRoute !== 'oneplay') || assistantMediaSafeMode}
           >
             <MediaPlaybackErrorBoundary>
@@ -7891,10 +7894,10 @@ export default function App() {
               showMediaPlayer={dedicatedPlayerRoute === 'oneplay' || (activeTab === 'web' && showWebMediaPlayer)}
               standalonePlayerMode={dedicatedPlayerRoute === 'oneplay'}
               onCloseStandalonePlayer={() => closeDedicatedMediaPlayer('oneplay')}
-              bottomNavHidden={bottomNavAutoHidden}
+              bottomNavHidden={dedicatedPlayerRoute === 'oneplay' ? false : bottomNavAutoHidden}
               assistantMovieSessionActive={assistantMovieSessionRevision >= 0 && Boolean(assistantMovieSessionRef.current)}
-              onUserScroll={handleBottomNavContentScroll}
-              onContentSwipe={handleBottomNavVerticalSwipe}
+              onUserScroll={dedicatedPlayerRoute === 'oneplay' ? () => {} : handleBottomNavContentScroll}
+              onContentSwipe={dedicatedPlayerRoute === 'oneplay' ? () => {} : handleBottomNavVerticalSwipe}
               onBrowserFullScreenChange={setWebBrowserFullScreen}
             />
             </MediaPlaybackErrorBoundary>
