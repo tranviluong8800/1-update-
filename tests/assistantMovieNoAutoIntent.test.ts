@@ -62,7 +62,7 @@ assert.ok(engine.includes('onAutoplayBlocked: (event) =>')
   && engine.includes('autoplayBlockedRetryGenerationRef.current === generation')
   && engine.includes('event.target.playVideo();'),
   'A native autoplay block must get one guarded retry and then stop with a visible error instead of spinning.');
-assert.ok(engine.includes('after 18 giây')
+assert.ok(engine.includes('sau 18 giây')
   && engine.includes('playerState.video.isLoading'),
   'A video that never reaches PLAYING must exit the infinite loading state with a track-scoped timeout.');
 assert.ok(engine.includes('errorCode === 153')
