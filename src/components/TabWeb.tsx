@@ -2901,8 +2901,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     if (next > 0) { videoLastAudibleVolumeRef.current = next; videoMutedRef.current = false; setVideoMuted(false); }
                     else { videoMutedRef.current = true; setVideoMuted(true); }
                     audioTaskManager.setUserMediaVolume(next);
-                  }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
-                  {savedVolume}%
+                  }} aria-label="Âm lượng riêng của video" className="vl-video-inline-volume w-10 accent-rose-500" />
+                  <span className="hidden sm:inline">{savedVolume}%</span>
                   </>
                   )}
                 </div>
