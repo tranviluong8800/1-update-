@@ -372,6 +372,7 @@ export interface ViLuongBridgePlugin {
     url: string; title: string; artist?: string; mimeType?: string; generation?: number;
   }) => Promise<{ ok: boolean; player?: string; sourceStaged?: boolean; sourceBytes?: number; sourceUri?: string; error?: string }>;
   pickLocalVideoFromStorage?: () => Promise<{ opened: boolean; cancelled?: boolean; title?: string; mimeType?: string; error?: string }>;
+  getAppLifecycleState?: () => Promise<{ appInForeground?: boolean; backgroundPlaybackServiceActive?: boolean }>;
   setWebViewMediaPlaybackActive?: (options: { playing: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
   getBrowserBackgroundMediaEnabled?: () => Promise<{ ok: boolean; enabled?: boolean }>;
   setBrowserBackgroundMediaEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
@@ -3036,6 +3037,16 @@ export async function nativeOpenVideoPlayer(options: {
     return started.ok ? { ok: true } : { ok: false, error: started.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+  }
+}
+
+export async function nativeIsAppInForeground(): Promise<boolean | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getAppLifecycleState) return null;
+  try {
+    const state = await ViLuongBridge.getAppLifecycleState();
+    return typeof state?.appInForeground === 'boolean' ? state.appInForeground : null;
+  } catch {
+    return null;
   }
 }
 
