@@ -508,6 +508,7 @@ export default function App() {
   const [salesSection, setSalesSection] = useState<'create' | 'customers' | 'inventory'>('create');
 
   const [showMiniBrowser, setShowMiniBrowser] = useState(true);
+  const [dedicatedPlayerRoute, setDedicatedPlayerRoute] = useState<'music' | 'oneplay' | null>(null);
   const [showWebMediaPlayer, setShowWebMediaPlayer] = useState(false);
   // Diagnostic isolation switch: disconnect both Assistant music and movie commands from all in-app player trees.
   const [assistantMediaSafeMode, setAssistantMediaSafeMode] = useState(false);
@@ -1473,10 +1474,32 @@ export default function App() {
     return true;
   };
 
+  const openDedicatedMediaPlayer = (kind: 'music' | 'oneplay') => {
+    setAssistantMediaSafeMode(false);
+    // Hide the native browser surface before bringing a player route to the foreground.
+    setShowMiniBrowser(false);
+    if (kind === 'oneplay') {
+      setVisitedTabs((prev) => (prev.includes('web') ? prev : [...prev, 'web']));
+      setShowWebMediaPlayer(true);
+    } else {
+      setShowWebMediaPlayer(false);
+    }
+    setDedicatedPlayerRoute(kind);
+  };
+
+  const closeDedicatedMediaPlayer = (kind: 'music' | 'oneplay') => {
+    setDedicatedPlayerRoute((current) => current === kind ? null : current);
+    if (kind === 'oneplay') setShowWebMediaPlayer(false);
+  };
+
   const handleSelectTab = (
     tabId: TabId,
     options?: { assistantMovieSession?: boolean }
   ) => {
+    if (dedicatedPlayerRoute && tabId !== activeTabRef.current) {
+      setDedicatedPlayerRoute(null);
+      if (dedicatedPlayerRoute === 'oneplay') setShowWebMediaPlayer(false);
+    }
     // Explicitly opening the Web tab restores the normal Web/player surfaces.
     if (tabId === 'web') setAssistantMediaSafeMode(false);
     if (tabId === 'customers') { setSalesSection('customers'); tabId = 'orders'; }
@@ -7797,6 +7820,7 @@ export default function App() {
               onSetWebMediaPlayerVisible={setShowWebMediaPlayer}
               assistantMediaSafeMode={assistantMediaSafeMode}
               onSetAssistantMediaSafeMode={setAssistantMediaSafeMode}
+              onOpenDedicatedMediaPlayer={openDedicatedMediaPlayer}
               onAddMessage={(msg) => setMessages((prev) => [...prev, msg])}
               onClearChat={() => setMessages([])}
               onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
@@ -7831,11 +7855,11 @@ export default function App() {
           </div>
         )}
 
-        {visitedTabs.includes('web') && (
+        {(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && (
           <div className={activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'} aria-hidden={activeTab !== 'web' || assistantMediaSafeMode}>
             <MediaPlaybackErrorBoundary>
             <TabWeb
-              isTabActive={activeTab === 'web'}
+              isTabActive={activeTab === 'web' || dedicatedPlayerRoute === 'oneplay'}
               assistantMediaSafeMode={assistantMediaSafeMode}
               showMiniBrowser={showMiniBrowser}
               onOpenMiniBrowser={(q) => {
@@ -7858,7 +7882,9 @@ export default function App() {
               miniBrowserRef={miniBrowserRef}
               activeEmbed={activeEmbed}
               onSetActiveEmbed={setActiveEmbed}
-              showMediaPlayer={showWebMediaPlayer}
+              showMediaPlayer={dedicatedPlayerRoute === 'oneplay' || (activeTab === 'web' && showWebMediaPlayer)}
+              standalonePlayerMode={dedicatedPlayerRoute === 'oneplay'}
+              onCloseStandalonePlayer={() => closeDedicatedMediaPlayer('oneplay')}
               bottomNavHidden={bottomNavAutoHidden}
               assistantMovieSessionActive={assistantMovieSessionRevision >= 0 && Boolean(assistantMovieSessionRef.current)}
               onUserScroll={handleBottomNavContentScroll}
@@ -8635,6 +8661,8 @@ export default function App() {
           <LiquidMediaPlayer
             activeTab={activeTab}
             onNavigateToTab={handleSelectTab}
+            musicScreenOpen={dedicatedPlayerRoute === 'music'}
+            onCloseMusicScreen={() => closeDedicatedMediaPlayer('music')}
           />
         </MediaPlaybackErrorBoundary>
       </div>
