@@ -1120,6 +1120,7 @@ export default function App() {
   activeTabRef.current = activeTab;
   // Assistant-launched movie navigation is a scoped session, not a generic browser-history entry.
   const assistantMovieSessionRef = useRef<{ sourceTab: TabId; startedAt: number } | null>(null);
+  const [assistantMovieSessionRevision, setAssistantMovieSessionRevision] = useState(0);
   const tabHistoryRef = useRef<TabId[]>([]);
   const lastBackPressTimeRef = useRef<number>(0);
   const backStateRef = useRef({
@@ -1463,6 +1464,7 @@ export default function App() {
     const session = assistantMovieSessionRef.current;
     if (!session) return false;
     assistantMovieSessionRef.current = null;
+    setAssistantMovieSessionRevision((revision) => revision + 1);
     // Tear down every Web-tab surface that can leave an invisible hit target behind.
     setActiveEmbed(null);
     setShowMiniBrowser(false);
@@ -1483,10 +1485,14 @@ export default function App() {
     setSessionTabRestored(true);
     showBottomNavTemporarily();
     const prevTab = activeTabRef.current;
-    if (options?.assistantMovieSession && prevTab === 'assistant' && tabId === 'web') {
-      assistantMovieSessionRef.current = { sourceTab: prevTab, startedAt: Date.now() };
-    } else if (tabId !== 'web') {
+    if (options?.assistantMovieSession && tabId === 'web') {
+      // The assistant can be invoked from its floating bubble while any tab is active.
+      const sourceTab = assistantMovieSessionRef.current?.sourceTab || prevTab;
+      assistantMovieSessionRef.current = { sourceTab, startedAt: Date.now() };
+      setAssistantMovieSessionRevision((revision) => revision + 1);
+    } else if (tabId !== 'web' && assistantMovieSessionRef.current) {
       assistantMovieSessionRef.current = null;
+      setAssistantMovieSessionRevision((revision) => revision + 1);
     }
     if (tabId !== prevTab) {
       // A movie launched from the Assistant owns a dedicated return path.
@@ -7854,7 +7860,7 @@ export default function App() {
               onSetActiveEmbed={setActiveEmbed}
               showMediaPlayer={showWebMediaPlayer}
               bottomNavHidden={bottomNavAutoHidden}
-              assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
+              assistantMovieSessionActive={assistantMovieSessionRevision >= 0 && Boolean(assistantMovieSessionRef.current)}
               onUserScroll={handleBottomNavContentScroll}
               onContentSwipe={handleBottomNavVerticalSwipe}
               onBrowserFullScreenChange={setWebBrowserFullScreen}

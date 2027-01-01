@@ -27,6 +27,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
   const forcePlayOnRetryRef = useRef(false);
+  const autoplayRetryTimersRef = useRef<Set<number>>(new Set());
+  const clearAutoplayRetryTimers = () => {
+    autoplayRetryTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    autoplayRetryTimersRef.current.clear();
+  };
   const pendingPlaybackCommandRef = useRef<'play' | 'pause' | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
@@ -52,6 +57,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
 
   const stopEngine = () => {
     lifecycleResumeGenerationRef.current += 1;
+    clearAutoplayRetryTimers();
     if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(false);
     pauseRequestedByInterruptRef.current = false;
     pauseRequestedByCommandRef.current = false;
@@ -101,6 +107,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     // paused snapshot or pending Pause command for that new Play request.
     if (observedEngineGenerationRef.current !== playerState.video.engineGeneration) {
       observedEngineGenerationRef.current = playerState.video.engineGeneration;
+      forcePlayOnRetryRef.current = true;
+      clearAutoplayRetryTimers();
       pendingPlaybackCommandRef.current = null;
       pauseRequestedByInterruptRef.current = false;
       pauseRequestedByUserRef.current = false;
@@ -458,20 +466,40 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   // A fresh track generation is an explicit Assistant/user Play request.
                   // Wait until Android confirms the main WebView gesture gate and FGS
                   // request before sending playVideo; fire-and-forget races Chromium.
+                  const shouldCancelAutoplay = () => cancelled
+                    || playerRef.current !== event.target
+                    || !readyRef.current
+                    || pauseRequestedByUserRef.current
+                    || pauseRequestedByInterruptRef.current
+                    || pauseRequestedByCommandRef.current
+                    || pendingPlaybackCommandRef.current === 'pause';
                   const startPlayback = () => {
-                    if (cancelled || playerRef.current !== event.target || !readyRef.current) return;
-                    try { event.target.playVideo(); }
-                    catch (error) { reportMediaPlaybackError(error, 'useVideoPlayerEngine.onReady.play'); }
+                    if (shouldCancelAutoplay()) return;
+                    try {
+                      if (event.target.getPlayerState() !== 1) event.target.playVideo();
+                    } catch (error) {
+                      reportMediaPlaybackError(error, 'useVideoPlayerEngine.onReady.play');
+                    }
+                  };
+                  const startPlaybackWithRetries = () => {
+                    startPlayback();
+                    [350, 900, 1700].forEach((delay) => {
+                      const timer = window.setTimeout(() => {
+                        autoplayRetryTimersRef.current.delete(timer);
+                        startPlayback();
+                      }, delay);
+                      autoplayRetryTimersRef.current.add(timer);
+                    });
                   };
                   if (isNativeAndroid() && singleWebViewYouTube) {
                     void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
-                      if (ready) startPlayback();
+                      if (ready) startPlaybackWithRetries();
                       else _updateChannelTelemetry('video', {
                         isPlaying: false, isLoading: false,
                         errorMessage: 'Android chưa sẵn sàng giữ phiên phát video trong nền.',
                       });
                     });
-                  } else startPlayback();
+                  } else startPlaybackWithRetries();
                 } else {
                   event.target.pauseVideo();
                 }
@@ -486,6 +514,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (cancelled || playerRef.current !== event.target) return;
               try {
               if (event.data === 1) {
+                clearAutoplayRetryTimers();
                 lifecycleResumeGenerationRef.current += 1;
                 if (isNativeAndroid() && singleWebViewYouTube) {
                   void nativeSetWebViewMediaPlaybackActive(true);
@@ -777,6 +806,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       return;
     }
     if (command.type === 'play' || command.type === 'pause') {
+      if (command.type === 'pause') clearAutoplayRetryTimers();
       pendingPlaybackCommandRef.current = command.type;
       audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
       if (!playerRef.current || !readyRef.current) return;

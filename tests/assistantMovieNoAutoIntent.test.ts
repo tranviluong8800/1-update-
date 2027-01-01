@@ -8,6 +8,7 @@ const store = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 const player = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
+const appNavigation = readFileSync('src/App.tsx', 'utf8');
 
 assert.ok(assistant.includes('const runAssistantMediaRequest = async'), 'A single assistant media request handler must exist.');
 const start = assistant.indexOf('const runAssistantMediaRequest = async');
@@ -22,6 +23,12 @@ assert.ok(flow.includes('fallbackOptions'), 'If no playable source is found, ass
 assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media playback must not leave the mini browser covering the in-app player.');
 assert.ok(flow.includes("onNavigateTab('web')"), 'Assistant must navigate to the Web tab for music and video.');
 assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Movie commands must enter the dedicated assistant-to-Web playback session.');
+assert.ok(appNavigation.includes("if (options?.assistantMovieSession && tabId === 'web')"),
+  'Assistant movie sessions must be created from any source tab.');
+assert.ok(appNavigation.includes('setAssistantMovieSessionRevision((revision) => revision + 1)'),
+  'Assistant movie navigation must refresh TabWeb even when Web is already active.');
+assert.ok(appNavigation.includes('assistantMovieSessionRevision >= 0 && Boolean(assistantMovieSessionRef.current)'),
+  'TabWeb must receive the active assistant movie-session flag.');
 assert.ok(lookup.includes('async function searchYouTubeFirst('), 'Movie requests must resolve YouTube before archive/backend fallback sources.');
 assert.ok(lookup.includes('const youtubeItems = await searchYouTubeFirst(query, kind, limit);'), 'Movie requests must obtain an embeddable YouTube result before starting playback.');
 assert.ok(lookup.includes("kind === 'movie' ? 6500 : 10000"), 'Movie search must use a bounded 6.5-second YouTube API timeout.');
@@ -40,4 +47,8 @@ assert.ok(web.includes('VideoPlayerSurface'), 'The existing video surface must r
 assert.ok(engine.includes('nativeOpenVideoPlayer'), 'Native video playback from local files must remain available.');
 assert.ok(player.includes('<audio ref={audioRef}'), 'The shared media engine must mount the browser audio element it controls.');
 assert.ok(player.includes('ref={ytHostRef}'), 'The shared media engine must mount the visible YouTube iframe host it controls.');
+assert.ok(engine.includes('forcePlayOnRetryRef.current = true')
+  && engine.includes('startPlaybackWithRetries')
+  && engine.includes('event.target.playVideo()'),
+  'A fresh Assistant movie request must autoplay after YouTube IFrame readiness.');
 console.log('Assistant media YouTube handoff regression: all assertions passed.');
