@@ -15,7 +15,7 @@ const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf
 const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 
-assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
+assert.ok(app.includes('app-main-scroll-region relative isolate flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
 assert.ok(!app.includes('app-main-scroll-region-nav-hidden'),
   'Hiding the bottom navigation must not resize the shared scroll viewport during a gesture.');
