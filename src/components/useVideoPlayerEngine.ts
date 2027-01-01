@@ -333,6 +333,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       },
       resumeFromInterrupt: () => {
         if (!playerRef.current || !readyRef.current) return;
+        if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(true);
         try { pauseRequestedByInterruptRef.current = false; playerRef.current.playVideo(); } catch { /* Ignore. */ }
       },
       applyEffectiveVolume: applyVolume,
@@ -422,6 +423,12 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 if (pendingPlaybackCommand === 'pause') {
                   event.target.pauseVideo();
                 } else if (pendingPlaybackCommand === 'play' || resumeSnapshot?.wasPlaying || forcePlayAfterRetry || !resumeSnapshot) {
+                  // Start the native keep-alive and remove WebView's gesture gate
+                  // before asking the iframe to play; waiting for PLAYING arrives too late
+                  // if Home/lock-screen happens immediately after the tap.
+                  if (isNativeAndroid() && singleWebViewYouTube) {
+                    void nativeSetWebViewMediaPlaybackActive(true);
+                  }
                   event.target.playVideo();
                 } else {
                   event.target.pauseVideo();
@@ -549,6 +556,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 audioTaskManager.notifyMediaPlaybackState(false, false);
                 const current = getMediaPlayerState().video;
                 if (repeatCurrentVideo && playerRef.current) {
+                  if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(true);
                   playerRef.current.seekTo(0, true);
                   playerRef.current.playVideo();
                   _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, currentTimeSec: 0, endedAtMs: null });
@@ -715,6 +723,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         lifecycleResumeGenerationRef.current += 1;
         pauseRequestedByUserRef.current = false;
         pauseRequestedByCommandRef.current = false;
+        if (isNativeAndroid() && singleWebViewYouTube) void nativeSetWebViewMediaPlaybackActive(true);
         try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
       } else {
         lifecycleResumeGenerationRef.current += 1;
