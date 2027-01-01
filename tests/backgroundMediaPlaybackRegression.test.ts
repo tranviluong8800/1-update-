@@ -8,6 +8,9 @@ const music = readFileSync('android/app/src/main/java/com/viluong/ai/business/Na
 const video = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlaybackService.java', 'utf8');
 const videoActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 const instrumentedPlayback = readFileSync('android/app/src/androidTest/java/com/viluong/ai/business/NativeMedia3PlaybackInstrumentedTest.java', 'utf8');
+const nativeYouTube = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java', 'utf8');
+const bridge = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
+
 
 for (const permission of [
   'android.permission.FOREGROUND_SERVICE',
@@ -87,5 +90,27 @@ assert.ok(webKeepAlive.includes('PowerManager.PARTIAL_WAKE_LOCK'),
   'WebView media must hold a partial wake lock while its keep-alive service is active.');
 assert.ok(webKeepAlive.includes('PAUSE_GRACE_MS'),
   'WebView media must retain its short pause grace to avoid stopping during lifecycle transitions.');
+
+// The same foreground service is shared by three independent WebView owners.
+// Releasing one owner's pause lease must never stop another owner's media.
+assert.ok(webKeepAlive.includes('Set<String> activeOwners')
+  && webKeepAlive.includes('activeOwners.remove(owner)')
+  && webKeepAlive.includes('stopIfNoOwnersRemain()'),
+  'The keep-alive service must stop only after the final WebView owner releases its lease.');
+assert.ok(webKeepAlive.includes('isOwnerActive(String owner)')
+  && webKeepAlive.includes('currentOwnerGeneration(String owner)')
+  && webKeepAlive.includes('generation != currentOwnerGeneration(owner)'),
+  'Owner-scoped lease state must reject stale stop/start requests and expose per-owner activity.');
+assert.ok(bridge.includes('startIntent(context, "main-webview")')
+  && bridge.includes('requestStopAfterGrace("main-webview")'),
+  'The main Capacitor WebView must acquire and release only its own keep-alive lease.');
+assert.ok(nativeYouTube.includes('startIntent(app, "native-youtube")')
+  && nativeYouTube.includes('requestStopAfterGrace("native-youtube")'),
+  'The legacy native YouTube WebView must acquire and release only its own keep-alive lease.');
+assert.ok(browser.includes('startIntent(app, "embedded-browser")')
+  && browser.includes('requestStopAfterGrace("embedded-browser")')
+  && browser.includes('isOwnerActive("embedded-browser")'),
+  'The embedded browser must acquire, query and release only its own keep-alive lease.');
+
 
 console.log('Background media playback regression: permissions, Media3 music/video, WebView lifecycle and keep-alive passed.');
