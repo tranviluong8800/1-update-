@@ -923,14 +923,18 @@ export function appendVideoQueue(items: MediaTrackItem[]): number {
   const existingYoutubeIds = new Set(
     state.video.queue.map((item) => item.youtubeVideoId).filter((id): id is string => Boolean(id))
   );
-  const additions = items
-    .filter((item) =>
-      item.playableInApp
-      && !item.isSearchOnly
-      && !existingIds.has(item.id)
-      && (!item.youtubeVideoId || !existingYoutubeIds.has(item.youtubeVideoId))
-    )
-    .map((item) => ({ ...item, kind: 'movie' as const }));
+  const additions: MediaTrackItem[] = [];
+  for (const item of items) {
+    if (!item.playableInApp || item.isSearchOnly || !item.id) continue;
+    if (existingIds.has(item.id)) continue;
+    if (item.youtubeVideoId && existingYoutubeIds.has(item.youtubeVideoId)) continue;
+
+    // Update the sets immediately so duplicates inside the same response page
+    // are rejected as well as duplicates already present in the queue.
+    existingIds.add(item.id);
+    if (item.youtubeVideoId) existingYoutubeIds.add(item.youtubeVideoId);
+    additions.push({ ...item, kind: 'movie' });
+  }
   if (additions.length === 0) return 0;
   const nextVideo: MediaChannelState = {
     ...state.video,
