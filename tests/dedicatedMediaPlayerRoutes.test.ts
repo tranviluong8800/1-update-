@@ -106,3 +106,17 @@ assert.ok(onePlay.includes('Video liên quan') && onePlay.includes('relatedVideo
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer') && store.includes("emitCommand({ target: 'video'"), 'The existing video engine and shared video controls remain the playback owners.');
 
 console.log('Dedicated Music and OnePlay routes, manual fullscreen, and preserved Media3/MediaSession contracts passed.');
+
+
+// Cross-app video overlay uses the existing FloatingBubbleService only for local Media3 files.
+const nativeBridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const bridgePlugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
+const floatingService = readFileSync('android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java', 'utf8');
+assert.ok(onePlay.includes('nativeShowVideoOverlay()'), 'Local Media3 video must use the shared native Liquid Glass overlay.');
+assert.ok(onePlay.includes("currentTrack?.id.startsWith('local-video-')"), 'Only the local Media3 video session may attach to the native overlay controller.');
+assert.ok(onePlay.includes('nativeEnterVideoPictureInPicture(false)'), 'YouTube/WebView playback must remain on Android system PiP rather than attempting to re-parent a WebView.');
+assert.ok(nativeBridge.includes('showNativeVideoOverlay?:') && nativeBridge.includes('export async function nativeShowVideoOverlay'), 'The Capacitor bridge must expose the native overlay action.');
+assert.ok(nativeBridge.includes('ViLuongBridge.isOverlayPermissionGranted()') && nativeBridge.includes('ViLuongBridge.requestOverlayPermission()'), 'The native overlay action must check and request Android draw-over-apps permission before showing.');
+assert.ok(bridgePlugin.includes('public void showNativeVideoOverlay(PluginCall call)') && bridgePlugin.includes('FloatingBubbleService.showVideoOverlay(context)'), 'The bridge must show the existing service overlay, not create a second service.');
+assert.ok(floatingService.includes('TYPE_APPLICATION_OVERLAY') && floatingService.includes('new ComponentName(this, NativeVideoPlaybackService.class)'), 'The overlay must use Android application-overlay windows and the existing shared local Media3 session.');
+assert.ok(!bridgePlugin.includes('startService(new Intent(context, NewVideoOverlayService.class))'), 'No duplicate video overlay service may be introduced.');
