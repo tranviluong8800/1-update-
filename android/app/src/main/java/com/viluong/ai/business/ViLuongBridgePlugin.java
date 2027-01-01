@@ -294,6 +294,60 @@ public class ViLuongBridgePlugin extends Plugin {
     public static boolean isAppInForeground() {
         return appInForeground && getLiveBridgeInstance() != null;
     }
+    private static final String LOCAL_VIDEO_PREFS = "vl_pending_local_video";
+    private static final String LOCAL_VIDEO_URI = "uri";
+    private static final String LOCAL_VIDEO_TITLE = "title";
+    private static final String LOCAL_VIDEO_MIME = "mimeType";
+
+    /** Persist an Android Gallery/Files URI until the Web player can consume it. */
+    public static void storePendingLocalVideo(Context context, Intent incoming) {
+        if (context == null || incoming == null) return;
+        String action = incoming.getAction();
+        if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) return;
+        Uri uri = incoming.getData();
+        if (uri == null && Intent.ACTION_SEND.equals(action)) {
+            try {
+                if (Build.VERSION.SDK_INT >= 33) uri = incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+                else {
+                    //noinspection deprecation
+                    uri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                }
+            } catch (Throwable ignored) { }
+        }
+        if (uri == null && incoming.getClipData() != null && incoming.getClipData().getItemCount() > 0) {
+            uri = incoming.getClipData().getItemAt(0).getUri();
+        }
+        if (uri == null) return;
+        String scheme = uri.getScheme();
+        if (!("content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme))) return;
+        int grantFlags = incoming.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        if ((incoming.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0
+                && grantFlags != 0 && "content".equalsIgnoreCase(scheme)) {
+            try { context.getContentResolver().takePersistableUriPermission(uri, grantFlags); }
+            catch (Throwable ignored) { }
+        }
+        String mime = incoming.getType();
+        if (mime == null || mime.trim().isEmpty()) {
+            try { mime = context.getContentResolver().getType(uri); } catch (Throwable ignored) { }
+        }
+        String title = uri.getLastPathSegment();
+        if (title == null || title.trim().isEmpty()) title = "Video từ bộ nhớ máy";
+        SharedPreferences prefs = context.getSharedPreferences(LOCAL_VIDEO_PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putString(LOCAL_VIDEO_URI, uri.toString())
+                .putString(LOCAL_VIDEO_TITLE, title)
+                .putString(LOCAL_VIDEO_MIME, mime == null ? "video/*" : mime)
+                .apply();
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst != null) {
+            JSObject data = new JSObject();
+            data.put("uri", uri.toString());
+            data.put("title", title);
+            data.put("mimeType", mime == null ? "video/*" : mime);
+            try { inst.notifyListeners("incomingLocalVideo", data, true); }
+            catch (Throwable error) { Log.w(TAG, "Could not publish incoming local video", error); }
+        }
+    }
+
 
     @Override
     public void load() {
@@ -854,6 +908,21 @@ public class ViLuongBridgePlugin extends Plugin {
             data.put("timestamp", System.currentTimeMillis());
             inst.notifyListeners("quickSettingsFeatureStateChanged", data, true);
         } catch (Throwable ignored) { }
+    }
+
+    @PluginMethod
+    public void consumePendingLocalVideo(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(LOCAL_VIDEO_PREFS, Context.MODE_PRIVATE);
+        String uri = prefs.getString(LOCAL_VIDEO_URI, "");
+        String title = prefs.getString(LOCAL_VIDEO_TITLE, "Video từ bộ nhớ máy");
+        String mimeType = prefs.getString(LOCAL_VIDEO_MIME, "video/*");
+        prefs.edit().remove(LOCAL_VIDEO_URI).remove(LOCAL_VIDEO_TITLE).remove(LOCAL_VIDEO_MIME).apply();
+        JSObject result = new JSObject();
+        result.put("available", uri != null && !uri.trim().isEmpty());
+        result.put("uri", uri == null ? "" : uri);
+        result.put("title", title == null ? "Video từ bộ nhớ máy" : title);
+        result.put("mimeType", mimeType == null ? "video/*" : mimeType);
+        call.resolve(result);
     }
 
     @PluginMethod
