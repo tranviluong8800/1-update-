@@ -707,7 +707,36 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       } else {
         lifecycleResumeGenerationRef.current += 1;
         pauseRequestedByUserRef.current = Boolean(command.byUser);
-        try { playerRef.current.pauseVideo(); _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); } catch { pauseRequestedByUserRef.current = false; /* Ignore. */ }
+        try {
+          playerRef.current.pauseVideo();
+          _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
+          // Do not depend on a second IFrame PAUSED event: after an Android lifecycle
+          // pause the player may already report PAUSED, so an explicit user/interrupt
+          // pause can be deduplicated by YouTube. Publish the commanded pause natively.
+          if (isNativeAndroid() && singleWebViewYouTube) {
+            void nativeSetWebViewMediaPlaybackActive(false);
+            const current = getMediaPlayerState().video;
+            let position = current.currentTimeSec || 0;
+            let duration = current.durationSec || 0;
+            try {
+              position = Math.max(0, Number(playerRef.current.getCurrentTime()) || position);
+              duration = Math.max(0, Number(playerRef.current.getDuration()) || duration);
+            } catch { /* Keep the last known player position. */ }
+            void nativeUpdateMediaSession({
+              title: current.currentTrack?.title || 'YouTube',
+              artist: current.currentTrack?.artist || 'VĨ LƯƠNG BUSINESS',
+              channel: 'video',
+              playing: false,
+              positionMs: Math.round(position * 1000),
+              durationMs: Math.round(duration * 1000),
+              hasNext: current.currentIndex < current.queue.length - 1,
+              hasPrevious: current.currentIndex > 0,
+            });
+          }
+        } catch {
+          pauseRequestedByUserRef.current = false;
+          /* Ignore. */
+        }
       }
     } else if (!playerRef.current || !readyRef.current) return;
     else if (command.type === 'seek') {
