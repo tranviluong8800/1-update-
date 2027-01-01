@@ -21,7 +21,11 @@ assert.match(voice, /recognition\.onend = \(\) => \{[\s\S]*?startRecognition\(\)
   'A platform recognition segment ending must restart capture, not finalize the order.');
 assert.match(voice, /void handleAiParseText\(transcript\)/,
   'The complete transcript must be parsed once after the dictation session finishes.');
-assert.doesNotMatch(voice, /handleAiParseText\(transcript\);[\s\S]*?recognition\.onresult/,
+const resultHandlerStart = voice.indexOf('recognition.onresult =');
+const resultHandlerEnd = voice.indexOf('recognition.onerror =', resultHandlerStart);
+const resultHandler = voice.slice(resultHandlerStart, resultHandlerEnd);
+assert.ok(resultHandlerStart >= 0 && resultHandlerEnd > resultHandlerStart, 'Recognition result handler must exist.');
+assert.doesNotMatch(resultHandler, /handleAiParseText\\(/,
   'Intermediate recognition results must not trigger order analysis.');
 
 console.log('Voice order continuous dictation regression: all assertions passed.');
