@@ -146,6 +146,11 @@ public final class LocalVideoSourceResolver {
             // Retry through an explicit file descriptor. Some OEM providers expose
             // a descriptor but fail the higher-level openInputStream wrapper.
             if (!target.delete()) Log.w(TAG, "Could not remove partial input-stream copy.");
+        } catch (SecurityException error) {
+            // Gallery providers on vendor ROMs sometimes deny the stream wrapper
+            // while still allowing a descriptor for the same granted document URI.
+            streamFailure = new IOException("Content provider denied openInputStream access.", error);
+            if (!target.delete()) Log.w(TAG, "Could not remove partial input-stream copy.");
         }
 
         try (ParcelFileDescriptor descriptor = resolver.openFileDescriptor(source, "r")) {
