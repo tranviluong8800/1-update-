@@ -13,8 +13,10 @@ assert.ok(tabWeb.includes('data-vl-oneplay-ui="true"'));
 assert.ok(tabWeb.includes('data-vl-oneplay-controls="true"'));
 assert.ok(tabWeb.includes('Popup One Play') && tabWeb.includes('Trình phát One Play trong tab Web'));
 assert.ok(tabWeb.includes('Lùi 10 giây') && tabWeb.includes('Tiến 10 giây'));
-assert.ok(tabWeb.includes('TỐC ĐỘ PHÁT') && tabWeb.includes('applyVideoPlaybackRate'),
-  'One Play speed selection must be available in the normal Web-tab player, not only fullscreen.');
+assert.ok(tabWeb.includes('aria-label="Chọn tốc độ phát"')
+  && tabWeb.includes('title="Tốc độ phát"')
+  && tabWeb.includes('applyVideoPlaybackRate'),
+  'The normal Web-tab player must expose an accessible speed selector wired to the shared playback-rate action.');
 assert.ok(tabWeb.includes('VideoPlayerSurface'));
 
 assert.ok(tabWeb.includes('Vuốt xuống để thu gọn video'),
