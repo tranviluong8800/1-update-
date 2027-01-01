@@ -24,6 +24,9 @@ import androidx.media3.session.MediaSessionService;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -340,13 +343,13 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             + " host=" + sourceUri.getHost()
             + " mimeType=" + (mimeType == null || mimeType.trim().isEmpty() ? "auto" : mimeType.trim()));
         if ("content".equalsIgnoreCase(sourceUri.getScheme())) {
-            try (android.os.ParcelFileDescriptor descriptor =
-                    getContentResolver().openFileDescriptor(sourceUri, "r")) {
-                Log.i(TAG, "MEDIA3_DIAG content_uri_readable=" + (descriptor != null));
-            } catch (Throwable accessError) {
-                Log.e(TAG, "MEDIA3_DIAG content_uri_readable=false", accessError);
-                throw new SecurityException("Media3 service cannot read the supplied content URI.", accessError);
-            }
+            // SAF/Gallery providers can expose virtual or pipe-backed documents that
+            // openFileDescriptor/Media3 cannot reliably seek. Stage the granted stream
+            // into app-private cache, then let Media3 read a normal seekable local file.
+            File stagedFile = stageContentUriForPlayback(sourceUri);
+            sourceUri = Uri.fromFile(stagedFile);
+            Log.i(TAG, "MEDIA3_DIAG content_uri_staged bytes=" + stagedFile.length()
+                + " cacheFileReady=" + stagedFile.isFile());
         }
 
         JSONObject item = new JSONObject();
@@ -374,6 +377,50 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         List<MediaItem> items = new ArrayList<>();
         items.add(mediaItem.build());
         replaceQueue(singleQueue, items, 0, "video", true);
+    }
+
+    private File stageContentUriForPlayback(Uri sourceUri) throws Exception {
+        File cacheDir = new File(getCacheDir(), "incoming-videos");
+        if (!cacheDir.exists() && !cacheDir.mkdirs()) {
+            throw new java.io.IOException("Cannot create private video cache directory.");
+        }
+
+        String suffix = ".media";
+        String displayName = sourceUri.getLastPathSegment();
+        if (displayName != null) {
+            int dot = displayName.lastIndexOf('.');
+            if (dot >= 0 && dot < displayName.length() - 1) {
+                String candidate = displayName.substring(dot);
+                if (candidate.matches("\\.[A-Za-z0-9]{1,8}")) suffix = candidate;
+            }
+        }
+        File staged = File.createTempFile("vl-video-", suffix, cacheDir);
+        long totalBytes = 0L;
+        byte[] buffer = new byte[64 * 1024];
+        try (InputStream input = getContentResolver().openInputStream(sourceUri)) {
+            if (input == null) throw new java.io.IOException("Content provider returned an empty video stream.");
+            try (FileOutputStream output = new FileOutputStream(staged)) {
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    totalBytes += count;
+                }
+                output.flush();
+                output.getFD().sync();
+            }
+        } catch (Throwable error) {
+            // Do not leave a partial file that could be mistaken for a valid video.
+            //noinspection ResultOfMethodCallIgnored
+            staged.delete();
+            throw error;
+        }
+        if (totalBytes <= 0L) {
+            //noinspection ResultOfMethodCallIgnored
+            staged.delete();
+            throw new java.io.IOException("The selected video file is empty or unreadable.");
+        }
+        Log.i(TAG, "MEDIA3_DIAG content_copy_complete bytes=" + totalBytes);
+        return staged;
     }
 
     private void replaceQueue(JSONArray newQueue, List<MediaItem> mediaItems,
