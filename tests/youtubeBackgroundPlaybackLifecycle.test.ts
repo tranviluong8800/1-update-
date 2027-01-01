@@ -50,6 +50,18 @@ assert.match(pauseHandler,
   'A PAUSED event that arrives before Activity.onPause must be rechecked after the lifecycle transition instead of being committed immediately');
 assert.ok(source.includes('const lifecycleResumeGenerationRef = useRef(0);'),
   'Delayed lifecycle recovery must carry a generation token');
+assert.ok(source.includes('engineGeneration: number;')
+  && source.includes('storedSnapshot.engineGeneration !== playerState.video.engineGeneration'),
+  'A new video request must discard the previous same-video paused snapshot so Assistant auto-play is not suppressed');
+assert.ok(source.includes('observedEngineGenerationRef.current !== playerState.video.engineGeneration')
+  && source.includes('pendingPlaybackCommandRef.current = null;'),
+  'A fresh engine generation must clear stale pending Pause commands from an earlier session');
+assert.match(source,
+  /nativeSetWebViewMediaPlaybackActive\(true\)\.then\(\(ready\) => \{[\s\S]*?if \(ready\) startPlayback\(\)/,
+  'The first Play request must wait for the confirmed native WebView media-policy handshake before calling playVideo');
+assert.match(source,
+  /const currentTimeSec = Math\.floor\(rawPosition\);[\s\S]*?\}, 1000\)/,
+  'The progress UI must publish stable whole-second positions at a one-second cadence instead of frequent fractional updates');
 assert.ok(pauseHandler.includes('lifecycleResumeGenerationRef.current !== pauseGeneration'),
   'A delayed background resume must be cancelled when a newer player state or user command supersedes it');
 assert.ok(source.includes('lifecycleResumeGenerationRef.current += 1;'),
@@ -102,11 +114,13 @@ const interruptResumeEnd = source.indexOf("playerRef.current.playVideo();", inte
 assert.ok(interruptResumeStart >= 0 && source.slice(interruptResumeStart, interruptResumeEnd).includes('nativeSetWebViewMediaPlaybackActive(true)'),
   'The main iframe controller resumed after an Assistant/AudioFocus interruption must restore its keep-alive before playVideo');
 
-assert.ok(keepAliveMethod.includes('applyMainWebViewMediaGesturePolicy(playing)'),
-  'A user-started main-WebView YouTube session must disable WebView autoplay gesture gating before Android backgrounds it');
+assert.ok(keepAliveMethod.includes('applyMainWebViewMediaGesturePolicy(playing, gesturePolicyApplied ->')
+  && keepAliveMethod.includes('if (playing && !gesturePolicyApplied)')
+  && keepAliveMethod.includes('call.resolve(result)'),
+  'The native bridge must resolve only after the main WebView gesture policy has been applied and the keep-alive service request has been accepted');
 assert.match(bridge,
-  /private void applyMainWebViewMediaGesturePolicy\(boolean allowBackgroundResume\)[\s\S]*?setMediaPlaybackRequiresUserGesture\(!allowBackgroundResume\)/,
-  'The native bridge must toggle the actual Capacitor WebView gesture gate using the playback session state');
+  /private void applyMainWebViewMediaGesturePolicy\([\s\S]*?boolean allowBackgroundResume,[\s\S]*?setMediaPlaybackRequiresUserGesture\(!allowBackgroundResume\)[\s\S]*?onApplied\.accept\(applied\)/,
+  'The native bridge must toggle the actual Capacitor WebView gesture gate and notify JavaScript only after the UI-thread update completes');
 assert.match(activityPause,
   /applyMainWebViewMediaGesturePolicy\(true\);[\s\S]*?appWebView\.onResume\(\)/,
   'MainActivity must reassert the gesture policy before resuming Chromium during an active user-started media session');
