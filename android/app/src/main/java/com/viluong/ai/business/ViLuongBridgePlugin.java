@@ -1794,6 +1794,126 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
+    /**
+     * Opens the Android Storage Access Framework picker for a local video.
+     * The picker grants this app access to only the selected document; no
+     * broad READ_MEDIA_VIDEO permission is required.
+     */
+    @PluginMethod
+    public void pickLocalVideoFromStorage(PluginCall call) {
+        try {
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("video/*");
+            picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(call, picker, "localVideoDocumentPicked");
+        } catch (ActivityNotFoundException error) {
+            JSObject result = new JSObject();
+            result.put("opened", false);
+            result.put("error", "Thiết bị không có trình chọn tệp để mở video.");
+            call.resolve(result);
+        } catch (Throwable error) {
+            JSObject result = new JSObject();
+            result.put("opened", false);
+            result.put("error", error.getMessage() == null
+                ? "Không mở được bộ chọn video trong bộ nhớ máy." : error.getMessage());
+            call.resolve(result);
+        }
+    }
+
+    @ActivityCallback
+    private void localVideoDocumentPicked(PluginCall call, ActivityResult activityResult) {
+        if (call == null) return;
+        JSObject result = new JSObject();
+        result.put("opened", false);
+        Intent returned = activityResult == null ? null : activityResult.getData();
+        if (activityResult == null || activityResult.getResultCode() != Activity.RESULT_OK
+                || returned == null) {
+            result.put("cancelled", true);
+            call.resolve(result);
+            return;
+        }
+
+        Uri selectedUri = returned.getData();
+        if (selectedUri == null && returned.getClipData() != null
+                && returned.getClipData().getItemCount() > 0) {
+            selectedUri = returned.getClipData().getItemAt(0).getUri();
+        }
+        if (selectedUri == null) {
+            result.put("error", "Bộ chọn tệp không trả về URI video.");
+            call.resolve(result);
+            return;
+        }
+
+        String scheme = selectedUri.getScheme();
+        if (!"content".equalsIgnoreCase(scheme) && !"file".equalsIgnoreCase(scheme)) {
+            result.put("error", "Bộ chọn trả về đường dẫn video không hợp lệ.");
+            call.resolve(result);
+            return;
+        }
+
+        try {
+            int readFlags = returned.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            if ("content".equalsIgnoreCase(scheme) && readFlags != 0
+                    && (returned.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+                try {
+                    getContext().getContentResolver().takePersistableUriPermission(
+                        selectedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException persistError) {
+                    // A temporary read grant is sufficient for the immediate playback.
+                    Log.w(TAG, "Selected video grant is temporary; continuing with activity grant.", persistError);
+                }
+            }
+
+            String mimeType = returned.getType();
+            if (mimeType == null || mimeType.trim().isEmpty()
+                    || "application/octet-stream".equalsIgnoreCase(mimeType.trim())) {
+                mimeType = getContext().getContentResolver().getType(selectedUri);
+            }
+            String title = selectedUri.getLastPathSegment();
+            try (Cursor cursor = getContext().getContentResolver().query(
+                    selectedUri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME},
+                    null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                    if (nameIndex >= 0) {
+                        String displayName = cursor.getString(nameIndex);
+                        if (displayName != null && !displayName.trim().isEmpty()) title = displayName.trim();
+                    }
+                }
+            }
+
+            Activity activity = getActivity();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                result.put("error", "Màn hình ứng dụng đã đóng trước khi mở video.");
+                call.resolve(result);
+                return;
+            }
+            Intent playerIntent = new Intent(activity, NativeVideoPlayerActivity.class);
+            playerIntent.setAction(Intent.ACTION_VIEW);
+            playerIntent.setDataAndType(selectedUri,
+                mimeType == null || mimeType.trim().isEmpty() ? "video/*" : mimeType.trim());
+            playerIntent.setClipData(ClipData.newRawUri(
+                title == null || title.trim().isEmpty() ? "video" : title, selectedUri));
+            playerIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            playerIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            activity.startActivity(playerIntent);
+
+            result.put("opened", true);
+            result.put("title", title == null ? "Video" : title);
+            result.put("mimeType", mimeType == null ? "" : mimeType);
+            call.resolve(result);
+        } catch (SecurityException error) {
+            result.put("error", "Android không cấp quyền đọc video đã chọn. Hãy chọn lại tệp.");
+            call.resolve(result);
+        } catch (Throwable error) {
+            result.put("error", error.getMessage() == null
+                ? "Không chuyển được video đã chọn sang trình phát." : error.getMessage());
+            call.resolve(result);
+        }
+    }
+
     @PluginMethod
     public void updateNativeVideoSurfaceBounds(PluginCall call) {
         final double x = call.getDouble("x", 0.0);
