@@ -8,13 +8,13 @@ const onePlay = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const store = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 
-// Assistant music owns a dedicated route; movies use the selected Web tab's inline player.
+// Assistant music and movies each own a dedicated app-level route; neither relies on the Web tab.
 const requestStart = assistant.indexOf('const runAssistantMediaRequest = async');
 const requestEnd = assistant.indexOf('const speakAndGlow =', requestStart);
 assert.ok(requestStart >= 0 && requestEnd > requestStart, 'Assistant media request router must exist.');
 const request = assistant.slice(requestStart, requestEnd);
 const musicStart = request.indexOf("if (kind === 'music') {");
-const movieStart = request.indexOf('// Movie requests use the same verified video pipeline', musicStart);
+const movieStart = request.indexOf('// Movie requests open the app-owned OnePlay route, not the Web tab.', musicStart);
 assert.ok(musicStart >= 0 && movieStart > musicStart, 'Music and movie branches must remain independently identifiable.');
 const musicRequest = request.slice(musicStart, movieStart);
 const movieRequest = request.slice(movieStart);
@@ -24,12 +24,12 @@ assert.ok(musicRequest.includes('resumeMusic(false)'), 'Assistant music requests
 assert.ok(musicRequest.includes('requestAnimationFrame'), 'Assistant music Play must wait for the dedicated screen hand-off.');
 assert.ok(!musicRequest.includes("onNavigateTab('web')"), 'A music command must never navigate to Web.');
 assert.ok(movieRequest.includes("playOrSearchMedia(query, 'movie'"), 'Movie must use the shared video resolver.');
-assert.ok(movieRequest.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Resolved movies must select the Web tab with a return path.');
-assert.ok(movieRequest.includes('onSetWebMediaPlayerVisible(true)'), 'Resolved movies must show the normal Web-tab inline player.');
-assert.ok(!movieRequest.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Assistant movies must not open standalone OnePlay.');
-assert.ok(movieRequest.includes('setShowMiniBrowser(false)'), 'The Mini Browser must be hidden while the inline player is visible.');
+assert.ok(movieRequest.includes("onOpenDedicatedMediaPlayer('oneplay')"), 'Resolved movies must open the dedicated OnePlay screen.');
+assert.ok(!movieRequest.includes("onNavigateTab('web'"), 'A movie command must not switch to the Web tab.');
+assert.ok(!movieRequest.includes('onSetWebMediaPlayerVisible(true)'), 'A movie command must not expose the Web-tab inline player as its destination.');
+assert.ok(movieRequest.includes('setShowMiniBrowser(false)'), 'The Mini Browser must be hidden while the dedicated OnePlay screen is visible.');
 assert.ok(movieRequest.includes('resumeVideo(false)'), 'The resolved movie must receive an explicit autoplay request.');
-assert.ok(movieRequest.includes("target: 'web-inline-player', fullscreen: false"), 'Assistant movie autoplay targets the inline Web player and does not enter fullscreen.');
+assert.ok(movieRequest.includes("target: 'standalone-oneplay-inline', fullscreen: false"), 'Assistant movie autoplay targets the dedicated OnePlay inline player and does not enter fullscreen.');
 
 // App owns dedicated Music and OnePlay routes; neither route changes the selected app tab.
 assert.ok(app.includes("useState<'music' | 'oneplay' | null>(null)"), 'App must own independent music/OnePlay route state.');
@@ -78,7 +78,7 @@ assert.ok(onePlay.includes('standalonePlayerMode?: boolean')
 assert.ok(onePlay.includes('setUnifiedVideoFullscreen(false)'), 'Standalone OnePlay must open inline and never auto-enter fullscreen.');
 assert.ok(onePlay.includes('(standalonePlayerMode || assistantMovieSessionActive)')
   && onePlay.includes('aspect-video w-full max-w-none'),
-  'Assistant movies on the Web tab must use a full-width 16:9 inline frame.');
+  'The optional Web inline player and dedicated OnePlay both retain the full-width 16:9 video surface.');
 const inlineResetStart = onePlay.indexOf('// Assistant movie commands intentionally land on the normal inline Web-tab');
 const inlineResetEnd = onePlay.indexOf('// When an Assistant-launched movie session ends', inlineResetStart);
 const inlineReset = onePlay.slice(inlineResetStart, inlineResetEnd);
@@ -103,4 +103,4 @@ assert.ok(onePlay.includes('VideoPlayerSurface') && onePlay.includes('data-vl-on
 assert.ok(onePlay.includes('Video liên quan') && onePlay.includes('relatedVideosScrollRef'), 'The standalone screen must retain the related-video list below the player.');
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer') && store.includes("emitCommand({ target: 'video'"), 'The existing video engine and shared video controls remain the playback owners.');
 
-console.log('Dedicated Music, selected Web inline movie route, manual fullscreen, and preserved Media3/MediaSession contracts passed.');
+console.log('Dedicated Music and OnePlay routes, manual fullscreen, and preserved Media3/MediaSession contracts passed.');
