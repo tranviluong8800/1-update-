@@ -1,8 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ExternalLink,
-  Film,
-  Headphones,
   Loader2,
   Music2,
   Settings2,
@@ -11,7 +8,6 @@ import {
   SkipBack,
   SkipForward,
   Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
@@ -24,7 +20,6 @@ import {
   markChannelPlaybackEnded,
   MediaPlayerState,
   nextMusicTrack,
-  openChannelInExternal,
   pauseVideo,
   prevMusicTrack,
   playMusicTrackList,
@@ -35,9 +30,7 @@ import {
   subscribeMediaPlayerCommands,
   subscribeMediaPlayerState,
   toggleMusicPlayPause,
-  toggleVideoPlayPause,
 } from '../services/mediaPlayerStore';
-import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import {
@@ -923,6 +916,11 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               <div className="truncate text-xl font-black sm:text-2xl">{music.currentTrack?.title || 'Đang tìm bài hát…'}</div>
               <div className="mt-1 truncate text-sm text-cyan-100/70">{music.currentTrack?.artist || 'Vĩ Lương BUSINESS'}</div>
               <div className="mt-2 text-[11px] text-white/55">{music.isLoading ? 'Đang nạp nguồn phát…' : music.isPlaying ? 'Đang phát' : music.errorMessage || 'Sẵn sàng phát'}</div>
+            </div>
+            <div className="flex w-full max-w-xl items-center gap-3 rounded-2xl border border-white/15 bg-white/5 px-3 py-2">
+              <Volume2 className="h-4 w-4 shrink-0 text-cyan-100" />
+              <input type="range" min={0} max={100} step={1} value={savedVolume} onChange={(event) => audioTaskManager.setUserMediaVolume(Number(event.target.value))} aria-label="Âm lượng nhạc" className="h-2 min-w-0 flex-1 cursor-pointer accent-cyan-300" />
+              <span className="w-10 text-right text-[11px] font-bold tabular-nums text-white/70">{savedVolume}%</span>
             </div>
             <div className="w-full max-w-xl">
               <div className="mb-2 flex items-center gap-3 text-[11px] font-semibold tabular-nums text-white/70">
