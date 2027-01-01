@@ -44,6 +44,12 @@ assert.ok(music.includes('toggleMusicPlayPause(true)') && music.includes('prevMu
 assert.ok(music.includes('seekMusicTo(Number(event.target.value))'), 'Dedicated Music UI retains seeking.');
 assert.ok(music.includes('audioTaskManager.setUserMediaVolume(Number(event.target.value))'), 'Dedicated Music UI retains media-volume control.');
 assert.ok(music.includes('nativeStartMusicPlayback({') && music.includes('nativeUpdateMediaSession({'), 'The existing Native Media3 and lock-screen MediaSession pipeline remains in place.');
+assert.equal((music.match(/ref={ytHostRef}/g) || []).length, 1,
+  'The single YouTube iframe host must stay mounted while the Music screen is hidden or shown.');
+assert.ok(music.includes("showMusicOverlay ? 'visible opacity-100 pointer-events-auto' : 'invisible opacity-0 pointer-events-none'"),
+  'Hiding the Music screen must not unmount its active YouTube iframe host.');
+assert.ok(music.includes("onClick={() => { setMediaViewMode('hidden'); onCloseMusicScreen?.(); }}"),
+  'Closing the Music screen must hide its UI without issuing Pause or Stop.');
 assert.ok(music.includes("setMediaViewMode('hidden')") && music.includes('onCloseMusicScreen?.()'), 'Closing the Music screen hides only the UI; playback is not stopped.');
 assert.ok(music.includes('stopMusic(true, true)'), 'An explicit Stop control remains available separately from hiding the screen.');
 
