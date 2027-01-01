@@ -102,4 +102,11 @@ assert.match(mainActivity,
 assert.ok(bridge.includes('applyMainWebViewMediaGesturePolicy(playing);'),
   'An explicit pause/end must restore the autoplay gesture gate instead of leaving background autoplay enabled');
 
-console.log('YouTube background playback lifecycle: 26 assertions passed.');
+assert.match(mainActivity,
+  /public void onResume\(\)[\s\S]*?setAppInForeground\(true\)[\s\S]*?applyMainWebViewMediaGesturePolicy\([\s\S]*?isMainWebViewMediaPlaybackActive\(\)/,
+  'Returning to foreground must restore the main WebView gesture policy from the current user-started media session');
+assert.match(bridge,
+  /private void applyMainWebViewMediaGesturePolicy\(boolean allowBackgroundResume\)[\s\S]*?activity\.runOnUiThread\(apply\)/,
+  'Main WebView media gesture policy updates must be applied on the Activity UI thread');
+
+console.log('YouTube background playback lifecycle: 28 assertions passed.');
