@@ -1170,10 +1170,12 @@ public final class EmbeddedBrowserManager {
         /** Browser getUserMedia lifecycle; never exposes audio samples to the app. */
         @JavascriptInterface
         public void onMicrophoneState(boolean active) {
-            AudioCoordinator coordinator = AudioCoordinator.getInstance(
-                applicationContext != null ? applicationContext : webView != null
-                    ? webView.getContext().getApplicationContext() : null);
-            if (coordinator != null) coordinator.setBrowserMicrophoneCaptureActive(active);
+            android.content.Context app = applicationContext;
+            if (app == null && webView != null) {
+                app = webView.getContext().getApplicationContext();
+            }
+            if (app == null) return;
+            AudioCoordinator.getInstance(app).setBrowserMicrophoneCaptureActive(active);
         }
 
         @JavascriptInterface
