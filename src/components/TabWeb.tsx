@@ -284,6 +284,60 @@ export const TabWeb: React.FC<TabWebProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    let active = true;
+    let listener: { remove: () => Promise<void> } | null = null;
+    let lastOpenedUri = '';
+    let lastOpenedAt = 0;
+    const openLocalVideo = (payload?: { uri?: string; title?: string; mimeType?: string }) => {
+      const uri = String(payload?.uri || '').trim();
+      if (!active || !uri || !/^(content|file):\/\//i.test(uri)) return;
+      const now = Date.now();
+      if (uri === lastOpenedUri && now - lastOpenedAt < 2500) return;
+      lastOpenedUri = uri;
+      lastOpenedAt = now;
+      const title = String(payload?.title || 'Video từ bộ nhớ máy').trim() || 'Video từ bộ nhớ máy';
+      const mimeType = String(payload?.mimeType || 'video/*').trim() || 'video/*';
+      const localTrack = {
+        id: `local-video-${now}`,
+        kind: 'movie' as const,
+        title,
+        artist: 'Bộ nhớ máy',
+        sourceId: 'direct_stream' as const,
+        sourceLabel: 'Bộ nhớ máy',
+        playableInApp: true,
+        isSearchOnly: false,
+        directPlaybackUrl: uri,
+        mediaMimeType: mimeType,
+        externalUrl: uri,
+        externalOptions: [],
+      };
+      const started = playVideoTrackList([localTrack], 0);
+      if (!started) {
+        showFloatingToast({ severity: 'error', title: 'Không mở được video', message: 'Không thể đưa video trong bộ nhớ máy vào trình phát Vĩ Lương.' });
+        return;
+      }
+      setVideoPopupOpen(true);
+      setVideoPopupCollapsed(false);
+      setUnifiedVideoFullscreen(false);
+    };
+    const bridge = getBridge();
+    if (bridge?.addListener) {
+      void bridge.addListener('incomingLocalVideo', (data) => openLocalVideo(data)).then((handle) => {
+        if (!active) void handle.remove();
+        else listener = handle;
+      }).catch(() => {});
+    }
+    void nativeConsumePendingLocalVideo().then((pending) => {
+      if (active && pending?.available) openLocalVideo(pending);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      if (listener) void listener.remove();
+    };
+  }, []);
+
   // Keep the Media3 picture inside the existing React video rectangle.
   useEffect(() => {
     const track = playerState.video.currentTrack;
