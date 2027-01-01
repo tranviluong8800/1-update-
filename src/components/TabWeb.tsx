@@ -1857,6 +1857,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (!touch) return;
       if (event.cancelable) event.preventDefault();
       const controlsWereVisible = videoControlsVisibleRef.current;
+      // Reveal immediately on the first touch after auto-hide. Do not wait for
+      // touchend/double-tap classification: some Android WebViews/iframes can
+      // cancel or retarget the final event even though touchstart was received.
+      if (!controlsWereVisible) revealVideoFullscreenControls();
       const handlers = videoGestureHandlersRef.current;
       handlers.begin();
       handlers.start(asPointerLike(event, touch));
@@ -2972,6 +2976,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   ? 'vl-video-fullscreen-host absolute inset-0 h-full w-full overflow-hidden bg-black'
                   : 'absolute inset-0 h-full w-full overflow-hidden bg-transparent'}
                 style={videoFullscreen ? {
+                  // In fullscreen, route every touch through the app-owned
+                  // gesture layer above the cross-origin YouTube iframe. Iframe
+                  // hit-testing can otherwise swallow taps/swipes on Android,
+                  // leaving controls hidden and all custom gestures dead.
+                  pointerEvents: 'none',
                   transform: `scale(${(videoDisplayMode === 'fill'
                     ? Math.max(
                         1,
