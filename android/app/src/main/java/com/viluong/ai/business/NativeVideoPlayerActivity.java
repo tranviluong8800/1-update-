@@ -170,7 +170,12 @@ public final class NativeVideoPlayerActivity extends Activity {
         // vendor ROMs that otherwise attach them to the notification/ring stream.
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         initialScreenBrightness = getWindow().getAttributes().screenBrightness;
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (getSharedPreferences("vl_native_player_settings", MODE_PRIVATE)
+                .getBoolean("keep_screen_on", true)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         buildPlayerUi();
         // A video opened from Android (Gallery/Files) arrives with a URI read grant.
