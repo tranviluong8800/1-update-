@@ -1347,13 +1347,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const selectVideoDisplayMode = (mode: VideoDisplayMode) => {
     setVideoDisplayMode(mode);
     try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Optional preference. */ }
-    const track = getMediaPlayerState().video.currentTrack;
-    if (isNativeAndroid() && track?.directPlaybackUrl
-        && (mode === 'fit' || mode === 'fill' || mode === 'stretch' || mode === 'original')) {
-      void nativeSetVideoResizeMode(mode).then((result) => {
-        if (!result.ok) showFloatingToast({ severity: 'warning', title: 'Không đổi được tỷ lệ video', message: result.error || 'Nguồn Media3 không hỗ trợ kiểu hiển thị này.' });
-      });
-    }
   };
 
   const selectVideoPlaybackRate = (rate: number) => {
@@ -1816,6 +1809,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   useEffect(() => {
     if (!isNativeAndroid() || !videoTrack?.directPlaybackUrl) return;
+    setAvailableVideoPlaybackRates([...VIDEO_PLAYBACK_RATES]);
+  }, [videoTrack?.id]);
+
+  useEffect(() => {
+    if (!isNativeAndroid() || !videoTrack?.directPlaybackUrl) return;
     let cancelled = false;
     const applyNativeResizeMode = async () => {
       for (let attempt = 0; attempt < 16 && !cancelled; attempt++) {
@@ -1826,6 +1824,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
         );
         if (result.ok) return;
         await new Promise<void>((resolve) => window.setTimeout(resolve, 250));
+      }
+      if (!cancelled) {
+        showFloatingToast({ severity: 'warning', title: 'Chưa áp dụng được tỷ lệ Media3', message: 'Bề mặt video native chưa sẵn sàng hoặc nguồn không hỗ trợ đổi kiểu hiển thị.' });
       }
     };
     void applyNativeResizeMode();
@@ -1851,7 +1852,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     };
     void applyStoredSubtitleStyle();
     return () => { cancelled = true; };
-  }, [videoTrack?.id]);
+  }, [videoTrack?.id, videoSubtitleFontSize, videoSubtitleColor, videoSubtitleBackground]);
 
   const applyVideoQuality = (mode: MediaQualityMode) => {
     const player = videoYtPlayerRef.current;
