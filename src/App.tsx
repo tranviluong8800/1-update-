@@ -7402,15 +7402,15 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`app-main-scroll-region relative isolate flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
-          activeTab === 'web'
+        className={`app-main-scroll-region relative isolate flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+          activeTab === 'web' || dedicatedPlayerRoute === 'oneplay'
             ? 'pt-0'
             : settings.weatherAlertEnabled
               ? 'pt-[max(40px,calc(env(safe-area-inset-top)+34px))]'
               : activeTab === 'assistant'
                 ? 'pt-2 sm:pt-3'
                 : 'pt-2.5 sm:pt-3.5'
-        } ${activeTab === 'web' ? 'lg:py-0' : 'lg:py-7'} ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
+        } ${(activeTab === 'web' || dedicatedPlayerRoute === 'oneplay') ? 'lg:py-0' : 'lg:py-7'} ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
       >
         {/* Part 2: Non-intrusive Top Customer Habit Suggestion */}
         {activeTab === 'overview' &&
@@ -8057,7 +8057,7 @@ export default function App() {
 
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
-        className={`vl-bottom-nav lg:hidden z-40 ${webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
+        className={`vl-bottom-nav lg:hidden z-40 ${webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           // The mobile bar is fixed to the viewport; app-main-scroll-region reserves
           // its exact safe-area-aware height so no tab content or buttons sit underneath it.
@@ -8071,16 +8071,16 @@ export default function App() {
           // height/padding here resized the main scroll viewport during touch scroll,
           // which can produce intermittent frame drops on Android WebView.
           overflow: 'visible',
-          transform: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden
+          transform: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay')
             ? 'translate3d(0, 100%, 0)'
             : 'translate3d(0, 0, 0)',
-          opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
+          opacity: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 0 : 1,
           visibility: webBrowserFullScreen || keyboardOffset > 100 ? 'hidden' : 'visible',
           transition: 'transform 180ms ease-out, opacity 120ms ease-out',
           willChange: 'transform, opacity',
-          pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
+          pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') ? 'none' : 'auto',
         }}
-        aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden || undefined}
+        aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || (bottomNavAutoHidden && dedicatedPlayerRoute !== 'oneplay') || undefined}
       >
         <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
