@@ -98,6 +98,11 @@ assert.ok(activity.includes('MP4 một luồng'), 'The UI explains the single-st
 
 assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct video streams use Media3 PlayerView.');
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
+assert.ok(videoEngine.includes("CapApp.addListener('appStateChange'") && videoEngine.includes('nativeOpenYouTubeMedia({ videoId: track.youtubeVideoId!, url })'),
+  'Backgrounding an active YouTube video hands off to the official YouTube app instead of pretending the embedded IFrame is a native background stream.');
+assert.ok(videoEngine.includes('const startAt = Math.floor(positionSec);')
+  && videoEngine.includes('&t=\u0024{startAt}s'),
+  'YouTube background handoff preserves the current playback position.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
 assert.ok(musicPlayer.includes('Official YouTube IFrame is the foreground fallback on Android and web')
   && musicPlayer.includes('YouTube IDs are never treated as audio URLs or sent to Media3'),
