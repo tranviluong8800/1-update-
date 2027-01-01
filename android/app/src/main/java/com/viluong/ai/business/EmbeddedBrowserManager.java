@@ -1270,14 +1270,25 @@ public final class EmbeddedBrowserManager {
 
     private static final String BROWSER_MEDIA_MONITOR_SCRIPT =
             "(function(){try{if(window.__vlBrowserMediaMonitorV1)return;window.__vlBrowserMediaMonitorV1=true;" +
-            "var active=null,lastSent=0,lastState='';" +
+            "var active=null,lastSent=0,lastState='',lastMediaInteractionAt=0,explicitPauseUntil=0;" +
             "function text(v){return String(v||'').trim().slice(0,180);}" +
             "function documentToken(){try{return window.VLBrowserMedia&&window.VLBrowserMedia.getDocumentToken()||'';}catch(e){return '';}}" +
+            "function backgroundEnabled(){try{return !!(window.VLBrowserMedia&&window.VLBrowserMedia.isBackgroundMediaEnabled());}catch(e){return false;}}" +
+            "function appInBackground(){try{return !!(window.VLBrowserMedia&&window.VLBrowserMedia.isAppInForeground()===false);}catch(e){return false;}}" +
             "function choose(){if(active&&!active.ended&&active.readyState>=1)return active;" +
             "var a=[].slice.call(document.querySelectorAll('video,audio'));" +
             "var p=a.filter(function(m){return !m.paused&&!m.ended;});" +
             "if(p.length){p.sort(function(x,y){return ((y.videoWidth||y.clientWidth||1)*(y.videoHeight||y.clientHeight||1))-((x.videoWidth||x.clientWidth||1)*(x.videoHeight||x.clientHeight||1));});return p[0];}" +
             "return a.length?a[a.length-1]:null;}" +
+            "function isMediaControlHit(e,m){try{var t=e.target;if(t===m||(m.contains&&m.contains(t)))return true;var x=e.clientX,y=e.clientY;if(e.changedTouches&&e.changedTouches.length){x=e.changedTouches[0].clientX;y=e.changedTouches[0].clientY;}if(!Number.isFinite(x)||!Number.isFinite(y))return false;var r=m.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;}catch(x){return false;}}" +
+            "function markMediaInteraction(e){if(active&&isMediaControlHit(e,active))lastMediaInteractionAt=Date.now();}" +
+            "['pointerdown','touchstart','click'].forEach(function(n){document.addEventListener(n,markMediaInteraction,true);});" +
+            "document.addEventListener('keydown',function(e){if(active&&(e.key===' '||e.key==='k'||e.key==='K'))lastMediaInteractionAt=Date.now();},true);" +
+            "function resumeBackgroundMedia(m,attempt){setTimeout(function(){if(!m||m!==active||m.ended||!m.paused||!backgroundEnabled())return;" +
+            "var hidden=document.hidden||document.visibilityState==='hidden'||appInBackground();" +
+            "if(!hidden||Date.now()<explicitPauseUntil||Date.now()-lastMediaInteractionAt<1400)return;" +
+            "try{var p=m.play();if(p&&p.catch)p.catch(function(){});}catch(e){}" +
+            "if(attempt<2)setTimeout(function(){resumeBackgroundMedia(m,attempt+1);},420);},360);}" +
             "function publish(force,ended){var m=choose();if(!m){if(ended&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,token:documentToken()}));return;}" +
             "var playing=!m.paused&&!m.ended;var meta=(navigator.mediaSession&&navigator.mediaSession.metadata)||null;" +
             "var title=text(meta&&meta.title)||text(m.getAttribute('aria-label'))||text(m.getAttribute('title'))||text(document.title)||'Media trên website';" +
@@ -1289,12 +1300,12 @@ public final class EmbeddedBrowserManager {
             "try{if(window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:true,playing:playing,kind:kind,title:title,artist:artist,positionMs:Math.round(position*1000),durationMs:Math.round(duration*1000),token:documentToken()}));}catch(e){}}" +
             "document.addEventListener('play',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
             "document.addEventListener('playing',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;publish(true,false);}},true);" +
-            "document.addEventListener('pause',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){publish(true,false);},80);}},true);" +
+            "document.addEventListener('pause',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;if(backgroundEnabled()&&Date.now()>=explicitPauseUntil&&Date.now()-lastMediaInteractionAt>=1400)resumeBackgroundMedia(active,0);setTimeout(function(){publish(true,false);},80);}},true);" +
             "document.addEventListener('ended',function(e){if(e.target&&(e.target.tagName==='VIDEO'||e.target.tagName==='AUDIO')){active=e.target;setTimeout(function(){var p=[].slice.call(document.querySelectorAll('video,audio')).some(function(m){return !m.paused&&!m.ended;});if(!p&&window.VLBrowserMedia)window.VLBrowserMedia.onMediaState(JSON.stringify({active:false,playing:false,token:documentToken()}));else publish(true,false);},80);}},true);" +
             "['timeupdate','loadedmetadata','durationchange','seeked','waiting','stalled'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===active)publish(false,false);},true);});" +
             "window.__vlBrowserMediaCommandLocal=function(action,positionMs){var m=choose();if(!m)return false;try{" +
-            "if(action==='play'){var p=m.play();if(p&&p.catch)p.catch(function(){});return true;}" +
-            "if(action==='pause'||action==='stop'||action==='close'){m.pause();return true;}" +
+            "if(action==='play'){explicitPauseUntil=0;var p=m.play();if(p&&p.catch)p.catch(function(){});return true;}" +
+            "if(action==='pause'||action==='stop'||action==='close'){explicitPauseUntil=Date.now()+5000;m.pause();return true;}" +
             "if(action==='seek'&&Number.isFinite(m.duration)&&m.duration>0){m.currentTime=Math.max(0,Math.min(m.duration,(Number(positionMs)||0)/1000));return true;}" +
             "return false;}catch(e){return false;}};" +
             "window.addEventListener('message',function(e){var d=e.data;if(!d||d.__vlBrowserMediaCommandV1!==true)return;" +
