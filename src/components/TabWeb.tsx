@@ -282,6 +282,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const loadMoreRelatedVideosRef = useRef<((manual?: boolean) => Promise<void>) | null>(null);
   const [relatedVideosVirtualScrollTop, setRelatedVideosVirtualScrollTop] = useState(0);
   const relatedVideosVirtualScrollTopRef = useRef(0);
+  const relatedVideosLastObservedScrollTopRef = useRef(0);
+  const relatedVideosAutoFillPagesRef = useRef(0);
   const relatedVideosRequestGenerationRef = useRef(0);
   const videoPopupDragRef = useRef({
     active: false,
@@ -1894,6 +1896,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     relatedVideosFailedRef.current = false;
     relatedVideosSeenTokensRef.current = new Set<string>();
     relatedVideosVirtualScrollTopRef.current = 0;
+    relatedVideosLastObservedScrollTopRef.current = 0;
+    relatedVideosAutoFillPagesRef.current = 0;
     setRelatedVideosVirtualScrollTop(0);
     if (relatedVideosScrollRef.current) relatedVideosScrollRef.current.scrollTop = 0;
     setRelatedVideosLoading(false);
@@ -2010,11 +2014,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const panel = relatedVideosScrollRef.current;
     if (!panel || !videoTrack?.youtubeVideoId || !relatedVideosHasMore
         || relatedVideosLoading || relatedVideosLoadError) return;
+    if (relatedVideosAutoFillPagesRef.current >= 2) return;
     const frame = window.requestAnimationFrame(() => {
       const current = relatedVideosScrollRef.current;
       if (!current) return;
       const remaining = current.scrollHeight - current.scrollTop - current.clientHeight;
-      if (remaining < 180) void loadMoreRelatedVideosRef.current?.();
+      if (remaining < 180 && relatedVideosAutoFillPagesRef.current < 2) {
+        relatedVideosAutoFillPagesRef.current += 1;
+        void loadMoreRelatedVideosRef.current?.();
+      }
     });
     return () => window.cancelAnimationFrame(frame);
   }, [video.queue.length, videoTrack?.id, relatedVideosHasMore, relatedVideosLoading, relatedVideosLoadError]);
@@ -3098,13 +3106,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onScroll={(event) => {
                 const element = event.currentTarget;
                 const scrollTop = element.scrollTop;
+                const previousScrollTop = relatedVideosLastObservedScrollTopRef.current;
+                relatedVideosLastObservedScrollTopRef.current = scrollTop;
                 if (scrollTop <= 0
                     || Math.abs(scrollTop - relatedVideosVirtualScrollTopRef.current) >= RELATED_VIDEO_ROW_PITCH * 2) {
                   relatedVideosVirtualScrollTopRef.current = scrollTop;
                   setRelatedVideosVirtualScrollTop(scrollTop);
                 }
                 const remaining = element.scrollHeight - scrollTop - element.clientHeight;
-                if (remaining < 180) void loadMoreRelatedVideosRef.current?.();
+                // Fetch only when the user moves down toward the end. Scrolling
+                // back up near the bottom must never drain more continuation pages.
+                if (scrollTop > previousScrollTop + 1 && remaining < 180) {
+                  void loadMoreRelatedVideosRef.current?.();
+                }
               }}
             >
               <div className="mb-2 flex items-center justify-between gap-2">
@@ -3175,6 +3189,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <div aria-hidden="true" style={{ height: relatedVideoWindow.bottomSpacerHeight }} />
                 )}
               </div>
+              {relatedVideosHasMore && !relatedVideosLoading
+                  && relatedVideosAutoFillPagesRef.current >= 2
+                  && !relatedVideosLoadError && (
+                <button
+                  type="button"
+                  data-no-tab-swipe="true"
+                  onClick={() => void loadMoreRelatedVideos(true)}
+                  className="mt-2 w-full rounded-xl border border-white/60 bg-white/25 px-3 py-2 text-[10px] font-semibold app-text-muted active:bg-white/45"
+                >
+                  Tải thêm video liên quan
+                </button>
+              )}
               {relatedVideosLoading && (
                 <div className="flex items-center justify-center gap-2 py-3 text-[11px] font-semibold app-text-muted">
                   <Loader2 className="h-4 w-4 animate-spin" /> Đang tải video tiếp theo...
