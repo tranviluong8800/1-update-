@@ -33,12 +33,12 @@ export function getRelatedVideoWindow(
     0,
     Math.floor(Math.max(0, safeScrollTop - RELATED_VIDEO_HEADER_HEIGHT) / RELATED_VIDEO_ROW_PITCH),
   );
-  const start = Math.min(
-    safeTotal,
-    Math.max(0, firstVisible - RELATED_VIDEO_OVERSCAN_ROWS),
-  );
   const windowCapacity = Math.ceil(safeViewportHeight / RELATED_VIDEO_ROW_PITCH)
     + RELATED_VIDEO_OVERSCAN_ROWS * 2;
+  const start = Math.min(
+    Math.max(0, safeTotal - windowCapacity),
+    Math.max(0, firstVisible - RELATED_VIDEO_OVERSCAN_ROWS),
+  );
   const end = Math.min(safeTotal, start + windowCapacity);
   const remaining = Math.max(0, safeTotal - end);
 
