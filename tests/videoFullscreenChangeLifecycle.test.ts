@@ -67,10 +67,16 @@ assert.match(tabWeb, /const endVideoControlsInteraction = \(revealControls = tru
   'Ending a touch gesture must not unconditionally reveal controls after the user hides them.');
 assert.match(tabWeb, /aria-label="Tốc độ phát video"/,
   'Fullscreen must retain the playback speed selector.');
-assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(52vw,208px\)\]/,
+assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(68vw,260px\)\]/,
   'Minimized video must remain visible as a compact bottom mini-player, not collapse to a hidden node.');
 assert.ok(tabWeb.includes('className="flex min-w-0 items-center gap-1.5 px-0.5"'),
   'The collapsed player must show the thumbnail, title, channel, play/pause and close controls in one compact row.');
+assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?aspect-video[\s\S]*?videoYtHostRef/,
+  'The collapsed mini-player must keep a real 16:9 video surface instead of a text-only control strip.');
+assert.match(tabWeb, /aria-label="Ẩn hình, tiếp tục phát âm thanh nền"[\s\S]*?enterVideoHeadphoneMode/,
+  'The mini-player must expose a headphone action that switches to background audio without stopping the session.');
+assert.match(tabWeb, /aria-label="Hiển thị video trên ứng dụng khác"[\s\S]*?nativeEnterVideoPictureInPicture/,
+  'The mini-player must expose Android system PiP for displaying the video above other apps.');
 assert.match(tabWeb, /aria-label="Vuốt xuống để thu gọn video"/,
   'The expanded player must expose a dedicated downward-swipe handle without covering YouTube iframe controls.');
 assert.match(tabWeb, /videoPopupCollapsed\s*\?\s*'hidden'\s*:\s*''/,
