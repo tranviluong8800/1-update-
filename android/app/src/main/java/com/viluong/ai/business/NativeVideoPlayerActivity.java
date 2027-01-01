@@ -782,7 +782,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                 + " staged=" + source.copiedToCache
                 + " bytes=" + source.sizeBytes
                 + " mimeType=" + (source.mimeType == null || source.mimeType.isEmpty() ? "sniff" : source.mimeType));
-            showGestureHint("Đã gửi video cho Media3");
+            // Do not show a success toast over the video; playback should stay unobstructed.
         } catch (Throwable error) {
             android.util.Log.e("VLNativeVideo", "Could not start Media3 for resolved video.", error);
             if (clockView != null) clockView.setText("Không khởi chạy được Media3");
