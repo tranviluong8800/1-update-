@@ -7900,6 +7900,7 @@ export default function App() {
               onCloseStandalonePlayer={() => closeDedicatedMediaPlayer('oneplay')}
               bottomNavHidden={dedicatedPlayerRoute === 'oneplay' ? false : bottomNavAutoHidden}
               assistantMovieSessionActive={assistantMovieSessionRevision >= 0 && Boolean(assistantMovieSessionRef.current)}
+              assistantMovieSessionRevision={assistantMovieSessionRevision}
               onUserScroll={handleBottomNavContentScroll}
               onContentSwipe={handleBottomNavVerticalSwipe}
               onBrowserFullScreenChange={setWebBrowserFullScreen}
