@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
 import {
   _updateChannelTelemetry, getMediaPlayerState, markChannelPlaybackEnded,
-  MediaPlayerState, nextVideoTrack, subscribeMediaPlayerCommands,
+  MediaPlayerState, nextVideoTrack, playVideoTrackList, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
 import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, nativeSetWebViewMediaPlaybackActive, nativeUpdateMediaSession, nativeClearMediaSession, getBridge } from '../utils/capacitorBridge';
@@ -29,6 +29,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const readyRef = useRef(false);
   const resumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
   const activeTrackRef = useRef(playerState.video.currentTrack);
+  const pendingTrackLoadRef = useRef<MediaTrackItem | null>(null);
   const isPlayingRef = useRef(false);
   const pauseRequestedByInterruptRef = useRef(false);
   // Distinguish an explicit user pause from Chromium's transient WebView lifecycle pause.
@@ -355,6 +356,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               try {
               readyRef.current = true;
+              const queuedTrackLoad = pendingTrackLoadRef.current;
+              pendingTrackLoadRef.current = null;
+              if (queuedTrackLoad?.youtubeVideoId) event.target.loadVideoById(queuedTrackLoad.youtubeVideoId);
               const pendingPlaybackCommand = pendingPlaybackCommandRef.current;
               pendingPlaybackCommandRef.current = null;
               const sourceRates = event.target.getAvailablePlaybackRates?.() || [1];
@@ -522,7 +526,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       audioTaskManager.unregisterMediaController(controller);
       stopEngine();
     };
-  }, [enabled, singleWebViewYouTube, playerState.video.currentTrack?.id, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
+  }, [enabled, singleWebViewYouTube, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -566,10 +570,35 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (command.target !== 'video') return;
     const track = activeTrackRef.current;
     if (command.type === 'stop') {
+      pendingTrackLoadRef.current = null;
       stopEngine();
       if (directNativeVideoRef.current) {
         directNativeVideoRef.current = false;
         void nativeControlMusicPlayback('stop', { byUser: false });
+      }
+      return;
+    }
+    if (command.type === 'loadTrack') {
+      const nextTrack = command.track;
+      if (!nextTrack.youtubeVideoId) return;
+      if (!playerRef.current || !readyRef.current) {
+        pendingTrackLoadRef.current = nextTrack;
+        _updateChannelTelemetry('video', { isPlaying: false, isLoading: true, currentTimeSec: 0, durationSec: nextTrack.durationSec ?? undefined, errorMessage: null });
+        return;
+      }
+      try {
+        const loadVideoById = (playerRef.current as YTPlayerInstance & { loadVideoById?: (id: string) => void }).loadVideoById;
+        if (typeof loadVideoById !== 'function') {
+          const latest = getMediaPlayerState().video;
+          playVideoTrackList(latest.queue, latest.currentIndex);
+          return;
+        }
+        _updateChannelTelemetry('video', { isPlaying: false, isLoading: true, currentTimeSec: 0, durationSec: nextTrack.durationSec ?? undefined, errorMessage: null, endedAtMs: null });
+        applyVolume(audioTaskManager.getEffectiveMediaVolume());
+        loadVideoById.call(playerRef.current, nextTrack.youtubeVideoId);
+      } catch (error) {
+        reportMediaPlaybackError(error, 'useVideoPlayerEngine.loadTrack');
+        _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Không thể chuyển video trong trình phát hiện tại.' });
       }
       return;
     }

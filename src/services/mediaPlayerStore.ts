@@ -61,7 +61,8 @@ export type MediaPlayerCommand =
   | { target: 'music' | 'video'; type: 'play'; byUser: boolean }
   | { target: 'music' | 'video'; type: 'pause'; byUser: boolean }
   | { target: 'music' | 'video'; type: 'seek'; seconds: number }
-  | { target: 'music' | 'video'; type: 'stop'; byUser?: boolean };
+  | { target: 'music' | 'video'; type: 'stop'; byUser?: boolean }
+  | { target: 'video'; type: 'loadTrack'; track: MediaTrackItem };
 
 /**
  * Shared native fullscreen lease. Video popup/fullscreen and the music player
@@ -891,16 +892,39 @@ export function resumeVideo(byUser = true): boolean {
   return true;
 }
 
+function switchVideoTrackInPlace(nextIndex: number): MediaTrackItem | null {
+  const current = state.video.currentTrack;
+  const next = state.video.queue[nextIndex];
+  if (!current || !next) return null;
+  // Replacing the media session emits STOP and destroys the iframe. For YouTube
+  // tracks, update the queue state and load the new ID into the existing player.
+  if (!current.youtubeVideoId || !next.youtubeVideoId || current.directPlaybackUrl || next.directPlaybackUrl) {
+    return playVideoTrackList(state.video.queue, nextIndex);
+  }
+  beginMediaRequest();
+  const track: MediaTrackItem = { ...next, kind: 'movie' };
+  const nextVideo: MediaChannelState = {
+    ...state.video, currentIndex: nextIndex, currentTrack: track,
+    isPlaying: false, isLoading: true, currentTimeSec: 0,
+    durationSec: typeof track.durationSec === 'number' && track.durationSec > 0 ? track.durationSec : null,
+    errorMessage: null, searchNotice: null, endedAtMs: null,
+    // Preserve engineGeneration so the existing player and fullscreen host stay mounted.
+  };
+  state = withProjection(state.music, nextVideo, 'video', state.musicViewMode, state.videoExpanded);
+  setGlobalSelfAudioState({ isMusicPlaying: false, songTitle: track.title, songArtist: track.artist });
+  emitState();
+  emitCommand({ target: 'video', type: 'loadTrack', track });
+  return track;
+}
+
 export function nextVideoTrack(): MediaTrackItem | null {
   if (state.video.queue.length <= 1) return null;
-  const nextIdx = (state.video.currentIndex + 1) % state.video.queue.length;
-  return playVideoTrackList(state.video.queue, nextIdx);
+  return switchVideoTrackInPlace((state.video.currentIndex + 1) % state.video.queue.length);
 }
 
 export function prevVideoTrack(): MediaTrackItem | null {
   if (state.video.queue.length <= 1) return null;
-  const prevIdx = (state.video.currentIndex - 1 + state.video.queue.length) % state.video.queue.length;
-  return playVideoTrackList(state.video.queue, prevIdx);
+  return switchVideoTrackInPlace((state.video.currentIndex - 1 + state.video.queue.length) % state.video.queue.length);
 }
 
 export function seekVideoTo(seconds: number): void {
