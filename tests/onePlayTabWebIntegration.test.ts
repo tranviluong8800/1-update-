@@ -21,6 +21,12 @@ assert.ok(tabWeb.includes('aria-label="Chọn tốc độ phát"')
   && tabWeb.includes('applyVideoPlaybackRate'),
   'The normal Web-tab player must expose an accessible speed selector wired to the shared playback-rate action.');
 assert.ok(tabWeb.includes('VideoPlayerSurface'));
+assert.ok(!tabWeb.includes('Chạm để phát'),
+  'Related video cards must not display redundant tap-to-play helper text.');
+assert.ok(!tabWeb.includes('className={`truncate text-[14px] font-black ${videoPopupOpen'),
+  'The inline player must not repeat the current video title and channel below the video surface.');
+assert.ok(tabWeb.includes('app-card-muted mt-1 max-h-[min(52dvh,440px)]'),
+  'Removing the inline title must pull the related-video list closer to the player controls.');
 
 // Related videos must keep scrolling like YouTube and append real next-page
 // results without restarting the active player or autoplaying the next item.
