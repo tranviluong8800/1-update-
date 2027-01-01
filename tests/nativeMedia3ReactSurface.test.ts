@@ -109,3 +109,12 @@ assert.ok(mediaService.includes('replaceQueue(singleQueue, items, 0, "video", tr
   && mediaService.includes('player.setMediaItems(mediaItems, startIndex, Math.max(0L, startPositionMs))'));
 
 console.log('Media3 React surface integration regression: 16 assertions passed.');
+
+const nativeStateListenerStart = videoEngine.indexOf("bridge.addListener('nativeMediaState'");
+const nativeStateListenerEnd = videoEngine.indexOf("\n      });", nativeStateListenerStart);
+assert.ok(nativeStateListenerStart >= 0 && nativeStateListenerEnd > nativeStateListenerStart);
+const nativeStateListener = videoEngine.slice(nativeStateListenerStart, nativeStateListenerEnd);
+assert.ok(nativeStateListener.includes("data?.active !== true"),
+  'Inactive Media3 snapshots must not overwrite the current video state.');
+assert.ok(nativeStateListener.includes("!current.currentTrack?.directPlaybackUrl"),
+  'Media3 telemetry must be ignored while the active video is YouTube/iframe-backed.');
