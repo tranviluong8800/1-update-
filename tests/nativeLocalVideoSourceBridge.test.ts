@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+const resolver = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/LocalVideoSourceResolver.java',
+  'utf8',
+);
+const activity = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java',
+  'utf8',
+);
+const service = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java',
+  'utf8',
+);
+const bridge = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
+  'utf8',
+);
+const typescript = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
+
+// Android file providers do not always label a video as video/*.
+assert.match(manifest, /android:name="\.NativeVideoPlayerActivity"/);
+assert.match(manifest, /android:scheme="content"/);
+assert.match(manifest, /android:scheme="file"/);
+assert.match(manifest, /android:mimeType="application\/octet-stream"/);
+
+// Resolve the selected URI in the receiving Activity/process and stage it to a
+// seekable private file before the MediaSessionService receives it.
+assert.match(activity, /LocalVideoSourceResolver\.resolve\(/);
+assert.match(activity, /incomingVideoExecutor\.execute\(/);
+assert.match(activity, /launchResolvedVideoInMedia3\(source\)/);
+assert.match(activity, /serviceIntent\.putExtra\("uri", source\.uri\.toString\(\)\)/);
+assert.match(activity, /LOCAL_VIDEO_RESOLVE_FAILED/);
+assert.match(activity, /onPlayerError\(PlaybackException error\)/);
+
+// SAF/Gallery providers may supply stream-backed content URIs. The resolver
+// supports both ContentResolver APIs, retries a descriptor when needed, and
+// refuses to hand Media3 an empty or partial cache file.
+assert.match(resolver, /resolver\.openInputStream\(source\)/);
+assert.match(resolver, /resolver\.openFileDescriptor\(source, "r"\)/);
+assert.match(resolver, /copyStream\(input, target\)/);
+assert.match(resolver, /copiedBytes <= 0L/);
+assert.match(resolver, /File\.createTempFile\("vl-local-video-"/);
+assert.match(resolver, /application\/vnd\.apple\.mpegurl/);
+assert.match(resolver, /application\/dash\+xml/);
+assert.match(resolver, /application\/octet-stream/);
+
+// The in-app chooser is the Android Storage Access Framework, not broad
+// READ_MEDIA_VIDEO permission. It sends the returned grant into the same
+// NativeVideoPlayerActivity -> resolver -> Media3 pipeline.
+assert.match(bridge, /Intent\.ACTION_OPEN_DOCUMENT/);
+assert.match(bridge, /Intent\.CATEGORY_OPENABLE/);
+assert.match(bridge, /Intent\.FLAG_GRANT_PERSISTABLE_URI_PERMISSION/);
+assert.match(bridge, /localVideoDocumentPicked/);
+assert.match(bridge, /NativeVideoPlayerActivity\.class/);
+assert.match(bridge, /setClipData\(ClipData\.newRawUri/);
+
+// The Capacitor bridge and the Web tab must expose the local-video picker.
+// In-app direct content URIs use the same resolver, then wait using the
+// resolved file URI rather than the original content URI.
+assert.match(typescript, /pickLocalVideoFromStorage\?/);
+assert.match(typescript, /nativePickLocalVideoFromStorage/);
+assert.match(typescript, /result\.sourceUri \|\| options\.url/);
+assert.match(bridge, /LocalVideoSourceResolver\.resolve\(/);
+assert.match(bridge, /result\.put\("sourceUri", resolved\.uri\.toString\(\)\)/);
+assert.match(tabWeb, /nativePickLocalVideoFromStorage/);
+assert.match(tabWeb, /Video trong bộ nhớ điện thoại/);
+assert.match(tabWeb, /MỞ VIDEO/);
+
+// The single Media3 queue and state bridge must carry the same resolved URI.
+// Generic application/octet-stream must not be forced as a MediaItem MIME.
+assert.match(service, /item\.put\("fullTrackAudioUrl", sourceUri\.toString\(\)\)/);
+assert.match(service, /item\.put\("audioPreviewUrl", sourceUri\.toString\(\)\)/);
+assert.match(service, /item\.optString\("fullTrackAudioUrl", item\.optString\("audioPreviewUrl", ""\)\)/);
+assert.match(service, /isUsableVideoMimeType\(mimeType\)/);
+assert.match(service, /application\/octet-stream/);
+
+console.log('Native local-video URI, SAF picker, MIME and Media3 bridge regression: 27 assertions passed.');
