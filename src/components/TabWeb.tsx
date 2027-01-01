@@ -1011,7 +1011,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
   useEffect(() => {
     setVideoPinchZoom(1);
     videoPinchGestureRef.current = null;
+    if (videoTapRef.current) {
+      window.clearTimeout(videoTapRef.current.timer);
+      videoTapRef.current = null;
+    }
+    restoredVideoTrackRef.current = null;
   }, [playerState.video.currentTrack?.id]);
+
+  useEffect(() => () => {
+    if (videoTapRef.current) {
+      window.clearTimeout(videoTapRef.current.timer);
+      videoTapRef.current = null;
+    }
+  }, []);
 
   useEffect(() => () => {
     if (videoSleepTimerRef.current !== null) {
@@ -1116,6 +1128,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
         if (typeof result.playbackSpeed === 'number' && Number.isFinite(result.playbackSpeed)) {
           setVideoPlaybackRate(result.playbackSpeed);
         }
+        void nativeSetVideoResizeMode(
+          videoDisplayMode === 'fit' || videoDisplayMode === 'fill'
+            || videoDisplayMode === 'stretch' || videoDisplayMode === 'original'
+            ? videoDisplayMode : 'fit'
+        );
+        void nativeSetVideoSubtitleStyle({
+          fontSize: videoSubtitleFontSize,
+          textColor: videoSubtitleColor,
+          backgroundColor: videoSubtitleBackground,
+        });
       }
       if (!result.available) setNativeVideoTracksError(result.reason || result.error || 'Nguồn hiện tại không cung cấp track Media3.');
     }).catch((error) => {
@@ -2367,7 +2389,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         {!nativeVideoTracks.tracks.some((track) => track.typeLabel === 'audio') && <p className="text-[10px] text-amber-100/80">Nguồn không cung cấp lựa chọn nhiều đường tiếng.</p>}
                       </div>
                     ) : <p className="rounded-xl border border-amber-200/20 bg-amber-950/25 p-3 text-[10px] text-amber-100/85">{nativeVideoTracksError || 'Chọn track tiếng chỉ hỗ trợ nguồn Media3 native; YouTube iframe tự quản lý đường tiếng.'}</p>}
-                    <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Âm lượng chính vẫn theo phím âm lượng và STREAM_MUSIC của điện thoại. Tăng âm lượng vượt 100% và đồng bộ lệch tiếng chưa hỗ trợ đồng nhất cho mọi nguồn.</p>
+                    <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Âm lượng chính vẫn theo phím âm lượng và STREAM_MUSIC của điện thoại. Tăng âm lượng vượt 100%, chỉnh trễ tiếng và đồng bộ âm thanh/hình ảnh chưa hỗ trợ đồng nhất cho mọi nguồn.</p>
                     <p className="rounded-xl border border-sky-100/15 bg-slate-900/40 p-2 text-[10px] text-blue-100/70">Phát nền đã tích hợp bằng nút tai nghe trên thanh ONE PLAY; khi bấm, video được ẩn nhưng phiên phát và MediaSession tiếp tục chạy.</p>
                     <p className="rounded-xl border border-amber-200/20 bg-amber-950/20 p-2 text-[9px] text-amber-100/80">Tăng âm lượng vượt mức hệ thống và đồng bộ lệch tiếng/hình chưa được triển khai cho mọi loại nguồn. Không hiển thị công tắc giả.</p>
                   </section>
