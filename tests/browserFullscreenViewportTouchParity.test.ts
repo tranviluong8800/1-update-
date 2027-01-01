@@ -68,9 +68,9 @@ assert.ok(
 assert.ok(
   app.includes("transform: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden")
     && app.includes("opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1")
-    && app.includes("visibility: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible'")
+    && app.includes("visibility: webBrowserFullScreen || keyboardOffset > 100 ? 'hidden' : 'visible'")
     && app.includes("pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto'"),
-  'All inline styles must hide the 7-tab bar and disable its hit area during browser fullscreen; CSS class alone is overridden by inline styles.',
+  'Fullscreen and keyboard hide the dock; swipe auto-hide uses transform/opacity so its exit animation is not cut off.',
 );
 assert.ok(
   app.includes("aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden || undefined}"),

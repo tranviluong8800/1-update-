@@ -8034,6 +8034,7 @@ export default function App() {
             ? 'translate3d(0, 100%, 0)'
             : 'translate3d(0, 0, 0)',
           opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
+          visibility: webBrowserFullScreen || keyboardOffset > 100 ? 'hidden' : 'visible',
           transition: 'transform 180ms ease-out, opacity 120ms ease-out',
           willChange: 'transform, opacity',
           pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
