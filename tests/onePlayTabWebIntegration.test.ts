@@ -56,7 +56,7 @@ const nativePlugin = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
   'utf8',
 );
-assert.ok(mediaSearch.includes('nativeResolveYouTubeRelatedPage(cleanQuery, pageToken, limit)')
+assert.ok(mediaSearch.includes('nativeResolveYouTubeRelatedPage(relatedQuery, pageToken, limit)')
   && mediaSearch.includes('nextPageToken: nativePage.nextPageToken'),
   'Android related-video paging must continue using the opaque native continuation state.');
 assert.ok(nativeBridge.includes('continuationToken?: string')
