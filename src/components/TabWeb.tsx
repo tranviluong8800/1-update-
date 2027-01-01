@@ -1534,20 +1534,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     </select>
                   </label>
                 )}
-                {videoTrack.youtubeVideoId && (
-                  <select
-                    data-vl-video-quality="true"
-                    aria-label="Chất lượng video"
-                    title={videoQualityNote || 'Chọn chất lượng video'}
-                    value={videoQuality}
-                    onChange={(event) => handleVideoQualityChange(event.target.value as MediaQualityMode)}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => event.stopPropagation()}
-                    className="h-9 max-w-[126px] rounded-full border border-white/60 bg-white/30 px-2 text-[11px] font-extrabold text-blue-950 shadow-sm backdrop-blur-xl"
-                  >
-                    {VIDEO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value} className="text-slate-900">{option.label}</option>)}
-                  </select>
-                )}
+
 
                 {videoFullscreen ? (
                   <>
@@ -1586,26 +1573,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={(event) => enterVideoFullscreen(event)}
-                      aria-label="Phóng to video toàn màn hình"
-                      title="Phóng to toàn màn hình"
-                      className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700 pointer-events-auto touch-manipulation"
-                    >
-                      <Maximize2 className="h-4 w-4" />
-                      <span>Toàn màn hình</span>
-                    </button>
 
-                    <details className="relative">
-                      <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full border border-white/50 bg-slate-900/80 text-white shadow-lg">⋯</summary>
-                      <div className="absolute right-0 top-10 z-50 min-w-[170px] rounded-xl border border-white/30 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur-xl">
-                        <button type="button" onClick={() => void handleDownloadCurrentVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Download className="mr-2 inline h-3.5 w-3.5" />Tải video (nếu nguồn cho phép)</button>
-                        {!videoPopupOpen && <button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><ExternalLink className="mr-2 inline h-3.5 w-3.5" />Mở trên YouTube</button>}
-                        {videoPopupOpen && <button type="button" onClick={async () => { const currentTrack = playerState.video.currentTrack; const useNativeMedia3 = Boolean(currentTrack?.directPlaybackUrl); const result = await nativeEnterVideoPictureInPicture(useNativeMedia3); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
-                      </div>
-                    </details>
 
                   </>
                 )}
@@ -1624,6 +1592,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   ? 'vl-video-fullscreen-host absolute inset-0 h-full w-full overflow-hidden bg-black'
                   : 'absolute inset-0 h-full w-full overflow-hidden bg-transparent'}
               />
+              {!videoFullscreen && (
+                <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => enterVideoFullscreen(event)} aria-label="Phóng to video toàn màn hình" title="Toàn màn hình" className="absolute bottom-2 right-2 z-[120] flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-slate-950/55 text-white shadow-lg backdrop-blur-xl">
+                  <Maximize2 className="h-4 w-4" />
+                </button>
+              )}
               {videoFullscreen && (videoSeekDraft !== null || videoBrightnessDraft !== null) && (
                 <div className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/25 bg-slate-950/55 px-5 py-3 text-center text-white shadow-2xl backdrop-blur-2xl">
                   {videoSeekDraft !== null ? (
@@ -1806,15 +1779,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
               )}
               
-              <div className={`flex items-center justify-between gap-2 text-[11px] font-extrabold tabular-nums ${videoPopupOpen ? 'text-blue-50' : 'text-blue-950'}`}>
-                <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
+              <div className="flex min-w-0 items-center justify-end gap-1.5 text-[10px]">
                 {!videoFullscreen && (
-                  <label className={`inline-flex h-7 shrink-0 items-center rounded-full border border-white/30 bg-white/75 px-2 shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
-                    <span className="sr-only">Tốc độ phát</span>
-                    <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Mở danh sách tốc độ phát" title="Tốc độ phát" className={`max-w-[64px] bg-transparent text-[11px] font-black outline-none ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
-                      {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
-                    </select>
-                  </label>
+                  <>
+                    <label className={`inline-flex h-7 shrink-0 items-center rounded-full border border-white/30 bg-white/75 px-2 shadow-sm ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
+                      <span className="sr-only">Tốc độ phát</span>
+                      <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Mở danh sách tốc độ phát" title="Tốc độ phát" className={`max-w-[58px] bg-transparent text-[11px] font-black outline-none ${videoPopupOpen ? 'text-white' : 'text-blue-950'}`}>
+                        {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
+                      </select>
+                    </label>
+                    {videoTrack.youtubeVideoId && (
+                      <select data-vl-video-quality="true" aria-label="Chất lượng video" title={videoQualityNote || 'Chọn chất lượng video'} value={videoQuality} onChange={(event) => handleVideoQualityChange(event.target.value as MediaQualityMode)} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} className="h-7 max-w-[112px] rounded-full border border-white/60 bg-white/75 px-2 text-[10px] font-extrabold text-blue-950 shadow-sm">
+                        {VIDEO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value} className="text-slate-900">{option.label}</option>)}
+                      </select>
+                    )}
+                    <details className="relative">
+                                          <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full border border-white/50 bg-slate-900/80 text-white shadow-lg">⋯</summary>
+                                          <div className="absolute right-0 top-10 z-50 min-w-[170px] rounded-xl border border-white/30 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur-xl">
+                                            <button type="button" onClick={() => void handleDownloadCurrentVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Download className="mr-2 inline h-3.5 w-3.5" />Tải video (nếu nguồn cho phép)</button>
+                                            {!videoPopupOpen && <button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><ExternalLink className="mr-2 inline h-3.5 w-3.5" />Mở trên YouTube</button>}
+                                            {videoPopupOpen && <button type="button" onClick={async () => { const currentTrack = playerState.video.currentTrack; const useNativeMedia3 = Boolean(currentTrack?.directPlaybackUrl); const result = await nativeEnterVideoPictureInPicture(useNativeMedia3); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
+                                          </div>
+                                        </details>
+                  </>
                 )}
                 <div className="flex items-center gap-1.5 text-[10px]">
                   {videoFullscreen && (
