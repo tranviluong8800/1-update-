@@ -67,7 +67,11 @@ assert.match(mainActivity, /onResume\(\)[\s\S]*?activityResumed = true;[\s\S]*?s
   'MainActivity must publish foregrounding immediately on resume to avoid stale background state.');
 assert.match(engine, /nativeIsAppInForeground\(\)\.then\(\(nativeAppInForeground\) =>[\s\S]*?document\.hidden \|\| nativeAppInForeground === false/,
   'A YouTube PAUSED event must consult native Activity state instead of trusting document.hidden timing.');
-assert.match(engine, /stillForeground === false[\s\S]*?event\.target\.playVideo\(\)/,
+assert.match(engine, /if \(document\.hidden \|\| confirmedForeground === false\)\s*\{\s*resumeAfterLifecyclePause\(\);/,
+  'A native-confirmed screen-off/Home transition must enter the background resume path.');
+assert.match(engine, /const resumeAfterLifecyclePause = \(\) => \{[\s\S]*?event\.target\.playVideo\(\)/,
   'The same YouTube iframe must resume after a native-confirmed screen-off/Home pause.');
+assert.match(engine, /lifecycleResumeGenerationRef\.current !== pauseGeneration[\s\S]*?event\.target\.playVideo\(\)/,
+  'A stale background resume must not override a newer user playback command.');
 
 console.log('Current-video player retry + native background lifecycle regression: 12 assertions passed.');
