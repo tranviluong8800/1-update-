@@ -226,6 +226,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     nativeUpdateMediaSession({
       title: track.title || (channel === 'video' ? 'Video' : 'Nhạc'),
       artist: track.artist || 'Vĩ Lương BUSINESS',
+      artworkUrl: track.thumbnailUrl || '',
       channel,
       playing: channel === 'video' ? playerState.video.isPlaying : playerState.music.isPlaying,
       loading: channel === 'video' ? playerState.video.isLoading : playerState.music.isLoading,
@@ -237,6 +238,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   }, [
     playerState.activeChannel,
     playerState.music.currentTrack?.id,
+    playerState.music.currentTrack?.thumbnailUrl,
     playerState.music.isPlaying,
     playerState.music.isLoading,
     playerState.music.currentTimeSec,
@@ -244,6 +246,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     playerState.music.currentIndex,
     playerState.music.queue.length,
     playerState.video.currentTrack?.id,
+    playerState.video.currentTrack?.thumbnailUrl,
     playerState.video.isPlaying,
     playerState.video.isLoading,
     playerState.video.currentTimeSec,
