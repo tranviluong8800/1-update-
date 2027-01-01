@@ -378,6 +378,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         item.put("id", "direct-video-" + android.os.SystemClock.elapsedRealtime());
         item.put("title", title == null ? "Video" : title);
         item.put("artist", artist == null ? "Vĩ Lương Business" : artist);
+        // Both the persisted state reader and live event publisher use this
+        // canonical source field. Keep audioPreviewUrl for legacy UI compatibility.
+        item.put("fullTrackAudioUrl", sourceUri.toString());
         item.put("audioPreviewUrl", sourceUri.toString());
         item.put("mimeType", mimeType == null ? "" : mimeType);
         JSONArray singleQueue = new JSONArray();
@@ -677,7 +680,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             payload.put("trackId", active ? item.optString("id", "") : "");
             payload.put("title", active ? item.optString("title", "") : "");
             payload.put("artist", active ? item.optString("artist", "") : "");
-            payload.put("audioPreviewUrl", active ? item.optString("fullTrackAudioUrl", "") : "");
+            payload.put("audioPreviewUrl", active
+                ? item.optString("fullTrackAudioUrl", item.optString("audioPreviewUrl", "")) : "");
             payload.put("playing", active && player.isPlaying());
             payload.put("loading", active && player.getPlaybackState() == Player.STATE_BUFFERING);
             payload.put("wantsPlay", active && player.getPlayWhenReady());
