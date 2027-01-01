@@ -317,6 +317,10 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         // Existing in-app direct streams continue to use the "url" extra.
         String source = intent.getStringExtra("uri");
         if (source == null || source.trim().isEmpty()) {
+            Uri dataUri = intent.getData();
+            source = dataUri == null ? "" : dataUri.toString();
+        }
+        if (source == null || source.trim().isEmpty()) {
             source = intent.getStringExtra("url");
         }
         if (!isSupportedVideoUri(source)) {
