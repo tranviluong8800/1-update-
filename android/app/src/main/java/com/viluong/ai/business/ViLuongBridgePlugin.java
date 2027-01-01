@@ -283,6 +283,30 @@ public class ViLuongBridgePlugin extends Plugin {
         return mainWebViewMediaPlaybackActive;
     }
 
+    /**
+     * A user-started YouTube session may be resumed by Chromium after Android
+     * backgrounds the Activity. Restore the normal autoplay gesture gate when
+     * that session is explicitly paused or ended.
+     */
+    private void applyMainWebViewMediaGesturePolicy(boolean allowBackgroundResume) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        Runnable apply = () -> {
+            try {
+                android.webkit.WebView mainWebView =
+                    getBridge() != null ? getBridge().getWebView() : null;
+                if (mainWebView == null || mainWebView.getSettings() == null) return;
+                mainWebView.getSettings().setMediaPlaybackRequiresUserGesture(!allowBackgroundResume);
+                Log.i("VLWebViewMedia", "Main WebView media gesture gate "
+                    + (allowBackgroundResume ? "opened for user-started background playback" : "restored after pause"));
+            } catch (Throwable error) {
+                Log.w("VLWebViewMedia", "Could not update main WebView media gesture policy", error);
+            }
+        };
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) apply.run();
+        else activity.runOnUiThread(apply);
+    }
+
     private static ViLuongBridgePlugin getLiveBridgeInstance() {
         ViLuongBridgePlugin inst = activeInstance;
         if (inst == null) return null;
@@ -1526,6 +1550,10 @@ public class ViLuongBridgePlugin extends Plugin {
         // Publish synchronously before starting the FGS: MainActivity.onPause may run
         // before Android invokes WebViewMediaKeepAliveService.onStartCommand().
         mainWebViewMediaPlaybackActive = playing;
+        // setMediaPlaybackRequiresUserGesture is the missing half of WebView
+        // background recovery: onResume/playVideo alone may be rejected after
+        // the user's original gesture has expired.
+        applyMainWebViewMediaGesturePolicy(playing);
         try {
             if (playing) {
                 android.content.Context context = getContext().getApplicationContext();
