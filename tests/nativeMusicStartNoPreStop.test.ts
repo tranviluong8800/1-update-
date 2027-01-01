@@ -110,9 +110,11 @@ assert.ok(videoEngine.includes('const backgroundLifecyclePause = document.hidden
 assert.ok(!videoEngine.includes('nativeOpenYouTubeMedia('),
   'YouTube video background playback must stay inside VĨ LƯƠNG BUSINESS and must not hand off to the external YouTube app.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
-assert.ok(musicPlayer.includes('Official YouTube IFrame is the foreground fallback on Android and web')
-  && musicPlayer.includes('YouTube IDs are never treated as audio URLs or sent to Media3'),
-  'Verified Android YouTube music must use the official foreground IFrame, never a fake native audio URL.');
+assert.ok(musicPlayer.includes('Official YouTube IFrame remains the in-app source on Android and web')
+  && musicPlayer.includes('YouTube IDs are never treated as audio URLs or sent to Media3')
+  && musicPlayer.includes('nativeSetWebViewMediaPlaybackActive(true)')
+  && musicPlayer.includes('musicPauseRequestedByCommandRef.current'),
+  'Verified Android YouTube music must keep using the in-app IFrame with native background recovery, never a fake native audio URL.');
 assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The existing YouTube IFrame host remains available.');
 assert.ok(musicPlayer.includes('aria-label="Nguồn phát nhạc YouTube tích hợp"') && musicPlayer.includes('aspect-video w-full')
   && musicPlayer.includes('fixed inset-0 z-[2147483200]'),
