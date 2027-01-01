@@ -382,7 +382,7 @@ export interface ViLuongBridgePlugin {
     x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number;
   }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
   controlNativeMusicPlayback?: (options: {
-    action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck';
+    action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck' | 'speed' | 'repeatVideo';
     positionMs?: number;
     volume?: number;
     byUser?: boolean;
