@@ -1,6 +1,8 @@
 package com.viluong.ai.business;
 
+import android.content.ClipData;
 import android.content.ComponentName;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -12,7 +14,10 @@ import android.graphics.Paint;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
+import android.net.Uri;
+import android.os.Environment;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.view.Surface;
 import android.view.View;
 import android.view.Gravity;
@@ -67,15 +72,17 @@ import static org.junit.Assert.assertTrue;
 public final class NativeMedia3PlaybackInstrumentedTest {
     private Context context;
     private LocalMediaServer server;
+    private byte[] mp4Fixture;
+    private Uri insertedVideoUri;
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
 
     @Before
     public void setUp() throws Exception {
         context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        byte[] fixture = createMp4Fixture(context, 160);
-        assertTrue("Generated MP4 fixture must not be empty", fixture.length > 4096);
-        server = new LocalMediaServer(fixture);
+        mp4Fixture = createMp4Fixture(context, 160);
+        assertTrue("Generated MP4 fixture must not be empty", mp4Fixture.length > 4096);
+        server = new LocalMediaServer(mp4Fixture);
         server.start();
 
         SessionToken token = new SessionToken(
@@ -104,6 +111,65 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             try { MediaController.releaseFuture(controllerFuture); } catch (Throwable ignored) {}
         }
         if (server != null) server.close();
+        if (insertedVideoUri != null) {
+            try { context.getContentResolver().delete(insertedVideoUri, null, null); }
+            catch (Throwable ignored) {}
+            insertedVideoUri = null;
+        }
+    }
+
+    @Test
+    public void contentUriFromPhoneStorageIsStagedAndPlayedByMedia3() throws Exception {
+        insertedVideoUri = createMediaStoreVideo(mp4Fixture);
+        assertNotNull("MediaStore must return a content:// URI for the local video", insertedVideoUri);
+        assertEquals("content", insertedVideoUri.getScheme());
+
+        // Simulate Gallery/Files providers that send a generic MIME instead of video/mp4.
+        Intent openWith = new Intent(context, NativeVideoPlayerActivity.class);
+        openWith.setAction(Intent.ACTION_VIEW);
+        openWith.setDataAndType(insertedVideoUri, "application/octet-stream");
+        openWith.setClipData(ClipData.newRawUri("vl-local-uri-test.mp4", insertedVideoUri));
+        openWith.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+        try (ActivityScenario<NativeVideoPlayerActivity> scenario =
+                 ActivityScenario.launch(openWith)) {
+            awaitPlaying(null, 30_000L);
+            MediaItem current = controller.getCurrentMediaItem();
+            assertNotNull("Media3 must install a direct video item for the content URI", current);
+            assertNotNull("Media3 video item must have a local configuration", current.localConfiguration);
+            Uri playbackUri = current.localConfiguration.uri;
+            assertEquals("file", playbackUri.getScheme());
+            assertTrue("Content URI must be staged inside the app's incoming-videos cache",
+                playbackUri.getPath().contains("incoming-videos"));
+            File stagedFile = new File(playbackUri.getPath());
+            assertTrue("Staged local video must exist and contain the complete MP4",
+                stagedFile.isFile() && stagedFile.length() >= mp4Fixture.length);
+            assertTrue("Media3 must resolve a non-zero local video duration",
+                controller.getDuration() > 0L);
+            assertEquals(Player.STATE_READY, controller.getPlaybackState());
+            assertTrue("Media3 must actually play the staged local video", controller.isPlaying());
+        }
+    }
+
+    private Uri createMediaStoreVideo(byte[] bytes) throws Exception {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Video.Media.DISPLAY_NAME, "vl-local-uri-test.mp4");
+        values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+        values.put(MediaStore.Video.Media.RELATIVE_PATH,
+            Environment.DIRECTORY_MOVIES + "/ViLuongBusinessTest");
+        values.put(MediaStore.Video.Media.IS_PENDING, 1);
+        Uri uri = context.getContentResolver().insert(
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
+        assertNotNull("Could not insert test video into MediaStore", uri);
+        try (OutputStream output = context.getContentResolver().openOutputStream(uri, "w")) {
+            assertNotNull("Could not open MediaStore output stream", output);
+            output.write(bytes);
+            output.flush();
+        }
+        ContentValues ready = new ContentValues();
+        ready.put(MediaStore.Video.Media.IS_PENDING, 0);
+        context.getContentResolver().update(uri, ready, null, null);
+        return uri;
     }
 
     @Test
