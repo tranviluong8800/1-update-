@@ -11,6 +11,8 @@ const worker = readFileSync(
 );
 const assistant = readFileSync('src/services/proactiveNotificationAssistant.ts', 'utf8');
 const history = readFileSync('src/components/TabHistory.tsx', 'utf8');
+const nativeHistory = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeHistoryScreen.kt', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
 
 assert.ok(service.includes('addUnansweredMessageToBatch('),
   'Native listener must persist an aggregate per sender/conversation.');
@@ -45,7 +47,14 @@ assert.ok(assistant.includes('${nextEvidence.length} tin nhắn từ ${candidate
 
 assert.ok(history.includes("replied: 'Đã xử lý'"),
   'The terminal message status must be labelled Đã xử lý.');
-assert.ok(history.includes('Chờ xử lý'),
-  'History must expose the explicit Chờ xử lý action.');
+assert.ok(history.includes('Chờ xử lý') && history.includes('Đã xử lý'),
+  'React History must expose explicit waiting and handled actions.');
+assert.ok(nativeHistory.includes('history:markSuggestionReplied')
+  && nativeHistory.includes('Text("Chờ xử lý")')
+  && nativeHistory.includes('Text("Đã xử lý"'),
+  'Native History must expose the same waiting and handled actions.');
+assert.ok(app.includes("'history:markSuggestionReplied':")
+  && app.includes('handleMarkProactiveMessageReplied(id)'),
+  'Native handled action must route to the existing shared reply handler and stop the reminder.');
 
 console.log('Unanswered message aggregation, deduplication and repeat-reminder contract: all assertions passed.');
