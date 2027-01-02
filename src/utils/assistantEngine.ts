@@ -1216,13 +1216,15 @@ export function detectLocalIntent(
       )
       .trim();
     const parts = cleanedSong.split(/\s+(?:của|-\s*|ca sĩ)\s+/i);
+    const asksYouTubeMusic = lower.includes('youtube music');
+    const directSongCommand = /^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lower);
+    const explicitlyTargetsYouTube =
+      /(?:tren youtube|mo (?:app|ung dung) youtube|youtube app|bang youtube)/.test(lower);
     return {
       kind: 'play_music',
       songTitle: parts[0]?.trim() || cleanedSong || 'nhạc việt nhẹ nhàng',
       artist: parts[1]?.trim() || '',
-      openInYouTubeApp:
-        /(?:trên\\s+youtube|mở\\s+(?:app|ứng\\s+dụng)\\s+youtube|youtube\\s+app|bằng\\s+youtube)/i.test(text) &&
-        !/youtube\\s+music/i.test(text),
+      openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube),
     };
   }
 
