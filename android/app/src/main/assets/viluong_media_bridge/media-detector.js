@@ -74,24 +74,39 @@
     return true;
   };
 
-  if (isTopLevel && isYouTubePage()) {
+  const connectYouTubePort = () => {
+    if (!isTopLevel || !isYouTubePage() || youtubePort) return;
     try {
-      youtubePort = browser.runtime.connectNative("viluong.media");
-      youtubePort.onMessage.addListener((message) => {
+      const port = browser.runtime.connectNative("viluong.media");
+      youtubePort = port;
+      lastYoutubeCapabilityKey = "";
+      port.onMessage.addListener((message) => {
         if (!message || message.type !== "vlYoutubeTrackAction") return;
         clickYouTubeTrack(message.action);
       });
-      youtubePort.onDisconnect.addListener(() => {
-        youtubePort = null;
+      port.onDisconnect.addListener(() => {
+        if (youtubePort === port) {
+          youtubePort = null;
+          lastYoutubeCapabilityKey = "";
+        }
       });
     } catch (_) {
       youtubePort = null;
     }
+  };
+
+  if (isTopLevel && isYouTubePage()) {
+    connectYouTubePort();
     sendYouTubeCapabilities();
     document.addEventListener("yt-navigate-finish", scheduleYouTubeCapabilities, true);
     document.addEventListener("yt-page-data-updated", scheduleYouTubeCapabilities, true);
     window.addEventListener("popstate", scheduleYouTubeCapabilities, true);
-    window.setInterval(sendYouTubeCapabilities, 1500);
+    // Retry a transient native-port startup failure and refresh capabilities
+    // after playlist navigation without creating duplicate ports.
+    window.setInterval(() => {
+      connectYouTubePort();
+      sendYouTubeCapabilities();
+    }, 1500);
   }
   const isHttp = (value) => {
     try {
