@@ -2214,7 +2214,6 @@ public class AiForegroundService extends Service implements SensorEventListener 
                         }
                         int read = recorder.read(buf, 0, buf.length);
                         if (read > 0) {
-                            zeroReadStreak = 0;
                             audioRecordReadSuccessCount++;
                             if (audioRecoveryAttempts > 0
                                     && System.currentTimeMillis() - captureHealthySinceMs >= AUDIO_RECOVERY_STABLE_RESET_MS) {
