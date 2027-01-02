@@ -214,6 +214,9 @@ jobs:
       - name: Test Internet Archive licensed Media3 source routing
         run: bun test tests/internetArchiveMediaSource.test.ts
 
+      - name: Test GeckoView YouTube playlist transport
+        run: bun test tests/geckoYoutubeMediaControls.test.ts
+
       - name: Test browser viewport, song autoplay and voice-search mic hand-off
         run: bun test tests/browserFullscreenViewportTouchParity.test.ts
 
