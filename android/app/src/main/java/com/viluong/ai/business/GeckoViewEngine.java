@@ -454,8 +454,11 @@ public final class GeckoViewEngine {
     public void loadUri(String url) {
         if (!opened || !isHttpUrl(url)) return;
         currentUrl = url;
+        currentPageTitle = "";
         loadProgress = 0;
-        publishNavigationState("started", null);
+        // Publish the immediate URL/progress state. ProgressDelegate emits the
+        // single authoritative "started" event when Gecko begins loading.
+        publishNavigationState(null, null);
         session.loadUri(url);
     }
 
