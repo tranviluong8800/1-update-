@@ -44,6 +44,34 @@ assert.ok(setter.includes('startedOk = false;'),
 assert.ok(setter.includes('Cần mở ứng dụng để Android cấp quyền chạy dịch vụ Microphone nền.'),
   'The user must receive an honest explanation instead of a false enabled state.');
 
+// Long screen-off sessions can make the vendor AudioRecord stream return ERROR_DEAD_OBJECT
+// or zero-length reads. The old implementation permanently latched the mic OFF.
+const recoveryStart = service.indexOf('private void recoverAudioRecordEngine(String reason)');
+const recoveryEnd = service.indexOf('private static void releaseAudioRecordSafely', recoveryStart);
+assert.ok(recoveryStart >= 0 && recoveryEnd > recoveryStart,
+  'AudioRecord runtime failures must use the dedicated recovery path.');
+const recovery = service.slice(recoveryStart, recoveryEnd);
+assert.ok(recovery.includes('audioRecordDisabled = false;'),
+  'Recoverable AudioRecord failures must not permanently disable microphone listening.');
+assert.ok(recovery.includes('.putBoolean(KEY_AUDIO_RECORD_DISABLED, false)'),
+  'The recoverable failure path must clear the legacy persistent OFF latch.');
+assert.ok(recovery.includes('scheduleAudioRecoveryAfterWorkerExit(audioRecoveryDelayMs)'),
+  'The existing capture worker must exit before a replacement AudioRecord is opened.');
+assert.ok(recovery.includes('AUDIO_RECOVERY_MAX_DELAY_MS'),
+  'Repeated recoverable errors must use bounded backoff instead of a tight restart loop.');
+
+const schedulerStart = service.indexOf('private void scheduleAudioRecoveryAfterWorkerExit');
+const schedulerEnd = service.indexOf('private static void releaseAudioRecordSafely', schedulerStart);
+const scheduler = service.slice(schedulerStart, schedulerEnd);
+assert.ok(scheduler.includes('worker.isAlive()'),
+  'Recovery must wait for the old recorder worker to finish before opening another.');
+assert.ok(scheduler.includes('startLowPowerNoiseGateLoop()'),
+  'After cleanup, recovery must restart the existing single microphone loop.');
+assert.ok(service.includes('forceNoiseGateFallbackAfterUncleanExit = true;'),
+  'An unclean process restart must avoid re-entering native Vosk/JNI on its first recovery attempt.');
+assert.ok(service.includes('boolean kwsInitAttempted = forceNoiseGateFallbackAfterUncleanExit;'),
+  'The unclean-exit fallback must use the existing Pre-VAD Noise Gate instead of initializing Vosk again.');
+
 const reconcileStart = service.indexOf('public static void reconcileBackgroundService');
 const reconcileEnd = service.indexOf('\n    public static JSONObject getBackgroundAssistantStatusJson', reconcileStart);
 const reconcile = service.slice(reconcileStart, reconcileEnd);
