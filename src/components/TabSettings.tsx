@@ -734,7 +734,10 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         return 'Micro đang tạm dừng';
       }
       if (effectiveVoiceDiag?.audioRecordDisabled) {
-        return 'AudioRecord đã tự tắt an toàn sau lỗi; không tự thử lại. Tắt rồi bật lại trợ lý nếu muốn thử lại.';
+        return 'Mic nền đang tự phục hồi sau lỗi trước đó; không cần tắt rồi bật lại Trợ lý.';
+      }
+      if (nativeBgStatus.audioRecordError?.startsWith('AudioRecord bị gián đoạn; đang tự kết nối lại mic nền.')) {
+        return nativeBgStatus.audioRecordError;
       }
       if (nativeBgStatus.waitingForWakeWord) {
         const modeLabel =
@@ -824,8 +827,12 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         if (!snapshot) continue;
         latest = snapshot;
         setLocalVoiceDiag(snapshot);
-        if (snapshot.audioRecordDisabled || snapshot.audioRecordError) break;
+        const recoveryPending = snapshot.audioRecordError?.startsWith(
+          'AudioRecord bị gián đoạn; đang tự kết nối lại mic nền.'
+        ) ?? false;
+        if (snapshot.audioRecordDisabled || (snapshot.audioRecordError && !recoveryPending)) break;
         if (
+          !recoveryPending &&
           snapshot.audioRecordHealthy &&
           (snapshot.audioRecordReadSuccessCount ?? 0) > previousReadCount &&
           snapshot.wakeListeningActuallyReady
@@ -844,7 +851,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         showCapsuleNotice({ severity: 'success', title: 'Thử mic thành công', message: 'Mic nền đã thu được dữ liệu âm thanh thật. Trợ lý tiếp tục ở chế độ chờ từ khóa.' });
       } else {
         const reason = latest?.audioRecordError
-          || (latest?.audioRecordDisabled ? 'AudioRecord tiếp tục bị khóa sau lỗi.' : 'Chưa có mẫu âm thanh mới được xác nhận trong 6 giây.');
+          || (latest?.audioRecordDisabled ? 'AudioRecord chưa thể thu âm sau lần tự phục hồi.' : 'Chưa có mẫu âm thanh mới được xác nhận trong 6 giây.');
         setMicTestStatus(`FAIL: ${reason}`);
         showCapsuleNotice({ severity: 'error', title: 'Thử mic chưa thành công', message: reason });
       }
