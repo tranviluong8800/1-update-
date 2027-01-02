@@ -38,6 +38,38 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
             return;
         }
 
+        // Launch the requested YouTube watch page using Android's privileged
+        // VoiceInteractionSession path, so the user does not have to unlock first.
+        if (args != null && args.getBoolean("vl_launch_youtube_media", false)) {
+            String videoId = args.getString("vl_youtube_video_id", "").trim();
+            String query = args.getString("vl_youtube_query", "").trim();
+            try {
+                Intent youtubeIntent;
+                if (videoId.matches("^[A-Za-z0-9_-]{11}$")) {
+                    youtubeIntent = new Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://www.youtube.com/watch?v=" + android.net.Uri.encode(videoId))
+                    );
+                } else {
+                    youtubeIntent = new Intent(Intent.ACTION_SEARCH);
+                    youtubeIntent.putExtra("query", query);
+                }
+                youtubeIntent.setPackage("com.google.android.youtube");
+                youtubeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                if (youtubeIntent.resolveActivity(ctx.getPackageManager()) != null) {
+                    startVoiceActivity(youtubeIntent);
+                    android.util.Log.i("ViLuongVoiceSession",
+                        "LOCK_SCREEN_YOUTUBE_LAUNCHED exactVideo=" + videoId.matches("^[A-Za-z0-9_-]{11}$"));
+                } else {
+                    android.util.Log.w("ViLuongVoiceSession", "YouTube app not available for lock-screen playback");
+                }
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongVoiceSession", "Lock-screen YouTube launch failed", error);
+            }
+            finish();
+            return;
+        }
+
         // A native KWS wake has already stopped the wake-word recorder, spoken
         // the greeting and started the single floating-bubble command session.
         // Re-enter through this system-owned session so Android permits the
