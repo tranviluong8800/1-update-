@@ -2065,10 +2065,10 @@ public class FloatingBubbleService extends Service {
             rootLayout.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[] {
-                    Color.argb(246, 7, 25, 72),
-                    Color.argb(248, 8, 42, 105),
-                    Color.argb(246, 22, 30, 94),
-                    Color.argb(246, 39, 19, 83)
+                    Color.argb(204, 7, 25, 72),
+                    Color.argb(210, 8, 42, 105),
+                    Color.argb(204, 22, 30, 94),
+                    Color.argb(198, 39, 19, 83)
                 }
             ));
 
