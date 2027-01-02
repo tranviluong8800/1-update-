@@ -37,7 +37,7 @@ assert.ok(
   mediaSearch.includes('options?: { forceYouTubeVideo?: boolean }') &&
   mediaSearch.includes('if (options?.forceYouTubeVideo)') &&
   mediaSearch.includes('const youtubeItems = await searchYouTubeFirst(query, kind, limit);') &&
-  mediaSearch.includes('videoId must never be treated as audio'),
+  mediaSearch.includes('YouTube IDs are page/video references, not direct audio streams.'),
   'Explicit song playback must use the YouTube video resolver before any direct audio source.'
 );
 const nativeStart = nativeBridge.indexOf('public static MusicLaunchResult launchYouTubeMediaInternal(');
@@ -52,8 +52,7 @@ assert.ok(
   'Android must open the exact watch URL in the official YouTube app and return without a generic search/home intent.'
 );
 assert.ok(
-  exactVideoBlock.indexOf('return new MusicLaunchResult(opened, safeVid, method);') <
-    exactVideoBlock.indexOf('if (!opened && !safeQuery.isEmpty())') || exactVideoBlock.endsWith('\n'),
+  !exactVideoBlock.includes('new Intent(Intent.ACTION_SEARCH)'),
   'A verified video ID must not fall through to ACTION_SEARCH.'
 );
 
