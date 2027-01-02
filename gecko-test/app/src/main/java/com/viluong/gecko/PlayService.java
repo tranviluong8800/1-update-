@@ -13,8 +13,6 @@ import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 
-import org.mozilla.geckoview.MediaSession as GeckoMediaSession;
-
 public final class PlayService extends Service {
     private static final String CHANNEL_ID = "gecko_media_probe";
     private static final int NOTIFICATION_ID = 41;
