@@ -2077,6 +2077,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     short[] buf = new short[1600];
                     int hotFrames = 0;
                     int zeroReadStreak = 0;
+                    boolean musicGated = false;
 
                     while (monitoringAudio && !Thread.currentThread().isInterrupted()) {
                         boolean currentLocked = isDeviceLocked();
@@ -2092,6 +2093,15 @@ public class AiForegroundService extends Service implements SensorEventListener 
                         if (read > 0) {
                             zeroReadStreak = 0;
                             audioRecordReadSuccessCount++;
+                            // Speaker music is picked up by the mic: ignore audio while any media plays.
+                            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                            if (am != null && am.isMusicActive()) {
+                                if (!musicGated && kwsReady) kwsEngine.reset();
+                                musicGated = true;
+                                hotFrames = 0;
+                                continue;
+                            }
+                            musicGated = false;
                             double sumSq = 0;
                             for (int i = 0; i < read; i++) {
                                 sumSq += buf[i] * buf[i];
