@@ -2059,30 +2059,55 @@ public class FloatingBubbleService extends Service {
             expandedForLockedSession = true;
             rootLayout.setOrientation(LinearLayout.VERTICAL);
             rootLayout.setGravity(Gravity.CENTER);
-            rootLayout.setPadding(dp(24), dp(36), dp(24), dp(36));
+            rootLayout.setClipChildren(false);
+            rootLayout.setClipToPadding(false);
+            rootLayout.setPadding(dp(10), dp(24), dp(10), dp(24));
             rootLayout.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[] {
-                    Color.rgb(5, 10, 28),
-                    Color.rgb(12, 18, 48),
-                    Color.rgb(18, 12, 42)
+                    Color.argb(246, 7, 25, 72),
+                    Color.argb(248, 8, 42, 105),
+                    Color.argb(246, 22, 30, 94),
+                    Color.argb(246, 39, 19, 83)
                 }
             ));
 
+            DisplayMetrics display = getResources().getDisplayMetrics();
+            int availableWidth = Math.max(dp(180), display.widthPixels - dp(28));
+            int availableHeight = Math.max(dp(180), display.heightPixels - dp(210));
+            int heroSize = Math.min(dp(360), Math.min(availableWidth, availableHeight));
+
             View logoContainer = rootLayout.getChildAt(0);
             if (logoContainer != null) {
+                logoContainer.setClipChildren(false);
+                logoContainer.setClipToPadding(false);
                 LinearLayout.LayoutParams logoParams =
-                    new LinearLayout.LayoutParams(dp(252), dp(252));
+                    new LinearLayout.LayoutParams(heroSize, heroSize);
                 logoParams.gravity = Gravity.CENTER_HORIZONTAL;
-                logoParams.bottomMargin = dp(18);
+                logoParams.bottomMargin = dp(16);
                 logoContainer.setLayoutParams(logoParams);
             }
 
+            // The old layout enlarged only the wrapper while leaving the actual
+            // custom View at 82dp. Resize both levels so the lock-screen artwork fills
+            // the hero area instead of leaving a mostly empty dark screen.
+            if (orbView != null) {
+                orbView.setLockedPresentation(true);
+                android.view.ViewGroup.LayoutParams orbParams = orbView.getLayoutParams();
+                if (orbParams != null) {
+                    orbParams.width = heroSize;
+                    orbParams.height = heroSize;
+                    orbView.setLayoutParams(orbParams);
+                }
+            }
+
             if (captionView != null) {
-                captionView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+                captionView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
                 captionView.setGravity(Gravity.CENTER);
-                captionView.setMaxWidth(dp(320));
-                captionView.setPadding(dp(20), dp(13), dp(20), dp(13));
+                captionView.setMaxWidth(Math.max(dp(220), display.widthPixels - dp(44)));
+                captionView.setPadding(dp(22), dp(13), dp(22), dp(13));
+                captionView.setMaxLines(2);
+                captionView.setElevation(dp(16));
             }
 
             layoutParams.width = WindowManager.LayoutParams.MATCH_PARENT;
@@ -3405,6 +3430,7 @@ public class FloatingBubbleService extends Service {
 
     private void removeOverlayImmediatelyOnMain() {
         if (orbView != null) {
+            orbView.setLockedPresentation(false);
             orbView.stopAnimationLoop();
         }
 
@@ -3430,6 +3456,7 @@ public class FloatingBubbleService extends Service {
         activePaymentMessage = "";
         layoutParams = null;
         overlayAttached = false;
+        expandedForLockedSession = false;
     }
 
     private int clampX(
@@ -3608,6 +3635,8 @@ public class FloatingBubbleService extends Service {
         private final Paint electricPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         private final Bitmap orbBitmap;
+        private final Bitmap lockedOrbBitmap;
+        private boolean lockedPresentation = false;
         private final Matrix shaderMatrix = new Matrix();
         private final RectF arcRect = new RectF();
         private final RectF specRect = new RectF();
@@ -3632,6 +3661,17 @@ public class FloatingBubbleService extends Service {
             }
             orbBitmap = loaded;
 
+            Bitmap lockedLoaded = null;
+            try (
+                java.io.InputStream in =
+                    context.getAssets().open("viluong_lock_assistant.webp")
+            ) {
+                lockedLoaded = BitmapFactory.decodeStream(in);
+            } catch (Exception error) {
+                Log.e(TAG, "Unable to load the exact 3D lock-screen assistant artwork", error);
+            }
+            lockedOrbBitmap = lockedLoaded;
+
             imagePaint.setFilterBitmap(true);
             imagePaint.setDither(true);
 
@@ -3643,6 +3683,130 @@ public class FloatingBubbleService extends Service {
             barPaint.setStyle(Paint.Style.FILL);
             barPaint.setColor(Color.argb(242, 255, 255, 255));
 
+        }
+
+        /**
+         * Render the supplied Vĩ Lương BUSINESS 3D artwork without redrawing,
+         * recoloring or rebuilding any part of its logo. Four live electric
+         * streaks are a separate overlay around the glass orb.
+         */
+        private void drawLockedAssistantArtwork(Canvas canvas, float w, float h, float pulse) {
+            if (lockedOrbBitmap == null) return;
+
+            float imageSize = Math.min(w, h) * 0.985f;
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float drawSize = imageSize * pulse;
+            RectF imageRect = new RectF(
+                cx - drawSize * 0.5f,
+                cy - drawSize * 0.5f,
+                cx + drawSize * 0.5f,
+                cy + drawSize * 0.5f
+            );
+
+            glowPaint.setStyle(Paint.Style.FILL);
+            glowPaint.setShader(new android.graphics.RadialGradient(
+                cx, cy, imageSize * 0.53f,
+                new int[] {
+                    Color.argb(72, 30, 150, 255),
+                    Color.argb(40, 102, 72, 255),
+                    Color.argb(0, 12, 28, 82)
+                },
+                null,
+                Shader.TileMode.CLAMP
+            ));
+            canvas.drawCircle(cx, cy, imageSize * 0.53f, glowPaint);
+            glowPaint.setShader(null);
+
+            // This bitmap is the exact supplied generated image. Keep its pixels intact.
+            canvas.drawBitmap(lockedOrbBitmap, null, imageRect, imagePaint);
+            drawFourRotatingVerticalLightning(canvas, cx, cy, imageSize * 0.47f);
+        }
+
+        /**
+         * Four individually coloured vertical lightning bolts descend around the
+         * orb and rotate using the existing LiquidGlassBubbleView animation phase.
+         */
+        private void drawFourRotatingVerticalLightning(
+                Canvas canvas, float cx, float cy, float radius
+        ) {
+            final int[][] colors = new int[][] {
+                {35, 225, 255},
+                {45, 135, 255},
+                {157, 86, 255},
+                {255, 76, 196}
+            };
+
+            for (int boltIndex = 0; boltIndex < 4; boltIndex++) {
+                float angle = phase * 0.92f + boltIndex * (float) (Math.PI * 0.5d);
+                float orbitX = cx + (float) Math.cos(angle) * radius * 0.78f;
+                float orbitY = cy + (float) Math.sin(angle) * radius * 0.20f;
+                float topY = orbitY - radius * 0.39f;
+                float bottomY = orbitY + radius * 0.48f;
+                float depth = 0.42f + 0.58f
+                    * (0.5f + 0.5f * (float) Math.cos(angle));
+                int alpha = Math.max(80, Math.min(238,
+                    Math.round((120f + 112f * depth)
+                        * (0.82f + 0.18f * (float) Math.sin(phase * 4.3f + boltIndex)))
+                ));
+                int red = colors[boltIndex][0];
+                int green = colors[boltIndex][1];
+                int blue = colors[boltIndex][2];
+
+                android.graphics.Path bolt = new android.graphics.Path();
+                final int segments = 10;
+                for (int segment = 0; segment <= segments; segment++) {
+                    float t = segment / (float) segments;
+                    float y = topY + (bottomY - topY) * t;
+                    float jag = (float) Math.sin(
+                        phase * 5.8f + boltIndex * 2.1f + segment * 2.7f
+                    ) * dp(3) * (0.45f + depth * 0.55f);
+                    float secondary = (float) Math.sin(
+                        phase * 3.7f - segment * 1.9f + boltIndex
+                    ) * dp(2);
+                    float x = orbitX + jag + secondary;
+                    if (segment == 0) bolt.moveTo(x, y);
+                    else bolt.lineTo(x, y);
+                }
+
+                electricPaint.setStyle(Paint.Style.STROKE);
+                electricPaint.setStrokeCap(Paint.Cap.ROUND);
+                electricPaint.setStrokeJoin(Paint.Join.ROUND);
+                electricPaint.setColor(Color.argb(alpha, red, green, blue));
+                electricPaint.setStrokeWidth(dp(4));
+                electricPaint.setShadowLayer(
+                    dp(12), 0f, 0f, Color.argb(alpha, red, green, blue)
+                );
+                canvas.drawPath(bolt, electricPaint);
+
+                electricPaint.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+                electricPaint.setColor(Color.argb(
+                    Math.min(255, alpha + 24), 235, 250, 255
+                ));
+                electricPaint.setStrokeWidth(dp(2));
+                canvas.drawPath(bolt, electricPaint);
+
+                for (int branchIndex = 2; branchIndex <= 8; branchIndex += 3) {
+                    float t = branchIndex / (float) segments;
+                    float y = topY + (bottomY - topY) * t;
+                    float jag = (float) Math.sin(
+                        phase * 5.8f + boltIndex * 2.1f + branchIndex * 2.7f
+                    ) * dp(3) * (0.45f + depth * 0.55f);
+                    float sx = orbitX + jag;
+                    float direction = (branchIndex % 2 == 0) ? 1f : -1f;
+                    android.graphics.Path spark = new android.graphics.Path();
+                    spark.moveTo(sx, y);
+                    spark.lineTo(sx + direction * dp(7), y + dp(4));
+                    spark.lineTo(sx + direction * dp(12), y + dp(2));
+                    electricPaint.setColor(Color.argb(alpha, red, green, blue));
+                    electricPaint.setStrokeWidth(dp(1));
+                    electricPaint.setShadowLayer(
+                        dp(5), 0f, 0f, Color.argb(alpha, red, green, blue)
+                    );
+                    canvas.drawPath(spark, electricPaint);
+                }
+                electricPaint.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            }
         }
 
         private void drawElectricArc(
@@ -3771,6 +3935,12 @@ public class FloatingBubbleService extends Service {
             invalidate();
         }
 
+        void setLockedPresentation(boolean enabled) {
+            if (lockedPresentation == enabled) return;
+            lockedPresentation = enabled;
+            invalidate();
+        }
+
         void setAudioLevel(float level01) {
             this.targetLevel = Math.max(
                 0f,
@@ -3830,7 +4000,7 @@ public class FloatingBubbleService extends Service {
                 return;
             }
 
-            if (orbBitmap != null) {
+            if (orbBitmap != null || (lockedPresentation && lockedOrbBitmap != null)) {
                 float pulse;
                 if (state == BubbleState.LISTENING) {
                     pulse = 1.0f + 0.018f * smoothLevel
@@ -3841,6 +4011,11 @@ public class FloatingBubbleService extends Service {
                     pulse = 1.0f + 0.010f * (float) Math.sin(phase * 4f);
                 } else {
                     pulse = 1.0f + 0.008f * (float) Math.sin(phase * 2f);
+                }
+
+                if (lockedPresentation && lockedOrbBitmap != null) {
+                    drawLockedAssistantArtwork(canvas, w, h, pulse);
+                    return;
                 }
 
                 float imageSize = Math.min(w, h) * 0.84f;
