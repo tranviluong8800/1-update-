@@ -3,15 +3,39 @@ import { readFileSync } from 'node:fs';
 
 const browser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const native = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
+const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
+const shell = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt', 'utf8');
 
 assert.ok(browser.includes('onClick={() => void handleGoBack()}'),
-  'The Web bottom Back button must navigate browser history.');
-assert.ok(browser.includes('disabled={!activeTab.pageUrl && activeTab.navIndex <= 0}'),
-  'The Back button must remain available while a native WebView page is open even if its history event is delayed.');
-assert.ok(native.includes('setSystemGestureExclusionRects'),
-  'The WebView must reserve the left system-gesture edge for its own Back gesture.');
-assert.ok(native.includes('tabSwipeStartX <= edgeZone'),
-  'A rightward swipe beginning at the left edge must be recognized as browser Back.');
-assert.ok(native.includes('tabSwipeStartX >= edgeGuard && !browserFullscreenMode'),
-  'App-tab swipe switching must not consume the reserved browser Back edge.');
-console.log('Web browser Back button and edge gesture: 5 assertions passed.');
+  'The Web bottom Back button must navigate the previous browser page.');
+assert.ok(browser.includes('disabled={!useNativeWv && !activeTab.pageUrl && activeTab.navIndex <= 0}'),
+  'The Web bottom Back button must remain enabled when the native WebView owns the page.');
+assert.match(browser, /if \(useNativeWv\) \{[\s\S]*?nativeGoBackEmbeddedBrowser\(\)/,
+  'Toolbar Back must query native WebView history even if React pageUrl is stale.');
+assert.match(native, /setSystemGestureExclusionRects/,
+  'The embedded WebView must reserve the true left system edge for browser navigation.');
+assert.match(native, /deliberateHorizontalSwipe && leftSafeRail && dx > 0f && !browserFullscreenMode/,
+  'A rightward swipe from the actual left edge must route to browser Back before the safe-area filter.');
+assert.match(native, /if \(nativeShellBrowserActive\) \{[\s\S]*?goBackSyncState\(\);[\s\S]*?return;/,
+  'A Native Shell edge swipe must navigate the shared WebView directly instead of relying on the hidden React event bus.');
+assert.match(activity, /installBrowserBackRouting/,
+  'MainActivity must install browser-history Back routing.');
+assert.match(activity, /if \(browser\.goBackSyncState\(\)\) return;/,
+  'Android system Back must navigate native WebView history before the React fallback.');
+assert.match(activity, /vl-native-browser-system-back/,
+  'If native history is empty, MainActivity must dispatch Back to the React browser stack and consume it.');
+assert.match(shell, /BackHandler\(enabled = selectedTab != VlMainTab\.WEB\)/,
+  'The root Native Shell BackHandler must not dismiss the overlay while Web is selected.');
+const webStart = shell.indexOf('private fun NativeWebScreen()');
+const webBackStart = shell.indexOf('BackHandler(enabled = true)', webStart);
+const webBackEnd = shell.indexOf('\n    }', webBackStart);
+assert.ok(webStart >= 0 && webBackStart > webStart && webBackEnd > webBackStart,
+  'The Native Shell Web screen must own a dedicated BackHandler.');
+const webBackBlock = shell.slice(webBackStart, webBackEnd);
+assert.match(webBackBlock, /browser\.goBackSyncState\(\)/,
+  'Native Shell Back must call the WebView history controller.');
+assert.doesNotMatch(webBackBlock, /NativeShellOverlayHost\.hide|activity\?\.finish/,
+  'No previous Web page must never close the Native Shell overlay or finish the app.');
+assert.ok(shell.includes('Triple("←", "back", true)'),
+  'The Native Shell browser Back control must stay tappable even while its canGoBack snapshot is updating.');
+console.log('Web browser Back button, Android edge gesture, Activity Back and Native Shell Back: passed.');

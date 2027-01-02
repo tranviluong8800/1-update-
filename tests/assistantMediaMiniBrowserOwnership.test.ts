@@ -8,6 +8,7 @@ const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 const nativeBrowser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
 const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
+const nativeShell = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt', 'utf8');
 
 const start = assistant.indexOf('const runAssistantMediaRequest = async');
 const end = assistant.indexOf('const speakAndGlow =', start);
@@ -37,15 +38,22 @@ assert.ok(movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')")
   'Voice movie requests must use independent OnePlay without Web-tab navigation or visibility state.');
 assert.ok(!flow.includes('onSetAssistantMediaSafeMode(true)'), 'A media request must not trigger destructive diagnostic teardown.');
 assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media requests must not directly close the Native WebView.');
-assert.ok(mini.includes("window.addEventListener('vl-native-web-close-request', closeFromSystemBack)")
-  && mini.includes('onClose();') && !mini.includes("updateTab(tab.id, (prev) => ({ ...prev, pageUrl: null, videoId: null }))"),
-  'Confirmed system Back must close the React browser surface without discarding its current URL/history.');
-assert.ok(mainActivity.includes('browser.hideForSystemBack(MainActivity.this);'),
-  'The native confirmation action must synchronously hide the actual embedded browser surface.');
-assert.ok(nativeBrowser.includes('public void hideForSystemBack(Activity activity)')
-  && nativeBrowser.includes('nativeShellBrowserActive = false;')
-  && nativeBrowser.includes('clearBrowserMediaSession();'),
-  'Confirmed close must release both legacy and Native Shell browser visibility/media ownership.');
+assert.ok(mini.includes("window.addEventListener('vl-native-browser-system-back', handleNativeSystemBack)")
+  && mini.includes('const handleWebSystemBack = useCallback')
+  && mini.includes('void handleGoBack();')
+  && !mini.includes("onStatusToast?.('Đã thoát trình duyệt Web.')"),
+  'React Web Back must navigate browser history and must not close its browser surface.');
+assert.ok(mainActivity.includes('if (browser.goBackSyncState()) return;')
+  && mainActivity.includes('vl-native-browser-system-back')
+  && !mainActivity.includes('browser.hideForSystemBack(MainActivity.this);'),
+  'Android system Back must navigate native history or dispatch to React without closing the browser.');
+assert.ok(nativeShell.includes('BackHandler(enabled = selectedTab != VlMainTab.WEB)')
+  && nativeShell.includes('browser.goBackSyncState()'),
+  'Native Shell Web Back must stay inside the browser and never dismiss the overlay.');
+assert.ok(nativeBrowser.includes('if (nativeShellBrowserActive) {')
+  && nativeBrowser.includes('goBackSyncState();')
+  && nativeBrowser.includes('if (!isVisible && !nativeShellBrowserActive) return;'),
+  'Native Shell left-edge Back must navigate its shared WebView directly while retaining browser visibility.');
 
 assert.ok(app.includes("(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && ("),
   'The OnePlay engine host must mount independently of Web-tab visitation.');

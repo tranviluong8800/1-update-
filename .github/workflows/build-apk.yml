@@ -123,13 +123,12 @@ jobs:
           INSTALLED=false
 
           for attempt in 1 2 3; do
-            echo "Installing Android SDK Platform 37.0 (attempt $attempt/3)..."
+            echo "Installing Android SDK Platform 37.2 (attempt $attempt/3)..."
 
             if "$SDKMANAGER" \
               --sdk_root="$SDK_ROOT" \
               --channel=3 \
               "platform-tools" \
-              "platforms;android-37.0" \
               "platforms;android-37.2" \
               "build-tools;37.0.0"; then
               INSTALLED=true
@@ -143,7 +142,7 @@ jobs:
           done
 
           if [ "$INSTALLED" != "true" ]; then
-            echo "::error::Could not install platforms;android-37.0."
+            echo "::error::Could not install platforms;android-37.2."
             "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list --channel=3 | grep -E 'platforms;android-' || true
             exit 1
           fi

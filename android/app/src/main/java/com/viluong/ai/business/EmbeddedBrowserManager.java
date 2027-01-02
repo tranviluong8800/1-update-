@@ -228,6 +228,14 @@ public final class EmbeddedBrowserManager {
 
     private void dispatchBrowserEdgeBack() {
         if (!isVisible && !nativeShellBrowserActive) return;
+        if (nativeShellBrowserActive) {
+            // The Native Shell Compose browser is not listening to the legacy
+            // Capacitor event bus. Navigate its shared WebView directly instead.
+            // A missing previous page is consumed here; it must never dismiss
+            // the Native Shell overlay or finish MainActivity.
+            goBackSyncState();
+            return;
+        }
         JSObject payload = new JSObject();
         payload.put("event", "browser_edge_back");
         payload.put("visible", true);

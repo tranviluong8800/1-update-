@@ -177,9 +177,9 @@ internal fun ViluongNativeShell(firebaseUid: String) {
     val context = LocalContext.current
     val activity = context as? Activity
 
-    // The parallel Compose shell sits above MainActivity. System Back must close
-    // the overlay instead of falling through to the hidden WebView/activity.
-    BackHandler(enabled = true) {
+    // The Web tab has its own browser-history BackHandler below. Do not let
+    // the root shell dismiss the overlay while the user is browsing.
+    BackHandler(enabled = selectedTab != VlMainTab.WEB) {
         if (activity is MainActivity) NativeShellOverlayHost.hide(activity)
         else activity?.finish()
     }
@@ -530,11 +530,9 @@ private fun NativeWebScreen() {
         if (browser.exitFullscreenIfActive()) {
             return@BackHandler
         }
-        if (browser.goBackSyncState()) {
-            return@BackHandler
-        }
-        if (activity is MainActivity) NativeShellOverlayHost.hide(activity)
-        else activity?.finish()
+        // While the Web tab is visible, Back belongs to browser navigation only.
+        // If there is no previous page, consume the gesture and stay on this tab.
+        browser.goBackSyncState()
     }
 
     fun maybeAutoTranslatePage(expectedUrl: String, forceEnabled: Boolean = false) {
@@ -1374,7 +1372,7 @@ private fun NativeWebScreen() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             listOf(
-                Triple("←", "back", canGoBack),
+                Triple("←", "back", true),
                 Triple("→", "forward", canGoForward),
                 Triple("↻", "reload", true)
             ).forEach { (label, action, enabled) ->
@@ -1385,7 +1383,7 @@ private fun NativeWebScreen() {
                         .background(Color.White.copy(alpha = 0.72f))
                         .clickable(enabled = enabled) {
                             when (action) {
-                                "back" -> browser.goBackSyncState()
+                                "back" -> if (!browser.goBackSyncState()) browserNotice = "Không còn trang trước trong trình duyệt."
                                 "forward" -> browser.goForwardFromNativeShell()
                                 else -> browser.reloadFromNativeShell()
                             }

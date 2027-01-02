@@ -10,6 +10,7 @@ const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const audioManager = readFileSync('src/services/audioTaskManager.ts', 'utf8');
 const audioCoordinator = readFileSync('android/app/src/main/java/com/viluong/ai/business/AudioCoordinator.java', 'utf8');
 const bridgePlugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
+const nativeShell = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt', 'utf8');
 const capacitorBridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 assert.match(app, /const hideBottomNav = \(\) => \{\s*clearBottomNavIdleTimer\(\);\s*setBottomNavAutoHidden\(true\);\s*\}/,
   'An upward gesture must be able to hide the seven-tab bar on every tab, including Web.');
@@ -23,8 +24,12 @@ assert.match(browser, /Math\.abs\(dx\) >= 96f \* density\s*&& Math\.abs\(dx\) > 
 assert.match(browser, /final float edgeZone = 76f \* density/, 'The left safe rail remains reserved for browser Back.');
 assert.match(browser, /final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard\s*&& tabSwipeStartX <= width - edgeGuard/,
   'Native WebView tab swipes must work across the content width outside Android system edges.');
-assert.match(browser, /if \(leftSafeRail && dx > 0f\)/, 'A left-edge rightward swipe must remain browser Back.');
-assert.match(browser, /else if \(tabSwipeStartX >= edgeGuard && !browserFullscreenMode\)/, 'Native WebView must not switch app tabs while browser fullscreen is active.');
+assert.match(browser, /deliberateHorizontalSwipe && leftSafeRail && dx > 0f && !browserFullscreenMode/,
+  'The true left-edge swipe must be handled before the broader safe-gesture area.');
+assert.match(browser, /deliberateHorizontalSwipe && withinSafeGestureArea && !browserFullscreenMode/,
+  'Only swipes away from the reserved left edge may switch app tabs.');
+assert.match(browser, /if \(nativeShellBrowserActive\) \{[\s\S]*?goBackSyncState\(\);[\s\S]*?return;/,
+  'Native Shell edge Back must call the shared native WebView directly.');
 assert.match(browser, /dispatchBrowserEdgeBack\(\)/, 'Native browser must send safe-edge Back gestures to React.');
 assert.match(browser, /dispatchAppTabSwipe\(dx\)/, 'Native WebView must forward horizontal swipes to the existing app-tab router.');
 assert.match(browser, /dispatchBrowserVerticalSwipe\(dy < 0f \? "up" : "down"\)/,
@@ -96,23 +101,30 @@ assert.equal(
   null,
   'Opening a video result must not replace the prior search query with an empty value.'
 );
-assert.match(miniBrowser, /extractBrowserSearchQueryFromUrl\(payload\.url\)/, 'Native page navigation must refresh the query used for product-control visibility.');
-
-assert.match(activity, /installBrowserBackConfirmation/, 'MainActivity must install AndroidX Back dispatcher handling.');
-assert.match(activity, /new AlertDialog\.Builder\(MainActivity\.this\)/, 'System Back on Web must ask before closing.');
-assert.match(activity, /setPositiveButton\("Đóng trình duyệt"/, 'Confirmation must expose close-browser action.');
-assert.match(activity, /setNegativeButton\("Ở lại"/, 'Confirmation must allow staying on the page.');
-assert.match(browser, /isBrowserSurfaceVisible\(\)/, 'Confirmation must only appear while browser is visible.');
-assert.match(browser, /hideForSystemBack\(Activity activity\)/, 'Confirmed Back must synchronously hide browser without destroying its saved page.');
-assert.match(activity, /vl-native-web-close-request/, 'MainActivity must notify the React Web tab after confirmation.');
-assert.match(miniBrowser, /vl-native-web-close-request/, 'React Web tab must handle native close event.');
-assert.match(miniBrowser, /onClose\(\);/, 'Confirmed close must dismiss the React browser surface and return to Web content.');
-assert.doesNotMatch(miniBrowser, /pageUrl: null, videoId: null/, 'Closing the browser must preserve the current tab URL and history for reopening.');
-assert.doesNotMatch(activity, /goBackSyncState\(\)\) \{\s*return;/, 'System Back must not navigate browser history instead of asking to close.');
+assert.match(miniBrowser, /extractBrowserSearchQuassert.match(activity, /installBrowserBackRouting/, 'MainActivity must route Back through browser history.');
+assert.match(activity, /if \(browser\.goBackSyncState\(\)\) return;/,
+  'Android Back must navigate the native WebView before dispatching the React fallback.');
+assert.match(activity, /vl-native-browser-system-back/,
+  'Empty native history must use the React browser navigation stack instead of closing the app.');
+assert.doesNotMatch(activity, /new AlertDialog\.Builder/,
+  'System Back must not turn into a close-browser confirmation.');
+assert.match(miniBrowser, /A Back gesture on the Web tab never closes the app or browser surface\./,
+  'The React browser must consume Back when it has no previous page.');
+assert.match(miniBrowser, /vl-native-browser-system-back/,
+  'The React browser must receive the native fallback event.');
+assert.match(miniBrowser, /disabled=\{!useNativeWv && !activeTab\.pageUrl && activeTab\.navIndex <= 0\}/,
+  'The bottom Back button must remain enabled while the native WebView owns the page.');
+assert.match(nativeShell, /BackHandler\(enabled = selectedTab != VlMainTab\.WEB\)/,
+  'Root Native Shell Back must be disabled while the Web tab owns navigation.');
+assert.match(nativeShell, /browser\.goBackSyncState\(\)/,
+  'Native Shell Back must use the embedded browser history.');
+assert.doesNotMatch(nativeShell, /BackHandler\(enabled = true\) \{[\s\S]{0,320}?NativeShellOverlayHost\.hide\(activity\)/,
+  'Web tab Back must not hide the Native Shell overlay.');
+goBackSyncState\(\)\) \{\s*return;/, 'System Back must not navigate browser history instead of asking to close.');
 
 
 assert.match(manifest, /enableOnBackInvokedCallback="true"/, 'Android predictive Back callbacks must be enabled for the app Activity.');
 assert.match(browser, /System edge-Back is handled separately by MainActivity/, 'Toolbar navigation must be distinct from system edge-Back close confirmation.');
 assert.match(browser, /return can;/, 'Native toolbar Back must report actual page navigation so React history can be used as fallback.');
 
-console.log('Web tab browser Back confirmation regression contract: 35 assertions passed.');
+console.log('Web tab history-first Back regression contract passed.');
