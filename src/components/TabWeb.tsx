@@ -2266,25 +2266,26 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
   loadMoreRelatedVideosRef.current = loadMoreRelatedVideos;
 
-  // The recommendation list takes the exact remaining height below the player.
-  // Measuring against the actual main scroll viewport means it expands when the
-  // 7-tab dock is hidden and shrinks again when the dock is shown; no fixed 42dvh
-  // box and no unused strip below the list.
+  // The recommendation list owns all usable space from its own top edge to
+  // the bottom of the app's scroll viewport. This also works after the player
+  // collapses: VideoPlayerSurface releases its inline placeholder, while its
+  // floating mini-player remains fixed above the 7-tab dock.
   useEffect(() => {
-    if (videoFullscreen || videoHeadphoneMode || videoPopupCollapsed || !showMediaPlayer) return;
+    if (videoFullscreen || videoHeadphoneMode || !showMediaPlayer) return;
     const main = document.querySelector<HTMLElement>('main.app-main-scroll-region');
+    const panel = relatedVideosScrollRef.current;
     const player = videoPopupRef.current;
-    if (!main || !player) return;
+    if (!main || !panel || !player) return;
 
     let frame = 0;
     const measureRemainingHeight = () => {
       const mainRect = main.getBoundingClientRect();
-      const playerRect = player.getBoundingClientRect();
-      // Convert the player's viewport position back to its content position.
-      // Without adding main.scrollTop, every outer swipe changes the measured
-      // "remaining" height and resizes the inner list while the finger is moving.
-      const playerContentBottom = playerRect.bottom - mainRect.top + main.scrollTop;
-      const remaining = Math.floor(main.clientHeight - playerContentBottom - 8);
+      const panelRect = panel.getBoundingClientRect();
+      // Convert the list's viewport position to a stable content coordinate.
+      // Its top does not move when the panel's own height is updated, and adding
+      // main.scrollTop prevents the old resize-while-scrolling feedback loop.
+      const relatedPanelContentTop = panelRect.top - mainRect.top + main.scrollTop;
+      const remaining = Math.floor(main.clientHeight - relatedPanelContentTop - 8);
       const minimum = Math.min(220, Math.max(160, Math.floor(main.clientHeight * 0.2)));
       const nextHeight = Math.max(minimum, Math.min(main.clientHeight, remaining));
       setRelatedVideosPanelHeight((previous) =>
@@ -2302,13 +2303,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
       : null;
     observer?.observe(main);
     observer?.observe(player);
+    observer?.observe(panel);
+    main.addEventListener('scroll', scheduleMeasure, { passive: true });
     window.addEventListener('resize', scheduleMeasure);
     window.addEventListener('orientationchange', scheduleMeasure);
+    window.visualViewport?.addEventListener('resize', scheduleMeasure);
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       observer?.disconnect();
+      main.removeEventListener('scroll', scheduleMeasure);
       window.removeEventListener('resize', scheduleMeasure);
       window.removeEventListener('orientationchange', scheduleMeasure);
+      window.visualViewport?.removeEventListener('resize', scheduleMeasure);
     };
   }, [videoTrack?.id, videoFullscreen, videoHeadphoneMode, videoPopupCollapsed, showMediaPlayer]);
 
@@ -2752,6 +2758,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
+            collapsed={videoPopupCollapsed}
             lockLandscape={videoLockLandscape}
             keepScreenOn={videoKeepScreenOn}
             data-no-tab-swipe="true"

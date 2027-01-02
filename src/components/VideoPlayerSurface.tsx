@@ -14,6 +14,8 @@ type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
   fullscreen: boolean;
   lockLandscape?: boolean;
   keepScreenOn?: boolean;
+  /** When collapsed, remove the inline layout reservation while the fixed mini-player stays visible. */
+  collapsed?: boolean;
   children: ReactNode;
 };
 
@@ -27,7 +29,7 @@ type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
  * transitions.
  */
 export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProps>(
-  ({ fullscreen, lockLandscape = true, keepScreenOn = true, children, style, ...sectionProps }, forwardedRef) => {
+  ({ fullscreen, lockLandscape = true, keepScreenOn = true, collapsed = false, children, style, ...sectionProps }, forwardedRef) => {
     const [portalHost] = useState<HTMLDivElement | null>(() =>
       typeof document !== 'undefined' ? document.createElement('div') : null,
     );
@@ -115,12 +117,17 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
           portalHost.style.left = `${rect.left}px`;
           portalHost.style.top = `${rect.top}px`;
           portalHost.style.width = `${rect.width}px`;
-          portalHost.style.height = 'auto';
+          // A collapsed mini-player is fixed to the viewport, not part of the
+          // document flow. Keep its portal visible but release the old inline slot.
+          portalHost.style.height = collapsed ? '0px' : 'auto';
           portalHost.style.right = 'auto';
           portalHost.style.bottom = 'auto';
-          portalHost.style.visibility = rect.width > 0 && rect.height > 0 ? 'visible' : 'hidden';
+          portalHost.style.overflow = 'visible';
+          portalHost.style.visibility = rect.width > 0 && (collapsed || rect.height > 0) ? 'visible' : 'hidden';
           const sectionHeight = section.getBoundingClientRect().height;
-          if (sectionHeight > 0) placeholder.style.height = `${sectionHeight}px`;
+          placeholder.style.height = collapsed
+            ? '0px'
+            : sectionHeight > 0 ? `${sectionHeight}px` : '1px';
         });
       };
       sync();
@@ -141,7 +148,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         window.visualViewport?.removeEventListener('scroll', sync);
         observer?.disconnect();
       };
-    }, [portalHost, fullscreen]);
+    }, [portalHost, fullscreen, collapsed]);
 
     useEffect(() => {
       const node = sectionRef.current;

@@ -27,10 +27,11 @@ assert.ok(!tabWeb.includes('className={`truncate text-[14px] font-black ${videoP
   'The inline player must not repeat the current video title and channel below the video surface.');
 assert.ok(tabWeb.includes('height: relatedVideosPanelHeight')
   && tabWeb.includes('ResizeObserver')
-  && tabWeb.includes('main.clientHeight - playerContentBottom - 8')
-  && tabWeb.includes('playerRect.bottom - mainRect.top + main.scrollTop')
-  && tabWeb.includes('main.app-main-scroll-region'),
-  'The related-video list must fill the remaining viewport using scroll-stable content coordinates, not resize while the parent scrolls.');
+  && tabWeb.includes('main.clientHeight - relatedPanelContentTop - 8')
+  && tabWeb.includes('panelRect.top - mainRect.top + main.scrollTop')
+  && tabWeb.includes('main.app-main-scroll-region')
+  && tabWeb.includes('collapsed={videoPopupCollapsed}'),
+  'The related-video list must fill the viewport below its own top edge, including while the mini-player is collapsed.');
 assert.ok(tabWeb.includes('getRelatedVideoWindow')
   && tabWeb.includes('Array.from(')
   && tabWeb.includes('relatedVideoWindow.end - relatedVideoWindow.start')
