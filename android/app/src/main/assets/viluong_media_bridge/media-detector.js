@@ -4,6 +4,95 @@
   window.__vlMediaDetectorInstalled = true;
 
   const sent = new Set();
+  const isTopLevel = window.top === window;
+  const isYouTubePage = () => /(^|\\.)youtube\\.com$/i.test(location.hostname);
+  const YT_NEXT_SELECTORS = [
+    "#movie_player .ytp-next-button",
+    ".html5-video-player .ytp-next-button",
+    "ytmusic-player-bar #next-button",
+    "ytmusic-player-bar .next-button"
+  ];
+  const YT_PREVIOUS_SELECTORS = [
+    "#movie_player .ytp-prev-button",
+    ".html5-video-player .ytp-prev-button",
+    "ytmusic-player-bar #previous-button",
+    "ytmusic-player-bar .previous-button"
+  ];
+  let youtubePort = null;
+  let lastYoutubeCapabilityKey = "";
+  let youtubeCapabilityTimer = 0;
+
+  const findEnabledYouTubeButton = (selectors) => {
+    for (const selector of selectors) {
+      const buttons = document.querySelectorAll(selector);
+      for (const button of buttons) {
+        if (!button || button.disabled ||
+            button.getAttribute("disabled") !== null ||
+            button.getAttribute("aria-disabled") === "true" ||
+            button.getAttribute("aria-hidden") === "true") continue;
+        return button;
+      }
+    }
+    return null;
+  };
+
+  const sendYouTubeCapabilities = () => {
+    if (!isTopLevel || !isYouTubePage()) return;
+    const hasNext = !!findEnabledYouTubeButton(YT_NEXT_SELECTORS);
+    const hasPrevious = !!findEnabledYouTubeButton(YT_PREVIOUS_SELECTORS);
+    const key = (hasNext ? "1" : "0") + (hasPrevious ? "1" : "0");
+    if (key === lastYoutubeCapabilityKey) return;
+    lastYoutubeCapabilityKey = key;
+    try {
+      browser.runtime.sendNativeMessage("viluong.media", {
+        type: "vlYoutubeCapabilities",
+        hasNext,
+        hasPrevious,
+        pageUrl: location.href
+      });
+    } catch (_) {}
+  };
+
+  const scheduleYouTubeCapabilities = () => {
+    if (!isTopLevel || !isYouTubePage()) return;
+    if (youtubeCapabilityTimer) window.clearTimeout(youtubeCapabilityTimer);
+    youtubeCapabilityTimer = window.setTimeout(() => {
+      youtubeCapabilityTimer = 0;
+      sendYouTubeCapabilities();
+    }, 250);
+  };
+
+  const clickYouTubeTrack = (action) => {
+    if (!isTopLevel || !isYouTubePage()) return false;
+    const selectors = action === "next" ? YT_NEXT_SELECTORS
+      : action === "previous" ? YT_PREVIOUS_SELECTORS : null;
+    if (!selectors) return false;
+    const button = findEnabledYouTubeButton(selectors);
+    if (!button) return false;
+    button.click();
+    scheduleYouTubeCapabilities();
+    return true;
+  };
+
+  if (isTopLevel && isYouTubePage()) {
+    try {
+      youtubePort = browser.runtime.connectNative("viluong.media");
+      youtubePort.onMessage.addListener((message) => {
+        if (!message || message.type !== "vlYoutubeTrackAction") return;
+        clickYouTubeTrack(message.action);
+      });
+      youtubePort.onDisconnect.addListener(() => {
+        youtubePort = null;
+      });
+    } catch (_) {
+      youtubePort = null;
+    }
+    sendYouTubeCapabilities();
+    document.addEventListener("yt-navigate-finish", scheduleYouTubeCapabilities, true);
+    document.addEventListener("yt-page-data-updated", scheduleYouTubeCapabilities, true);
+    window.addEventListener("popstate", scheduleYouTubeCapabilities, true);
+    window.setInterval(sendYouTubeCapabilities, 1500);
+  }
   const isHttp = (value) => {
     try {
       const url = new URL(value, document.baseURI);
@@ -63,6 +152,8 @@
   });
   observer.observe(document.documentElement || document, {
     childList: true, subtree: true, attributes: true,
-    attributeFilter: ["src"]
+    attributeFilter: ["src", "disabled", "aria-disabled"]
   });
+  observer.takeRecords();
+
 })();
