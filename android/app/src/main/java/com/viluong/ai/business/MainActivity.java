@@ -14,7 +14,6 @@ import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import androidx.activity.OnBackPressedCallback;
-import android.app.AlertDialog;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import java.util.function.Consumer;
@@ -1106,7 +1105,7 @@ public class MainActivity extends BridgeActivity {
         NotificationReaderService.migrateLegacyRecentNotificationPrefs(getApplicationContext());
 
         super.onCreate(savedInstanceState);
-        installBrowserBackConfirmation();
+        installBrowserBackRouting();
         try {
             EmbeddedBrowserManager.getInstance().restoreNativeShellTabStatesFromBundle(savedInstanceState);
         } catch (Throwable error) {
@@ -1515,7 +1514,7 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void installBrowserBackConfirmation() {
+    private void installBrowserBackRouting() {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
