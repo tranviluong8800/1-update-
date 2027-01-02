@@ -227,7 +227,7 @@ public final class EmbeddedBrowserManager {
     }
 
     private void dispatchBrowserEdgeBack() {
-        if (!isVisible) return;
+        if (!isVisible && !nativeShellBrowserActive) return;
         JSObject payload = new JSObject();
         payload.put("event", "browser_edge_back");
         payload.put("visible", true);
@@ -1451,7 +1451,7 @@ public final class EmbeddedBrowserManager {
                 // Reserve a narrow left-edge strip for the in-app browser's
                 // right-swipe Back gesture instead of Android exiting the app.
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
-                    int edgeWidth = Math.max(1, Math.round(24f * getResources().getDisplayMetrics().density));
+                    int edgeWidth = Math.max(1, Math.round(40f * getResources().getDisplayMetrics().density));
                     setSystemGestureExclusionRects(java.util.Collections.singletonList(
                         new android.graphics.Rect(0, 0, Math.min(width, edgeWidth), Math.max(0, height))
                     ));
@@ -1490,29 +1490,19 @@ public final class EmbeddedBrowserManager {
                     } else if (deliberateHorizontalSwipe && browserFullscreenMode && isYouTubeWatchPageUrl(currentUrl)) {
                         // Only the explicitly fullscreen-owned browser may consume YouTube swipes.
                         seekYouTubeBySwipe(this, dx, density);
-                    } else if (deliberateHorizontalSwipe && withinSafeGestureArea) {
-                        // Preserve browser Back only for a rightward gesture beginning
-                        // in the left safe rail. Other horizontal swipes switch app tabs
-                        // from anywhere outside Android's outer system-gesture strips.
-                        if (leftSafeRail && dx > 0f) {
-                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return false;}})()";
-                            evaluateJavascript(canUseEdgeBackExpression, value -> {
-                                if (Boolean.TRUE.toString().equals(value)) {
-                                    tabSwipeDispatched = true;
-                                    dispatchBrowserEdgeBack();
-                                }
-                            });
-                        } else if (tabSwipeStartX >= edgeGuard && !browserFullscreenMode) {
-                            // Keep native page carousels/sideways scroll regions in control.
-                            // The reserved left-edge strip is exclusively browser Back.
-                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return false;}})()";
-                            evaluateJavascript(canSwitchExpression, value -> {
-                                if (Boolean.TRUE.toString().equals(value)) {
-                                    tabSwipeDispatched = true;
-                                    dispatchAppTabSwipe(dx);
-                                }
-                            });
-                        }
+                    } else if (deliberateHorizontalSwipe && leftSafeRail && dx > 0f && !browserFullscreenMode) {
+                        // Handle the true left edge before withinSafeGestureArea, because
+                        // that general area intentionally excludes Android's system edge.
+                        tabSwipeDispatched = true;
+                        dispatchBrowserEdgeBack();
+                    } else if (deliberateHorizontalSwipe && withinSafeGestureArea && !browserFullscreenMode) {
+                        final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + "," + (tabSwipeStartX / density) + "," + (tabSwipeStartY / density) + ") : false;}catch(e){return false;}})()";
+                        evaluateJavascript(canSwitchExpression, value -> {
+                            if (Boolean.TRUE.toString().equals(value)) {
+                                tabSwipeDispatched = true;
+                                dispatchAppTabSwipe(dx);
+                            }
+                        });
                     }
                 } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
                     // Multi-touch gestures belong entirely to the webpage; never convert them
