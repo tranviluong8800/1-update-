@@ -2857,6 +2857,23 @@ public final class EmbeddedBrowserManager {
                 if (gecko != null && !gecko.isMediaPlaying()) {
                     setNativeShellGeckoCanaryEnabledInternal(false, true,
                         "Đã trả trình duyệt về WebView khi rời Native Shell.");
+                } else if (gecko != null && gecko.isMediaPlaying()) {
+                    // Keep the active Gecko session attached to the Activity while the
+                    // Compose browser surface is removed, so audio is not tied to a dead host.
+                    try {
+                        View geckoSurface = gecko.getView();
+                        ViewGroup oldGeckoParent = geckoSurface.getParent() instanceof ViewGroup
+                            ? (ViewGroup) geckoSurface.getParent() : null;
+                        if (oldGeckoParent != null) oldGeckoParent.removeView(geckoSurface);
+                        ViewGroup activityRoot = activity.findViewById(android.R.id.content);
+                        if (activityRoot != null) {
+                            activityRoot.addView(geckoSurface, new FrameLayout.LayoutParams(1, 1));
+                            geckoSurface.setVisibility(View.INVISIBLE);
+                        }
+                    } catch (Throwable retainError) {
+                        android.util.Log.w("ViLuongWebView",
+                            "Could not retain the active Gecko media surface during browser detach", retainError);
+                    }
                 }
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
                 if (!shouldKeepBrowserMediaInBackground()) pauseMediaInWebViewInternal();
