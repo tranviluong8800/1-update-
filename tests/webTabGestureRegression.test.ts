@@ -103,8 +103,10 @@ assert.equal(
 assert.match(miniBrowser, /extractBrowserSearchQueryFromUrl\(payload\.url\)/, 'Native page navigation must refresh the query used for product-control visibility.');
 
 assert.match(activity, /installBrowserBackRouting/, 'MainActivity must install AndroidX Back routing.');
-assert.match(activity, /browser\.isBrowserSurfaceVisible\(\) && browser\.goBackSyncState\(\)/,
+assert.match(activity, /if \(browser\.isBrowserSurfaceVisible\(\)\)[\s\S]*?if \(browser\.goBackSyncState\(\)\) return;/,
   'System Back on a visible embedded page must navigate native WebView history first.');
+assert.match(activity, /vl-native-browser-system-back/,
+  'If native history is empty, Activity must dispatch a consumed Back request to React browser history.');
 assert.doesNotMatch(activity, /new AlertDialog\.Builder/,
   'System Back must not ask to close the browser before checking its history.');
 assert.match(browser, /isBrowserSurfaceVisible\(\)/, 'Native browser visibility must gate native history Back.');
