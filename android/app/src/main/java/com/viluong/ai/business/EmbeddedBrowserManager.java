@@ -227,7 +227,7 @@ public final class EmbeddedBrowserManager {
     }
 
     private void dispatchBrowserEdgeBack() {
-        if (!isVisible) return;
+        if (!isVisible && !nativeShellBrowserActive) return;
         JSObject payload = new JSObject();
         payload.put("event", "browser_edge_back");
         payload.put("visible", true);
