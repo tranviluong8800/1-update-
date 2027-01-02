@@ -278,7 +278,7 @@ public final class GeckoViewEngine {
         );
         if (eventType != null) {
             listener.onNavigationEvent(
-                eventType, currentUrl, mediaTitle, loadProgress,
+                eventType, currentUrl, currentPageTitle, loadProgress,
                 description == null ? "" : description
             );
         }

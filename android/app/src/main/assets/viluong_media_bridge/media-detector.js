@@ -124,6 +124,11 @@
 
   if (isTopLevel) {
     connectNativePort();
+    // The built-in extension can finish installing after the first document script.
+    // Retry only while disconnected; never create duplicate native ports.
+    window.setInterval(() => {
+      if (!nativePort) connectNativePort();
+    }, 1500);
   }
   if (isTopLevel && isYouTubePage()) {
     sendYouTubeCapabilities();
@@ -133,7 +138,6 @@
     // Retry a transient native-port startup failure and refresh capabilities
     // after playlist navigation without creating duplicate ports.
     window.setInterval(() => {
-      connectNativePort();
       sendYouTubeCapabilities();
     }, 1500);
   }
