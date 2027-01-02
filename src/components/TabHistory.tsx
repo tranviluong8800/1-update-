@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BellRing,
   CalendarPlus,
@@ -199,6 +199,16 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   const [viewingSuggestion, setViewingSuggestion] =
     useState<ProactiveNotifSuggestion | null>(null);
   const [suggestionFilter, setSuggestionFilter] = useState<'active' | 'all'>('active');
+
+  // Android WebView may deliver pointer/touch and synthetic click for one tap.
+  // Run each suggestion-toolbar action once while keeping mouse/keyboard clicks.
+  const lastSuggestionControlActionAtRef = useRef(0);
+  const runSuggestionControlAction = (action: () => void) => {
+    const now = Date.now();
+    if (now - lastSuggestionControlActionAtRef.current < 350) return;
+    lastSuggestionControlActionAtRef.current = now;
+    action();
+  };
 
   useEffect(() => {
     if (!confirmClearOpen) return;
@@ -743,8 +753,24 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setSuggestionFilter('active')}
-                className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold cursor-pointer ${
+                aria-pressed={suggestionFilter === 'active'}
+                data-history-suggestion-control="pending"
+                onPointerUp={(event) => {
+                  if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+                    event.stopPropagation();
+                    runSuggestionControlAction(() => setSuggestionFilter('active'));
+                  }
+                }}
+                onTouchEnd={(event) => {
+                  event.stopPropagation();
+                  runSuggestionControlAction(() => setSuggestionFilter('active'));
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  runSuggestionControlAction(() => setSuggestionFilter('active'));
+                }}
+                style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-extrabold cursor-pointer select-none ${
                   suggestionFilter === 'active'
                     ? 'btn-glass-3d'
                     : 'btn-glass-secondary opacity-75'
@@ -754,8 +780,24 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setSuggestionFilter('all')}
-                className={`min-h-[36px] px-3 rounded-xl text-xs font-extrabold cursor-pointer ${
+                aria-pressed={suggestionFilter === 'all'}
+                data-history-suggestion-control="all"
+                onPointerUp={(event) => {
+                  if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+                    event.stopPropagation();
+                    runSuggestionControlAction(() => setSuggestionFilter('all'));
+                  }
+                }}
+                onTouchEnd={(event) => {
+                  event.stopPropagation();
+                  runSuggestionControlAction(() => setSuggestionFilter('all'));
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  runSuggestionControlAction(() => setSuggestionFilter('all'));
+                }}
+                style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-extrabold cursor-pointer select-none ${
                   suggestionFilter === 'all'
                     ? 'btn-glass-3d'
                     : 'btn-glass-secondary opacity-75'
@@ -768,8 +810,23 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             {proactiveSuggestions.length > 0 && (
               <button
                 type="button"
-                onClick={onClearProactiveSuggestions}
-                className="btn-glass-secondary min-h-[36px] px-3 text-xs font-bold text-rose-600 dark:text-rose-300 cursor-pointer"
+                data-history-suggestion-control="clear"
+                onPointerUp={(event) => {
+                  if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+                    event.stopPropagation();
+                    runSuggestionControlAction(onClearProactiveSuggestions);
+                  }
+                }}
+                onTouchEnd={(event) => {
+                  event.stopPropagation();
+                  runSuggestionControlAction(onClearProactiveSuggestions);
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  runSuggestionControlAction(onClearProactiveSuggestions);
+                }}
+                style={{ touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent' }}
+                className="btn-glass-secondary min-h-[42px] px-3 text-xs font-bold text-rose-600 dark:text-rose-300 cursor-pointer select-none"
               >
                 Dọn danh sách gợi ý
               </button>
