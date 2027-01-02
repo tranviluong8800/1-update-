@@ -1108,7 +1108,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     kind: 'music' | 'movie',
     title: string,
     artist = '',
-    source: 'local-intent' | 'ai-action' = 'local-intent'
+    source: 'local-intent' | 'ai-action' = 'local-intent',
+    openInYouTubeApp = false
   ): Promise<void> => {
     const query = (String(title || '').trim() + (artist.trim() ? ' ' + artist.trim() : '')).trim()
       || (kind === 'movie' ? 'video đang thịnh hành' : 'nhạc Việt đang thịnh hành');
@@ -1116,6 +1117,48 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
     // Voice music requests stay on the current tab and use the global LiquidMediaPlayer.
     // The YouTube IFrame is mounted inside that player; no Web-tab navigation occurs.
+    if (kind === 'music' && openInYouTubeApp) {
+      try {
+        console.info('[VL-YOUTUBE-APP-REQUEST-START]', context);
+        setLoading(true);
+        const outcome = await playOrSearchMedia(query, 'music', { openInYouTubeApp: true });
+        const opened = outcome.status === 'opened_external_search';
+        const reply = outcome.spokenReply || outcome.chatReply || 'Không mở được video trên YouTube.';
+        onAddMessage({
+          id: 'msg-' + Date.now() + '-youtube-app',
+          role: 'assistant',
+          text: reply,
+          timestamp: new Date().toISOString(),
+          actionSummary: opened
+            ? 'Mở YouTube chính thức: ' + (outcome.track?.title || query)
+            : 'Không mở được YouTube: ' + query,
+        });
+        if (!opened) {
+          showCapsuleNotice({
+            severity: 'warning',
+            title: 'Không mở được YouTube',
+            message: reply,
+          });
+        }
+        if (settings.assistantReadAloud) speakAndGlow(reply, false);
+      } catch (error) {
+        console.error('[VL-YOUTUBE-APP-REQUEST-ERROR]', context, error);
+        const reply = 'Không tìm hoặc mở được video trên ứng dụng YouTube lúc này.';
+        onAddMessage({
+          id: 'msg-' + Date.now() + '-youtube-app-error',
+          role: 'assistant',
+          text: reply,
+          timestamp: new Date().toISOString(),
+          actionSummary: 'Lỗi mở YouTube: ' + query,
+        });
+        showCapsuleNotice({ severity: 'warning', title: 'Không mở được YouTube', message: reply });
+        if (settings.assistantReadAloud) speakAndGlow(reply, false);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     if (kind === 'music') {
       try {
         console.info('[VL-MEDIA-REQUEST-START]', context);
@@ -2854,7 +2897,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
       if (localIntent?.kind === 'play_music') {
-        await runAssistantMediaRequest('music', localIntent.songTitle, localIntent.artist || '', 'local-intent');
+        await runAssistantMediaRequest(
+          'music',
+          localIntent.songTitle,
+          localIntent.artist || '',
+          'local-intent',
+          Boolean(localIntent.openInYouTubeApp)
+        );
         return;
       }
 
@@ -3360,7 +3409,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             action.type === 'play_movie' || action.mediaKind === 'movie' ? 'movie' : 'music';
           const title = action.songTitle || action.query || text;
           const artist = action.artist || '';
-          await runAssistantMediaRequest(mediaKind, title, artist, 'ai-action');
+          const explicitYouTubeAppRequest =
+            /(?:tren youtube|mo app youtube|mo ung dung youtube|youtube app|bang youtube)/.test(lowerClean) &&
+            !lowerClean.includes('youtube music');
+          await runAssistantMediaRequest(mediaKind, title, artist, 'ai-action', explicitYouTubeAppRequest);
           return;
         } else if (action.type === 'shopping') {
           const pq = String(action.productQuery || action.query || text).trim();
