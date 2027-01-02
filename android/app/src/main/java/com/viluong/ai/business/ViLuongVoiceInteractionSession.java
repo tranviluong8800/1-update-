@@ -56,12 +56,21 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
                 }
                 youtubeIntent.setPackage("com.google.android.youtube");
                 youtubeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                if (youtubeIntent.resolveActivity(ctx.getPackageManager()) != null) {
+                android.content.ComponentName youtubeTarget =
+                    youtubeIntent.resolveActivity(ctx.getPackageManager());
+                if (youtubeTarget != null) {
+                    // startVoiceActivity() adds CATEGORY_VOICE. Resolve the normal YouTube
+                    // VIEW/SEARCH target first, then pin that target explicitly so the newly
+                    // added voice category cannot make Android reject YouTube's normal filter.
+                    youtubeIntent.setComponent(youtubeTarget);
                     startVoiceActivity(youtubeIntent);
                     android.util.Log.i("ViLuongVoiceSession",
-                        "LOCK_SCREEN_YOUTUBE_LAUNCHED exactVideo=" + videoId.matches("^[A-Za-z0-9_-]{11}$"));
+                        "LOCK_SCREEN_YOUTUBE_LAUNCHED exactVideo=" + videoId.matches("^[A-Za-z0-9_-]{11}$")
+                            + " target=" + youtubeTarget.flattenToShortString());
                 } else {
-                    android.util.Log.w("ViLuongVoiceSession", "YouTube app not available for lock-screen playback");
+                    android.util.Log.w("ViLuongVoiceSession",
+                        "YouTube app activity not resolved for lock-screen playback; action="
+                            + youtubeIntent.getAction());
                 }
             } catch (Throwable error) {
                 android.util.Log.e("ViLuongVoiceSession", "Lock-screen YouTube launch failed", error);
