@@ -121,6 +121,14 @@ assert.ok(nativeShell.includes('BackHandler(enabled = selectedTab != VlMainTab.W
   'Root Native Shell Back must not dismiss the overlay while Web is selected.');
 assert.ok(nativeShell.includes('browser.goBackSyncState()'),
   'Native Shell Back must use the embedded WebView history.');
-assert.ok(!nativeShell.includes('NativeShellOverlayHost.hide(activity)'),
-  'The Web tab Back path must not hide the Native Shell overlay.');
+const nativeWebScreenStart = nativeShell.indexOf('private fun NativeWebScreen()');
+const nativeWebBackStart = nativeShell.indexOf('BackHandler(enabled = true)', nativeWebScreenStart);
+const nativeWebBackEnd = nativeShell.indexOf('fun maybeAutoTranslatePage', nativeWebBackStart);
+assert.ok(nativeWebScreenStart >= 0 && nativeWebBackStart > nativeWebScreenStart && nativeWebBackEnd > nativeWebBackStart,
+  'The Native Shell Web screen must define its own BackHandler.');
+const nativeWebBackBlock = nativeShell.slice(nativeWebBackStart, nativeWebBackEnd);
+assert.ok(nativeWebBackBlock.includes('browser.goBackSyncState()')
+  && !nativeWebBackBlock.includes('NativeShellOverlayHost.hide(activity)')
+  && !nativeWebBackBlock.includes('activity?.finish()'),
+  'The Native Shell Web BackHandler must navigate history and never hide the overlay or finish the app.');
 console.log('Web tab history-first Back regression contract passed.');
