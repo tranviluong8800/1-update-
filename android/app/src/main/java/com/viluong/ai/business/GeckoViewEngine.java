@@ -14,6 +14,7 @@ import org.mozilla.geckoview.MediaSession;
 import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebExtension;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -69,7 +70,24 @@ public final class GeckoViewEngine {
     private volatile WebExtension.Port youtubeMediaPort;
     private volatile boolean youtubeHasNext;
     private volatile boolean youtubeHasPrevious;
-    private boolean opened;
+    private volatile boolean opened;
+    private volatile NavigationListener navigationListener;
+    private volatile String currentUrl = "";
+    private volatile int loadProgress;
+    private volatile boolean canGoBack;
+    private volatile boolean canGoForward;
+    private boolean mediaDetectorInstallRequested;
+
+    /** Receives navigation state needed by the existing browser address bar and history UI. */
+    public interface NavigationListener {
+        void onNavigationStateChanged(
+            String url, String title, int progress, boolean canGoBack, boolean canGoForward
+        );
+
+        default void onNavigationEvent(
+            String eventType, String url, String title, int progress, String description
+        ) { }
+    }
 
     public GeckoViewEngine(Context context) {
         appContext = context.getApplicationContext();
@@ -80,6 +98,66 @@ public final class GeckoViewEngine {
             }
         }
         session = new GeckoSession();
+        session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+            @Override
+            public void onLocationChange(
+                GeckoSession source,
+                String url,
+                List<GeckoSession.PermissionDelegate.ContentPermission> permissions,
+                Boolean hasUserGesture
+            ) {
+                if (source != session) return;
+                if (isHttpUrl(url)) currentUrl = url;
+                loadProgress = Math.max(loadProgress, 5);
+                publishNavigationState(null, null);
+            }
+
+            @Override
+            public void onCanGoBack(GeckoSession source, boolean value) {
+                if (source != session) return;
+                canGoBack = value;
+                publishNavigationState(null, null);
+            }
+
+            @Override
+            public void onCanGoForward(GeckoSession source, boolean value) {
+                if (source != session) return;
+                canGoForward = value;
+                publishNavigationState(null, null);
+            }
+        });
+        session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
+            @Override
+            public void onPageStart(GeckoSession source, String url) {
+                if (source != session) return;
+                if (isHttpUrl(url)) currentUrl = url;
+                loadProgress = 0;
+                publishNavigationState("started", null);
+            }
+
+            @Override
+            public void onProgressChange(GeckoSession source, int progress) {
+                if (source != session) return;
+                loadProgress = Math.max(0, Math.min(100, progress));
+                publishNavigationState(null, null);
+            }
+
+            @Override
+            public void onPageStop(GeckoSession source, boolean success) {
+                if (source != session) return;
+                loadProgress = 100;
+                publishNavigationState(success ? "finished" : "error",
+                    success ? null : "GeckoView không tải được trang này.");
+            }
+        });
+        session.setContentDelegate(new GeckoSession.ContentDelegate() {
+            @Override
+            public void onTitleChange(GeckoSession source, String title) {
+                if (source != session) return;
+                if (title != null && !title.trim().isEmpty()) mediaTitle = title.trim();
+                publishNavigationState(null, null);
+            }
+        });
         session.setMediaSessionDelegate(new MediaSession.Delegate() {
             @Override
             public void onActivated(GeckoSession source, MediaSession mediaSession) {
@@ -172,6 +250,29 @@ public final class GeckoViewEngine {
         mediaCandidateListener = listener;
     }
 
+    public void setNavigationListener(NavigationListener listener) {
+        navigationListener = listener;
+        if (listener != null) {
+            listener.onNavigationStateChanged(
+                currentUrl, mediaTitle, loadProgress, canGoBack, canGoForward
+            );
+        }
+    }
+
+    private void publishNavigationState(String eventType, String description) {
+        NavigationListener listener = navigationListener;
+        if (listener == null) return;
+        listener.onNavigationStateChanged(
+            currentUrl, mediaTitle, loadProgress, canGoBack, canGoForward
+        );
+        if (eventType != null) {
+            listener.onNavigationEvent(
+                eventType, currentUrl, mediaTitle, loadProgress,
+                description == null ? "" : description
+            );
+        }
+    }
+
     /** Attach this isolated browser surface to a caller-owned container. */
     public void attachTo(FrameLayout container) {
         if (view.getParent() instanceof ViewGroup) {
@@ -186,7 +287,10 @@ public final class GeckoViewEngine {
         if (!opened) {
             session.open(sharedRuntime);
             opened = true;
-            installMediaDetector();
+            if (!mediaDetectorInstallRequested) {
+                mediaDetectorInstallRequested = true;
+                installMediaDetector();
+            }
         }
     }
 
@@ -314,11 +418,51 @@ public final class GeckoViewEngine {
 
     /** Load only a caller-validated HTTP(S) URL. */
     public void loadUri(String url) {
-        if (opened && isHttpUrl(url)) session.loadUri(url);
+        if (!opened || !isHttpUrl(url)) return;
+        currentUrl = url;
+        loadProgress = 0;
+        publishNavigationState("started", null);
+        session.loadUri(url);
     }
 
     public void goBack() {
-        if (opened) session.goBack();
+        if (opened && canGoBack) session.goBack();
+    }
+
+    public void goForward() {
+        if (opened && canGoForward) session.goForward();
+    }
+
+    public void stopLoading() {
+        if (opened) session.stop();
+    }
+
+    public void reload() {
+        if (opened && isHttpUrl(currentUrl)) session.reload();
+    }
+
+    public boolean canGoBack() {
+        return opened && canGoBack;
+    }
+
+    public boolean canGoForward() {
+        return opened && canGoForward;
+    }
+
+    public String getCurrentUrl() {
+        return currentUrl;
+    }
+
+    public int getLoadProgress() {
+        return loadProgress;
+    }
+
+    public boolean isOpened() {
+        return opened;
+    }
+
+    public GeckoView getView() {
+        return view;
     }
 
     private void publishBrowserMediaState(boolean active) {
@@ -374,6 +518,15 @@ public final class GeckoViewEngine {
             session.close();
             opened = false;
         }
+        activeMediaSession = null;
+        supportedMediaFeatures = MediaSession.Feature.NONE;
+        featuresForSession = null;
+        latestMediaFeatures = MediaSession.Feature.NONE;
+        mediaPlaying = false;
+        loadProgress = 0;
+        canGoBack = false;
+        canGoForward = false;
+        navigationListener = null;
         WebExtension.Port port = youtubeMediaPort;
         youtubeMediaPort = null;
         youtubeHasNext = false;
