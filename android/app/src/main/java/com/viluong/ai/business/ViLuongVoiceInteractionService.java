@@ -51,6 +51,28 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         }
     }
 
+    /**
+     * Launch an exact YouTube watch target through Android's system-owned voice session.
+     * This is the lock-screen-safe route; a normal background startActivity is blocked by keyguard.
+     */
+    public static boolean showLockScreenYouTubeMedia(String videoId, String query) {
+        ViLuongVoiceInteractionService service = activeInstance;
+        if (service == null || !serviceConnected) return false;
+        try {
+            Bundle args = new Bundle();
+            args.putBoolean("vl_launch_youtube_media", true);
+            args.putString("vl_youtube_video_id", videoId == null ? "" : videoId.trim());
+            args.putString("vl_youtube_query", query == null ? "" : query.trim());
+            service.showSession(args, 0);
+            Log.i(TAG, "LOCK_SCREEN_YOUTUBE_SESSION_REQUESTED hasVideoId="
+                + (videoId != null && !videoId.trim().isEmpty()));
+            return true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not request lock-screen YouTube voice session", error);
+            return false;
+        }
+    }
+
     public static boolean isServiceConnected() {
         return serviceConnected;
     }
