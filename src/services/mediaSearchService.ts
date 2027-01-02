@@ -560,7 +560,8 @@ export function createDirectVideoTrack(rawUrl: string): MediaTrackItem | null {
 export async function searchLegalMedia(
   rawQuery: string,
   kind: MediaItemKind = 'music',
-  limit = 6
+  limit = 6,
+  options?: { forceYouTubeVideo?: boolean }
 ): Promise<MediaSearchResult> {
   const query = rawQuery.trim();
   const resolvedExternalOptions = buildOfficialExternalOptions(query || (kind === 'movie' ? 'phim mới' : 'nhạc việt'), kind);
@@ -580,6 +581,26 @@ export async function searchLegalMedia(
       fallbackSearchUrl,
       externalOptions,
       note: 'Vui lòng nói hoặc nhập tên bài hát hoặc bộ phim cần tìm.',
+    };
+  }
+
+  // Explicit song-title playback must resolve a verified YouTube video ID first.
+  // Do not select an unrelated direct-audio/Archive result or launch YouTube's home/search screen.
+  if (options?.forceYouTubeVideo) {
+    const youtubeItems = await searchYouTubeFirst(query, kind, limit);
+    const youtubeOptions = youtubeItems[0]?.externalOptions
+      || buildOfficialExternalOptions(query, kind);
+    return {
+      ok: youtubeItems.length > 0,
+      query,
+      kind,
+      items: youtubeItems,
+      playableItems: youtubeItems,
+      fallbackSearchUrl: youtubeItems[0]?.externalUrl || youtubeOptions[0].url,
+      externalOptions: youtubeOptions,
+      note: youtubeItems.length > 0
+        ? `Đã tìm thấy video YouTube cụ thể cho "${query}". Đang mở trực tiếp video đó.`
+        : `Không tìm được mã video YouTube hợp lệ cho "${query}". Không mở trang chủ hoặc trang tìm kiếm thay thế.`,
     };
   }
 
