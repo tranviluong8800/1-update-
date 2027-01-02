@@ -113,7 +113,7 @@ assert.match(miniBrowser, /vl-native-web-close-request/, 'Legacy explicit browse
 assert.match(miniBrowser, /onClose\(\);/, 'The explicit close event may still dismiss the React browser surface.');
 assert.doesNotMatch(miniBrowser, /pageUrl: null, videoId: null/, 'Browser navigation state must remain preserved.');
 assert.match(browser, /return can;/, 'Native Back must report whether the WebView actually moved so React can fall back safely.');
-assert.match(miniBrowser, /Never turn an empty browser history into[\\s\\S]*?an app-close action/,
+assert.match(miniBrowser, /Never turn an empty browser history into[\s\S]*?an app-close action/,
   'Empty browser history must not be converted into an app-close action.');
 assert.doesNotMatch(miniBrowser, /Không còn trang trước\. Vuốt cạnh trái lần nữa để thoát trình duyệt/,
   'A second edge swipe must not close the browser or app.');
