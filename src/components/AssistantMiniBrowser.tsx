@@ -1499,9 +1499,9 @@ export const AssistantMiniBrowser = forwardRef<
   const handleGoBack = useCallback(async () => {
     setShowHistory(false);
     setNativeAlert(null);
-    if (useNativeWv && activeTabRef.current?.pageUrl) {
-      // Ask the native WebView directly: React's canGoBack event can lag behind
-      // the actual WebView history during fast redirects and page transitions.
+    if (useNativeWv) {
+      // Always ask the native WebView first. React's pageUrl/canGoBack snapshot can
+      // lag behind redirects or temporarily be empty while Chromium still has history.
       const moved = await nativeGoBackEmbeddedBrowser();
       if (moved) return;
     }
@@ -1526,7 +1526,9 @@ export const AssistantMiniBrowser = forwardRef<
       return;
     }
     const tab = activeTabRef.current;
-    if (useNativeWv && tab?.pageUrl) {
+    // The native WebView owns real website history. Query it even when the
+    // React pageUrl snapshot is stale or temporarily empty.
+    if (useNativeWv) {
       const moved = await nativeGoBackEmbeddedBrowser();
       if (moved) {
         exhaustedEdgeSwipeRef.current = false;
@@ -1538,15 +1540,10 @@ export const AssistantMiniBrowser = forwardRef<
       void handleGoBack();
       return;
     }
-    if (exhaustedEdgeSwipeRef.current) {
-      exhaustedEdgeSwipeRef.current = false;
-      onStatusToast?.('Đã thoát trình duyệt Web.');
-      onClose();
-    } else {
-      exhaustedEdgeSwipeRef.current = true;
-      onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
-    }
-  }, [browserFullScreen, handleGoBack, onClose, onStatusToast, useNativeWv]);
+    // A browser Back gesture must never close the browser or bubble up as app-exit.
+    exhaustedEdgeSwipeRef.current = false;
+    onStatusToast?.('Không còn trang trước trong trình duyệt.');
+  }, [browserFullScreen, handleGoBack, onStatusToast, useNativeWv]);
   useEffect(() => {
     const handleNativeBrowserEdgeBack = () => { void handleBrowserEdgeBack(); };
     window.addEventListener('vl-native-browser-edge-back', handleNativeBrowserEdgeBack);
@@ -2330,20 +2327,17 @@ export const AssistantMiniBrowser = forwardRef<
         return true;
       }
       const currentTab = activeTabRef.current;
-      const canGoBackNow = Boolean(currentTab && (currentTab.navIndex > 0 || (useNativeWv && currentTab.pageUrl && nativeCanGoBack)));
-      if (canGoBackNow) {
+      if (currentTab && (useNativeWv || currentTab.navIndex > 0)) {
         exhaustedEdgeSwipeRef.current = false;
+        // Consume Android Back here; handleGoBack checks native WebView history
+        // first, then falls back to the React browser navigation stack.
         void handleGoBack();
         return true;
       }
-      if (exhaustedEdgeSwipeRef.current) {
-        exhaustedEdgeSwipeRef.current = false;
-        onStatusToast?.('Đã thoát trình duyệt Web.');
-        onClose();
-      } else {
-        exhaustedEdgeSwipeRef.current = true;
-        onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
-      }
+      // Keep Back inside the Web tab. Never turn an empty browser history into
+      // an app-close action or a browser-surface close.
+      exhaustedEdgeSwipeRef.current = false;
+      onStatusToast?.('Không còn trang trước trong trình duyệt.');
       return true;
     });
   }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, useNativeWv, nativeCanGoBack, handleGoBack, onClose, onStatusToast]);
