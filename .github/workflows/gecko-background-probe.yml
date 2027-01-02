@@ -1,0 +1,37 @@
+name: GeckoView Background Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/geckoview-background
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Build standalone Gecko probe
+        run: gradle -p gecko-test :app:assembleDebug
+
+      - name: Upload probe APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gecko-background-probe-debug
+          path: gecko-test/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
