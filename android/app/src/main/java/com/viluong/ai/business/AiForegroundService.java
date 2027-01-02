@@ -299,7 +299,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             // AudioRecord/KWS worker. Give the updated native engine exactly one fresh
             // startup attempt, regardless of whether the previous latch came from an
             // unclean process exit or a recoverable recorder/driver error. If the
-            // hardware still fails, disableAudioRecordEngine() will latch it again;
+            // hardware still fails, recoverAudioRecordEngine() will latch it again;
             // this does not create an automatic retry loop.
             SharedPreferences.Editor editor = prefs.edit()
                 .remove(KEY_AUDIO_ENGINE_ACTIVE)
@@ -2104,7 +2104,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 AudioFormat.ENCODING_PCM_16BIT
             );
             if (minBuf <= 0) {
-                disableAudioRecordEngine("AudioRecord.getMinBufferSize trả về " + minBuf + ".");
+                recoverAudioRecordEngine("AudioRecord.getMinBufferSize trả về " + minBuf + ".");
                 return;
             }
 
@@ -2296,21 +2296,21 @@ public class AiForegroundService extends Service implements SensorEventListener 
                             audioRecordZeroReadCount++;
                             zeroReadStreak++;
                             if (zeroReadStreak >= 50) {
-                                disableAudioRecordEngine("AudioRecord liên tục trả về 0 trong khoảng 1 giây.");
+                                recoverAudioRecordEngine("AudioRecord liên tục trả về 0 trong khoảng 1 giây.");
                                 break;
                             }
                             try { Thread.sleep(20); } catch (InterruptedException interrupted) { break; }
                         } else if (read < 0) {
                             audioRecordReadErrorCount++;
-                            disableAudioRecordEngine("Lỗi đọc luồng AudioRecord (code=" + read + ").");
+                            recoverAudioRecordEngine("Lỗi đọc luồng AudioRecord (code=" + read + ").");
                             break;
                         }
                     }
                 } catch (Throwable ex) {
                     if (monitoringAudio && !Thread.currentThread().isInterrupted()) {
-                        disableAudioRecordEngine("AudioRecord/KWS gặp lỗi khi khởi tạo hoặc đọc: "
+                        recoverAudioRecordEngine("AudioRecord/KWS gặp lỗi khi khởi tạo hoặc đọc: "
                             + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()));
-                        Log.e(TAG, "AudioRecord engine disabled after hardware/runtime failure.", ex);
+                        Log.e(TAG, "AudioRecord runtime failure; scheduling guarded recovery.", ex);
                     } else {
                         Log.i(TAG, "Audio capture stopped by lifecycle/user request; not classified as hardware failure.");
                     }
@@ -2353,9 +2353,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
             ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, audioRecordDisabled ? "audiorecord_disabled" : "wake_loop_stopped");
             } catch (Throwable fatal) {
                 if (monitoringAudio && !Thread.currentThread().isInterrupted()) {
-                    disableAudioRecordEngine("Không thể khởi tạo voice engine: "
+                    recoverAudioRecordEngine("Không thể khởi tạo voice engine: "
                         + (fatal.getMessage() != null ? fatal.getMessage() : fatal.getClass().getSimpleName()));
-                    Log.e(TAG, "Voice/KWS initialization failed; audio engine disabled safely.", fatal);
+                    Log.e(TAG, "Voice/KWS initialization failed; scheduling guarded microphone recovery.", fatal);
                 } else {
                     Log.i(TAG, "Voice engine worker stopped during lifecycle cleanup.", fatal);
                 }
@@ -2375,7 +2375,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         } catch (Throwable startError) {
             monitoringAudio = false;
             audioMonitorThread = null;
-            disableAudioRecordEngine("Không thể tạo worker AudioRecord/KWS: "
+            recoverAudioRecordEngine("Không thể tạo worker AudioRecord/KWS: "
                 + (startError.getMessage() != null ? startError.getMessage() : startError.getClass().getSimpleName()));
         }
     }
