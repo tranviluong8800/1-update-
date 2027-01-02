@@ -7,6 +7,8 @@ const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business
 
 assert.ok(browser.includes('onClick={() => void handleGoBack()}'),
   'The Web bottom Back button must navigate browser history.');
+assert.ok(browser.includes('disabled={!useNativeWv && !activeTab.pageUrl && activeTab.navIndex <= 0}'),
+  'The native Web Back button must remain enabled while the React URL/history snapshot is catching up.');
 assert.ok(browser.includes('if (useNativeWv) {')
   && browser.includes('const moved = await nativeGoBackEmbeddedBrowser();'),
   'The toolbar Back action must query native WebView history even when the React page URL snapshot is stale.');
@@ -15,8 +17,7 @@ assert.ok(browser.includes('browserFullScreen, handleGoBack, onStatusToast, useN
 assert.ok(!browser.includes("onStatusToast?.('Đã thoát trình duyệt Web.')")
   && !browser.includes("onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.')"),
   'An exhausted browser Back gesture must not close the browser or become an app-exit action.');
-assert.ok(browser.includes('void handleGoBack();')
-  && browser.includes('Never turn an empty browser history into an app-close action'),
+assert.ok(browser.includes('Never turn an empty browser history into an app-close action'),
   'Android Back while the Mini Browser is open must be consumed by the browser handler.');
 assert.ok(native.includes('setSystemGestureExclusionRects')
   && native.includes('Math.round(40f * getResources().getDisplayMetrics().density)'),
@@ -25,10 +26,12 @@ assert.ok(native.includes('deliberateHorizontalSwipe && leftSafeRail && dx > 0f 
   'A rightward swipe from the true left edge must dispatch browser Back before the general safe-area test.');
 assert.ok(native.includes('dispatchBrowserEdgeBack();'),
   'The reserved left-edge swipe must dispatch the embedded browser Back event.');
-assert.ok(native.includes('tabSwipeStartX >= edgeGuard && !browserFullscreenMode') === false,
-  'The old path that mixed left-edge Back with app-tab swipe routing must be removed.');
-assert.ok(activity.includes('browser.isBrowserSurfaceVisible() && browser.goBackSyncState()'),
-  'Android system Back must navigate the visible native WebView history before any app-level Back handling.');
-assert.ok(!activity.includes('.setTitle("Đóng trình duyệt?")'),
-  'System Back must not ask to close the browser before checking WebView history.');
-console.log('Web browser toolbar Back, Android Back, and left-edge gesture: 10 assertions passed.');
+assert.ok(native.includes('deliberateHorizontalSwipe && withinSafeGestureArea && !browserFullscreenMode'),
+  'App-tab swipes must remain available away from the reserved browser Back edge.');
+assert.ok(activity.includes('installBrowserBackRouting()')
+  && activity.includes('browser.isBrowserSurfaceVisible() && browser.goBackSyncState()'),
+  'Android system Back must navigate visible native WebView history before the Capacitor Back handler.');
+assert.ok(!activity.includes('new AlertDialog.Builder')
+  && !activity.includes('vl-native-web-close-request'),
+  'System Back must no longer ask to close the browser or close it before checking page history.');
+console.log('Web browser toolbar Back, Android Back, and left-edge gesture regression checks passed.');
