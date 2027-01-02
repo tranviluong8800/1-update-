@@ -421,7 +421,7 @@ public final class EmbeddedBrowserManager {
     private boolean isCurrentNativeShellDocument(String callbackUrl) {
         if (callbackUrl == null || callbackUrl.isEmpty()) return true;
         GeckoViewEngine gecko = geckoViewEngine;
-        if (gecko != null && gecko.isOpened()) {
+        if (nativeShellBrowserActive && gecko != null && gecko.isOpened()) {
             String liveGeckoUrl = gecko.getCurrentUrl();
             return liveGeckoUrl == null || liveGeckoUrl.isEmpty() || callbackUrl.equals(liveGeckoUrl);
         }
@@ -934,7 +934,7 @@ public final class EmbeddedBrowserManager {
                 return;
             }
             GeckoViewEngine gecko = geckoViewEngine;
-            if (gecko != null && gecko.isOpened()) {
+            if (nativeShellBrowserActive && gecko != null && gecko.isOpened()) {
                 gecko.evaluateJavaScript(script, value -> mainHandler.post(() -> {
                     if (geckoViewEngine == gecko && callback != null) callback.accept(value == null ? "" : value);
                 }));
@@ -965,7 +965,7 @@ public final class EmbeddedBrowserManager {
     public void getCurrentVideoUrl(Consumer<String> callback) {
         mainHandler.post(() -> {
             GeckoViewEngine gecko = geckoViewEngine;
-            if (gecko != null && gecko.isOpened()) {
+            if (nativeShellBrowserActive && gecko != null && gecko.isOpened()) {
                 gecko.evaluateJavaScript(
                     "(function(){var v=document.querySelector('video');return v?(v.currentSrc||v.src||''):'';})()",
                     value -> {
@@ -3150,9 +3150,10 @@ public final class EmbeddedBrowserManager {
 
     private boolean isCurrentTranslationRequest(long generation, String expectedUrl) {
         GeckoViewEngine gecko = geckoViewEngine;
-        String liveUrl = gecko != null && gecko.isOpened()
+        boolean geckoActive = nativeShellBrowserActive && gecko != null && gecko.isOpened();
+        String liveUrl = geckoActive
             ? gecko.getCurrentUrl() : (webView != null ? webView.getUrl() : null);
-        return (webView != null || (gecko != null && gecko.isOpened()))
+        return (webView != null || geckoActive)
             && (nativeShellBrowserActive || isVisible)
             && nativeShellPageGeneration == generation
             && expectedUrl != null
@@ -3169,9 +3170,11 @@ public final class EmbeddedBrowserManager {
     public void translateNativeShellPage(String requestedUrl, Consumer<String> callback) {
         mainHandler.post(() -> {
             final WebView activeView = webView;
-            final GeckoViewEngine activeGecko = geckoViewEngine;
+            final GeckoViewEngine candidateGecko = geckoViewEngine;
+            final GeckoViewEngine activeGecko = nativeShellBrowserActive
+                && candidateGecko != null && candidateGecko.isOpened() ? candidateGecko : null;
             final long requestGeneration = nativeShellPageGeneration;
-            final String actualUrl = activeGecko != null && activeGecko.isOpened()
+            final String actualUrl = activeGecko != null
                 ? activeGecko.getCurrentUrl() : (activeView != null ? activeView.getUrl() : null);
             if (requestedUrl != null && !requestedUrl.equals(actualUrl)) {
                 if (callback != null) callback.accept("Trang đã điều hướng; đã hủy bản dịch của trang cũ.");
@@ -3494,8 +3497,8 @@ public final class EmbeddedBrowserManager {
             return true;
         }
         GeckoViewEngine gecko = geckoViewEngine;
-        if (gecko != null && gecko.isOpened()) {
-            boolean can = nativeShellBrowserActive && gecko.canGoBack();
+        if (nativeShellBrowserActive && gecko != null && gecko.isOpened()) {
+            boolean can = gecko.canGoBack();
             if (can) mainHandler.post(() -> {
                 GeckoViewEngine current = geckoViewEngine;
                 if (current == gecko && current.canGoBack()) {
@@ -3530,7 +3533,7 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 GeckoViewEngine gecko = geckoViewEngine;
-                if (gecko != null && gecko.isOpened()) {
+                if (nativeShellBrowserActive && gecko != null && gecko.isOpened()) {
                     if (gecko.canGoForward()) {
                         nativeShellPageGeneration++;
                         gecko.goForward();
@@ -3550,7 +3553,7 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 GeckoViewEngine gecko = geckoViewEngine;
-                if (gecko != null && gecko.isOpened()) {
+                if (nativeShellBrowserActive && gecko != null && gecko.isOpened()) {
                     gecko.stopLoading();
                     NativeShellBrowserListener listener = nativeShellBrowserListener;
                     if (listener != null && nativeShellBrowserActive) {
@@ -3586,7 +3589,7 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 GeckoViewEngine gecko = geckoViewEngine;
-                if (gecko != null && gecko.isOpened()) {
+                if (nativeShellBrowserActive && gecko != null && gecko.isOpened()) {
                     gecko.reload();
                     return;
                 }
@@ -3607,6 +3610,11 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 if (nativeShellBrowserActive) return;
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null) {
+                    setNativeShellGeckoCanaryEnabledInternal(false, true,
+                        "Đã đóng phiên GeckoView thử nghiệm.");
+                }
                 exitCustomViewInternal();
                 clearBrowserMediaSession();
                 pauseMediaInWebViewInternal();
