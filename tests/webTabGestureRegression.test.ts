@@ -101,24 +101,24 @@ assert.equal(
   null,
   'Opening a video result must not replace the prior search query with an empty value.'
 );
-assert.match(activity, /installBrowserBackRouting/,
+assert.ok(activity.includes('installBrowserBackRouting'),
   'MainActivity must route Android Back through browser history.');
-assert.match(activity, /if \\(browser\\.goBackSyncState\\(\\)\\) return;/,
+assert.ok(activity.includes('if (browser.goBackSyncState()) return;'),
   'Android Back must navigate native WebView history before dispatching the React fallback.');
-assert.match(activity, /vl-native-browser-system-back/,
+assert.ok(activity.includes('vl-native-browser-system-back'),
   'When native history is empty, Android Back must reach the React browser stack and stay in Web.');
-assert.doesNotMatch(activity, /new AlertDialog\\.Builder/,
+assert.ok(!activity.includes('new AlertDialog.Builder'),
   'System Back must not turn into a close-browser confirmation.');
-assert.match(miniBrowser, /A Back gesture on the Web tab never closes the app or browser surface\\./,
+assert.ok(miniBrowser.includes('A Back gesture on the Web tab never closes the app or browser surface.'),
   'The React browser must consume Back when there is no previous page.');
-assert.match(miniBrowser, /vl-native-browser-system-back/,
+assert.ok(miniBrowser.includes('vl-native-browser-system-back'),
   'The React browser must receive the native system Back fallback event.');
-assert.match(miniBrowser, /disabled=\\{!useNativeWv && !activeTab\\.pageUrl && activeTab\\.navIndex <= 0\\}/,
+assert.ok(miniBrowser.includes('disabled={!useNativeWv && !activeTab.pageUrl && activeTab.navIndex <= 0}'),
   'The bottom Back button must stay enabled while the native WebView owns the page.');
-assert.match(nativeShell, /BackHandler\\(enabled = selectedTab != VlMainTab\\.WEB\\)/,
+assert.ok(nativeShell.includes('BackHandler(enabled = selectedTab != VlMainTab.WEB)'),
   'Root Native Shell Back must not dismiss the overlay while Web is selected.');
-assert.match(nativeShell, /browser\\.goBackSyncState\\(\\)/,
+assert.ok(nativeShell.includes('browser.goBackSyncState()'),
   'Native Shell Back must use the embedded WebView history.');
-assert.doesNotMatch(nativeShell, /NativeShellOverlayHost\\.hide\\(activity\\)/,
+assert.ok(!nativeShell.includes('NativeShellOverlayHost.hide(activity)'),
   'The Web tab Back path must not hide the Native Shell overlay.');
 console.log('Web tab history-first Back regression contract passed.');
