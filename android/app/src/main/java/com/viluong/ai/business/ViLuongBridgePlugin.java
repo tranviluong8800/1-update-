@@ -8041,7 +8041,16 @@ public class ViLuongBridgePlugin extends Plugin {
         String safeQuery = query != null ? query.trim() : "";
         String safeFallback = fallbackUrl != null ? fallbackUrl.trim() : "";
         if (isKeyguardLocked(ctx)) {
-            return queueYouTubeUntilUnlock(ctx, safeVid, safeQuery, safeFallback);
+            boolean handedToSystemVoiceSession =
+                ViLuongVoiceInteractionService.showLockScreenYouTubeMedia(safeVid, safeQuery);
+            if (handedToSystemVoiceSession) {
+                Log.i("ViLuongMedia", "LOCK_SCREEN_YOUTUBE_HANDOFF: system voice session accepted the playback request.");
+                return new MusicLaunchResult(true, safeVid.isEmpty() ? safeQuery : safeVid,
+                    "lock_screen_voice_interaction_youtube");
+            }
+            Log.w("ViLuongMedia", "LOCK_SCREEN_YOUTUBE_HANDOFF_UNAVAILABLE: no active system VoiceInteractionService.");
+            return new MusicLaunchResult(false, safeVid.isEmpty() ? safeQuery : safeVid,
+                "lock_screen_voice_interaction_unavailable");
         }
         boolean opened = false;
         String method = "none";
