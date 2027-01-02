@@ -1170,8 +1170,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     /**
-     * Publishes media owned by the embedded browser. The browser WebView remains the
-     * decoder; this service owns only Android's transport controls and notification.
+     * Publishes media owned by the embedded browser (WebView or GeckoView).
+     * The browser engine remains the decoder; this service owns Android controls
+     * and notification through the single existing MediaSession.
      */
     public static void updateBrowserMediaSessionState(
         Context context, boolean active, boolean playing, boolean buffering,
