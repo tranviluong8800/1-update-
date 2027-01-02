@@ -1115,8 +1115,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       || (kind === 'movie' ? 'video đang thịnh hành' : 'nhạc Việt đang thịnh hành');
     const context = 'kind=' + kind + '; source=' + source + '; query=' + query;
 
-    // Voice music requests stay on the current tab and use the global LiquidMediaPlayer.
-    // The YouTube IFrame is mounted inside that player; no Web-tab navigation occurs.
+    // Ordinary voice music requests use the global LiquidMediaPlayer on the current tab.
+    // Explicit requests for the official YouTube app are handled separately above.
     if (kind === 'music' && openInYouTubeApp) {
       try {
         console.info('[VL-YOUTUBE-APP-REQUEST-START]', context);
