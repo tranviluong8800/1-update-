@@ -2113,7 +2113,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                         if (read > 0) {
                             zeroReadStreak = 0;
                             audioRecordReadSuccessCount++;
-                            // Ignore speaker music so it cannot trigger the wake-word detector.
+                            // Speaker music is picked up by the mic: ignore audio while any media plays.
                             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
                             if (am != null && am.isMusicActive()) {
                                 if (!musicGated && kwsReady) kwsEngine.reset();
@@ -2122,11 +2122,6 @@ public class AiForegroundService extends Service implements SensorEventListener 
                                 continue;
                             }
                             musicGated = false;
-                            // Boost quiet speech without clipping before the VAD/KWS stages.
-                            int peak = 1;
-                            for (int i = 0; i < read; i++) peak = Math.max(peak, Math.abs((int) buf[i]));
-                            float gain = Math.max(1f, Math.min(3f, 24000f / peak));
-                            for (int i = 0; i < read; i++) buf[i] = (short) (buf[i] * gain);
                             double sumSq = 0;
                             for (int i = 0; i < read; i++) {
                                 sumSq += buf[i] * buf[i];
@@ -2158,6 +2153,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
                             // Feed every captured PCM frame to Vosk. Do not gate KWS behind
                             // an RMS/noise threshold: quiet wake words were being discarded.
                             if (kwsReady) {
+                                // Boost quiet speech (up to 3x) without clipping.
+                                int peak = 1;
+                                for (int i = 0; i < read; i++) peak = Math.max(peak, Math.abs((int) buf[i]));
+                                float gain = Math.max(1f, Math.min(3f, 24000f / peak));
+                                for (int i = 0; i < read; i++) buf[i] = (short) (buf[i] * gain);
                                 OfflineKwsEngine.KwsMatchResult kwsRes = kwsEngine.feedAudio(buf, read, customWakeWord);
                                 if (kwsRes.matched) {
                                     kwsMatchedTranscript = kwsRes.transcript;
