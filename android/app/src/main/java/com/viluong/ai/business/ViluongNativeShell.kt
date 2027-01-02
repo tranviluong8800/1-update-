@@ -1297,7 +1297,13 @@ private fun NativeWebScreen() {
                     Modifier.clip(RoundedCornerShape(10.dp))
                         .background(if (selected) Color(0xFF347FE0) else Color.White.copy(alpha = 0.76f))
                         .clickable {
-                            if (tab.id != activeTabId) browser.switchNativeShellTab(activeTabId.toString(), tab.id.toString(), tab.url)
+                            if (tab.id != activeTabId) {
+                                if (!browser.canSwitchNativeShellTab()) {
+                                    browserNotice = "GeckoView đang phát media. Dừng phát trước khi đổi tab."
+                                    return@clickable
+                                }
+                                browser.switchNativeShellTab(activeTabId.toString(), tab.id.toString(), tab.url)
+                            }
                             activeTabId = tab.id
                             address = tab.url
                             searchSource = sourceFromBrowserUrl(tab.url)
@@ -1312,6 +1318,10 @@ private fun NativeWebScreen() {
                         fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(" ×", color = if (selected) Color.White else TextMuted, fontSize = 12.sp,
                         modifier = Modifier.clickable {
+                            if (!browser.canSwitchNativeShellTab()) {
+                                browserNotice = "GeckoView đang phát media. Dừng phát trước khi đóng tab."
+                                return@clickable
+                            }
                             if (tabs.size == 1) {
                                 val fresh = NativeBrowserTab(nextTabId, "Trang mới", "https://www.google.com/")
                                 nextTabId++
@@ -1353,6 +1363,10 @@ private fun NativeWebScreen() {
                 "+", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Color(0xFF7658D8))
                     .clickable {
+                        if (!browser.canSwitchNativeShellTab()) {
+                            browserNotice = "GeckoView đang phát media. Dừng phát trước khi mở tab mới."
+                            return@clickable
+                        }
                         if (tabs.size < 6) {
                             val fresh = NativeBrowserTab(nextTabId, "Tab mới", "https://www.google.com/")
                             nextTabId++

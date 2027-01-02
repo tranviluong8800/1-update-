@@ -964,6 +964,17 @@ public final class EmbeddedBrowserManager {
 
     public void getCurrentVideoUrl(Consumer<String> callback) {
         mainHandler.post(() -> {
+            GeckoViewEngine gecko = geckoViewEngine;
+            if (gecko != null && gecko.isOpened()) {
+                gecko.evaluateJavaScript(
+                    "(function(){var v=document.querySelector('video');return v?(v.currentSrc||v.src||''):'';})()",
+                    value -> {
+                        String safeUrl = normalizeSafeWebUrl(value);
+                        if (callback != null) callback.accept(safeUrl == null ? "" : safeUrl);
+                    }
+                );
+                return;
+            }
             if (webView == null) {
                 if (callback != null) callback.accept("");
                 return;
@@ -2502,6 +2513,12 @@ public final class EmbeddedBrowserManager {
     public boolean isNativeShellGeckoCanaryActive() {
         GeckoViewEngine engine = geckoViewEngine;
         return engine != null && engine.isOpened();
+    }
+
+    /** Do not switch the logical tab while GeckoView is playing and would lose its live session. */
+    public boolean canSwitchNativeShellTab() {
+        GeckoViewEngine engine = geckoViewEngine;
+        return engine == null || !engine.isOpened() || !engine.isMediaPlaying();
     }
 
     private void publishNativeShellBrowserEngineChanged(boolean enabled, String message) {
