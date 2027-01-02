@@ -3410,7 +3410,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           const title = action.songTitle || action.query || text;
           const artist = action.artist || '';
           const explicitYouTubeAppRequest =
-            /^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lowerClean) ||
+            /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/.test(lowerClean) ||
             (/(?:tren youtube|mo (?:app|ung dung) youtube|youtube app|bang youtube)/.test(lowerClean) &&
               !lowerClean.includes('youtube music'));
           await runAssistantMediaRequest(mediaKind, title, artist, 'ai-action', explicitYouTubeAppRequest);
