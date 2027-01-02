@@ -20,8 +20,9 @@ import java.util.function.Consumer;
  * Isolated GeckoView adapter for staged browser-engine evaluation.
  *
  * Existing WebView remains the production browser until full parity checks pass.
- * This adapter only reports validated HTTP(S) media candidates; it never starts,
- * pauses, or owns an audio/video player or MediaSession.
+ * This adapter reports validated HTTP(S) media candidates and bridges supported
+ * browser transport controls to the existing Android MediaSession. It does not
+ * create a native audio/video player or a second Android MediaSession.
  */
 public final class GeckoViewEngine {
     private static final String TAG = "VLGeckoView";
@@ -188,7 +189,8 @@ public final class GeckoViewEngine {
 
     /**
      * Install a bundled, privileged WebExtension and connect its messages to this
-     * session. The extension reports candidates only; playback remains user/app owned.
+     * session. It reports media candidates and YouTube playlist capabilities, and
+     * receives guarded next/previous commands for the active YouTube page.
      */
     private void installMediaDetector() {
         sharedRuntime.getWebExtensionController()
