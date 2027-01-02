@@ -1,0 +1,29 @@
+{
+  "manifest_version": 2,
+  "name": "Vĩ Lương Media Source Detector",
+  "version": "1.0.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "media-bridge@viluong.business"
+    }
+  },
+  "description": "Detects playable HTTP media candidates and reports them to the Android host.",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "media-detector.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons"
+  ]
+}
