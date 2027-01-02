@@ -119,4 +119,46 @@ assert.ok(!fullscreenWindowMethod.includes('setVideoOrientationMode('),
 assert.ok(browserManager.includes('customViewCallback.onCustomViewHidden()')
   && browserManager.includes('emitEvent("fullscreen_exit"'),
   'The existing WebChromeClient custom-view exit callback must remain intact.');
+
+const geckoEngine = read('android/app/src/main/java/com/viluong/ai/business/GeckoViewEngine.java');
+const nativeShell = read('android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt');
+
+// GeckoView is an explicit canary in Native Shell; it must never replace the
+// existing WebView production path or initialize just because the app starts.
+assert.ok(manager.includes('setNativeShellGeckoCanaryEnabled(boolean enabled)'));
+assert.ok(manager.includes('new GeckoViewEngine(activity)'));
+assert.ok(manager.includes('candidate.attachTo(host)'));
+assert.ok(manager.includes('source.setVisibility(View.GONE)'));
+assert.ok(manager.includes('WebView vẫn được giữ để dự phòng'));
+assert.ok(nativeShell.includes('browser.setNativeShellGeckoCanaryEnabled(!geckoCanaryActive)'));
+assert.ok(nativeShell.includes('if (!geckoCanaryActive)'));
+assert.ok(manager.includes('if (!nativeShellBrowserActive)') === false
+  || manager.includes('nativeShellBrowserActive && gecko != null && gecko.isOpened()'),
+  'Gecko routing must be scoped to the Native Shell canary, not the main WebView.');
+
+assert.ok(manager.includes('browserMediaActive || browserMediaPlaying || browserMediaPlaybackPending'),
+  'Do not switch engines while browser media is active or awaiting its playback state.');
+assert.ok(manager.includes('if (!force && active.isMediaPlaying())'),
+  'Do not tear down an actively playing Gecko session during a normal engine switch.');
+assert.ok(manager.includes('public boolean canSwitchNativeShellTab()'));
+assert.ok(nativeShell.includes('browser.canSwitchNativeShellTab()'),
+  'The Native Shell tab UI must not discard an active Gecko media session.');
+assert.ok(manager.includes('fallback.reload()'),
+  'The preserved WebView must refresh stale page content when Gecko is disabled.');
+assert.ok(manager.includes('setNativeShellGeckoCanaryEnabledInternal(false, true'),
+  'Explicit canary teardown and failure recovery must release Gecko resources.');
+
+assert.ok(geckoEngine.includes('session.setNavigationDelegate(')
+  && geckoEngine.includes('session.setProgressDelegate(')
+  && geckoEngine.includes('session.setContentDelegate('),
+  'Gecko canary must publish navigation, loading and title lifecycle state.');
+assert.ok(geckoEngine.includes('public void evaluateJavaScript(String script, Consumer<String> callback)')
+  && geckoEngine.includes('vlEvaluateJavaScript'),
+  'Trusted Native Shell browser scripts must use the existing Gecko extension bridge.');
+assert.ok(geckoEngine.includes('AiForegroundService.updateBrowserMediaSessionState(')
+  && !geckoEngine.includes('new android.media.session.MediaSession('),
+  'Gecko media must reuse the single existing Android media-session owner.');
+assert.ok(manager.includes('if (nativeShellBrowserActive && gecko != null && gecko.isOpened())'),
+  'The default embedded WebView must not accidentally route commands into a hidden Gecko canary.');
+
 console.log('Native browser phase-4 migration contract: 40+ assertions passed.');
