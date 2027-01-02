@@ -617,11 +617,13 @@ export interface PlayOrSearchOutcome {
 export async function playOrSearchMedia(
   query: string,
   kind: MediaItemKind = 'music',
-  options?: { openSearchAutomatically?: boolean; searchOnlyMode?: boolean; openFull?: boolean }
+  options?: { openSearchAutomatically?: boolean; searchOnlyMode?: boolean; openFull?: boolean; openInYouTubeApp?: boolean }
 ): Promise<PlayOrSearchOutcome> {
   const trimmed = query.trim();
   const requestId = beginMediaRequest();
-  const result = await searchLegalMedia(trimmed, kind, 6);
+  const result = await searchLegalMedia(trimmed, kind, 6, {
+    forceYouTubeVideo: isNativeAndroid() && Boolean(options?.openInYouTubeApp),
+  });
 
   // Ignore a late result if the user has since stopped playback, switched to Web,
   // or issued another media request.
@@ -668,7 +670,95 @@ export async function playOrSearchMedia(
     };
   }
 
+  // An explicit music-to-YouTube request must launch the official YouTube app
+  // with the resolved video ID. Do not mount the embedded YouTube iframe in Music Player.
+  if (isNativeAndroid() && kind === 'music' && options?.openInYouTubeApp) {
+    const youtubeTrack = result.playableItems.find(
+      (item) => item.sourceId === 'youtube' && Boolean(item.youtubeVideoId)
+    );
+    closeAndStopMedia();
+
+    if (!youtubeTrack?.youtubeVideoId) {
+      const message = `Chưa tìm được video YouTube cụ thể để tự mở phát bài "${trimmed}". Em chưa mở trình phát nhạc Vĩ Lương thay thế.`;
+      showFloatingToast({ severity: 'error', title: 'YouTube', message });
+      return { status: 'empty', spokenReply: message, chatReply: message, searchResult: result };
+    }
+
+    const youtubeOption =
+      youtubeTrack.externalOptions.find((option) => option.id === 'youtube') ||
+      buildOfficialExternalOptions(youtubeTrack.title, 'music', youtubeTrack.youtubeVideoId)
+        .find((option) => option.id === 'youtube');
+
+    if (!youtubeOption) {
+      const message = 'Không tạo được liên kết video YouTube chính thức.';
+      showFloatingToast({ severity: 'error', title: 'YouTube', message });
+      return { status: 'empty', spokenReply: message, chatReply: message, searchResult: result };
+    }
+
+    audioTaskManager.markExternalAppOpened();
+    const externalResult = await openMediaExternalOptionWithStatus(youtubeOption);
+    if (externalResult.pendingUnlock) {
+      const message = 'Em chưa thể mở YouTube khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé.';
+      return { status: 'opened_external_search', spokenReply: message, chatReply: message, searchResult: result, pendingUnlock: true };
+    }
+    if (!isCurrentMediaRequest(requestId)) {
+      return { status: 'empty', spokenReply: 'Đã có lệnh media mới hơn.', chatReply: 'Đã có lệnh media mới hơn.', searchResult: result };
+    }
+
+    const message = externalResult.opened
+      ? `Đang mở ứng dụng YouTube và phát "${youtubeTrack.title}" của ${youtubeTrack.artist || 'YouTube'}.`
+      : 'Không mở được ứng dụng YouTube. Anh kiểm tra ứng dụng YouTube đã được cài đặt chưa nhé.';
+    showFloatingToast({
+      severity: externalResult.opened ? 'success' : 'error',
+      title: 'YouTube',
+      message,
+    });
+    return {
+      status: externalResult.opened ? 'opened_external_search' : 'empty',
+      spokenReply: message,
+      chatReply: message,
+      track: youtubeTrack,
+      searchResult: result,
+    };
+  }
+
   if (result.playableItems.length > 0) {
+    // A voice request to play a YouTube video on Android means open the official
+    // YouTube app directly at the resolved video. Do not route it into the
+    // in-app OnePlay/WebView player or leave the user on a search-results page.
+    if (isNativeAndroid() && kind === 'movie') {
+      const youtubeTrack = result.playableItems.find(
+        (item) => item.sourceId === 'youtube' && Boolean(item.youtubeVideoId)
+      );
+      const youtubeOption = youtubeTrack?.externalOptions.find((option) => option.id === 'youtube');
+      if (youtubeTrack && youtubeOption) {
+        audioTaskManager.markExternalAppOpened();
+        const externalResult = await openMediaExternalOptionWithStatus(youtubeOption);
+        if (externalResult.pendingUnlock) {
+          const lockedMessage = 'Em chưa thể mở YouTube khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé.';
+          return { status: 'opened_external_search', spokenReply: lockedMessage, chatReply: lockedMessage, searchResult: result, pendingUnlock: true };
+        }
+        if (!isCurrentMediaRequest(requestId)) {
+          return { status: 'empty', spokenReply: 'Đã có lệnh media mới hơn.', chatReply: 'Đã có lệnh media mới hơn.', searchResult: result };
+        }
+        const message = externalResult.opened
+          ? `Đang mở YouTube và phát video ${youtubeTrack.title}${youtubeTrack.artist ? ` của ${youtubeTrack.artist}` : ''}.`
+          : 'Không mở được ứng dụng YouTube. Anh kiểm tra ứng dụng YouTube đã được cài đặt chưa nhé.';
+        showFloatingToast({
+          severity: externalResult.opened ? 'success' : 'error',
+          title: 'YouTube',
+          message,
+        });
+        return {
+          status: externalResult.opened ? 'opened_external_search' : 'empty',
+          spokenReply: message,
+          chatReply: message,
+          track: youtubeTrack,
+          searchResult: result,
+        };
+      }
+    }
+
     const first =
       kind === 'movie'
         ? playVideoTrackList(result.playableItems, 0)
@@ -824,11 +914,19 @@ export function prevMusicTrack(): MediaTrackItem | null {
 }
 
 export function seekMusicTo(seconds: number): void {
-  if (!state.music.currentTrack || !state.music.durationSec || !Number.isFinite(seconds)) return;
+  if (!state.music.currentTrack || !Number.isFinite(seconds)) return;
+  // The full-screen player can know the duration from search metadata before
+  // the playback engine publishes its first duration telemetry snapshot.
+  // Use the same fallback as the slider so a visible, enabled seek bar always
+  // has a valid seek range.
+  const duration = state.music.durationSec
+    || (typeof state.music.currentTrack.durationSec === 'number' && state.music.currentTrack.durationSec > 0
+      ? state.music.currentTrack.durationSec : null);
+  if (!duration || !Number.isFinite(duration)) return;
   if (state.music.endedAtMs !== null) {
     _updateChannelTelemetry('music', { endedAtMs: null });
   }
-  const clamped = Math.max(0, Math.min(state.music.durationSec, seconds));
+  const clamped = Math.max(0, Math.min(duration, seconds));
   emitCommand({ target: 'music', type: 'seek', seconds: clamped });
 }
 

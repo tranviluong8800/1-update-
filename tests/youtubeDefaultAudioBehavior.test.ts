@@ -28,8 +28,10 @@ assert.ok(browser.includes('new MutationObserver(function(){')
 const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 assert.ok(mainActivity.includes('setVolumeControlStream(AudioManager.STREAM_MUSIC)'),
   'YouTube playback follows the phone current media-volume stream, not a forced app-wide volume setting.');
-assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"),
-  'Voice music intent recognition remains intact.');
+assert.ok(assistant.includes('await runAssistantMediaRequest(')
+  && assistant.includes('localIntent.songTitle')
+  && assistant.includes('localIntent.openInYouTubeApp'),
+  'Voice music intent recognition and explicit YouTube-app routing remain intact.');
 assert.ok(assistant.includes("playOrSearchMedia(query, 'music'"),
   'Voice music continues through the existing media search/playback pipeline.');
 assert.ok(!player.includes('showVisibleYouTubePlayer') && !player.includes('fixed right-3 z-[90]'),

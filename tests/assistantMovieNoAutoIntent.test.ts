@@ -35,7 +35,10 @@ assert.ok(movieFlow.includes("onOpenDedicatedMediaPlayer('oneplay')")
   && movieFlow.includes("target: 'standalone-oneplay-inline', fullscreen: false"),
   'Movie commands must open independent inline OnePlay without selecting Web or entering fullscreen.');
 assert.ok(flow.includes("onOpenDedicatedMediaPlayer('music')"), 'Music keeps its dedicated app-level player.');
-assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"), 'Local music commands must use the shared media playback path.');
+assert.ok(assistant.includes('await runAssistantMediaRequest(')
+  && assistant.includes('localIntent.songTitle')
+  && assistant.includes('localIntent.openInYouTubeApp'),
+  'Local music commands must use the shared media path and forward explicit YouTube-app intent.');
 assert.ok(!flow.includes('youtube.com/results?search_query='), 'Movie requests must not stop at a YouTube search page.');
 assert.ok(app.includes("(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && ("), 'The existing TabWeb player host must remain mounted after first visit.');
 assert.ok(app.includes("setVisitedTabs((prev) => (prev.includes('web') ? prev : [...prev, 'web']));"), 'TabWeb mounts as the shared video engine owner without changing activeTab.');
@@ -54,7 +57,10 @@ assert.ok(flow.includes("onOpenDedicatedMediaPlayer('music')")
   && !flow.includes("onNavigateTab('web'"),
   'Music and movies use separate app-owned screens without selecting the Web tab.');
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Assistant must start music only through the existing shared media engine.');
-assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"), 'Local music commands must use the shared media playback path.');
+assert.ok(assistant.includes('await runAssistantMediaRequest(')
+  && assistant.includes('localIntent.songTitle')
+  && assistant.includes('localIntent.openInYouTubeApp'),
+  'Local music commands must use the shared media path and forward explicit YouTube-app intent.');
 assert.ok(!flow.includes('youtube.com/results?search_query='), 'Movie requests must not stop at a YouTube search page.');
 assert.ok(lookup.includes('export async function searchLegalMedia('), 'Shared media lookup remains available to other app workflows.');
 assert.ok(store.includes('export async function playOrSearchMedia('), 'The shared media router remains available to non-assistant workflows.');

@@ -126,6 +126,7 @@ export type AssistantIntentResult =
       songTitle: string;
       artist: string;
       videoId?: string;
+      openInYouTubeApp?: boolean;
     }
   | {
       kind: 'play_movie';
@@ -1133,6 +1134,19 @@ export function detectLocalIntent(
   ) {
     return { kind: 'media_control', action: 'pause' };
   }
+  // Explicit "open YouTube app and play ..." requests must bypass the in-app Music Player.
+  const directYouTubeMusicMatch = text.match(
+    /^(?:hãy\s+)?(?:mở|bật)\s+(?:(?:app|ứng\s+dụng)\s+)?youtube\s+(?:và\s+)?(?:phát|mở|nghe|bật)\s+(?:(?:bài\s+hát|ca\s+khúc|bài|nhạc)\s+)?(.+)$/i
+  );
+  if (directYouTubeMusicMatch?.[1]?.trim()) {
+    return {
+      kind: 'play_music',
+      songTitle: directYouTubeMusicMatch[1].trim(),
+      artist: '',
+      openInYouTubeApp: true,
+    };
+  }
+
   if (isStopMusicCommand(text)) return { kind: 'stop_music' };
 
   if (
@@ -1202,10 +1216,15 @@ export function detectLocalIntent(
       )
       .trim();
     const parts = cleanedSong.split(/\s+(?:của|-\s*|ca sĩ)\s+/i);
+    const asksYouTubeMusic = lower.includes('youtube music');
+    const directSongCommand = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/.test(lower);
+    const explicitlyTargetsYouTube =
+      /(?:tren youtube|mo (?:app|ung dung) youtube|youtube app|bang youtube)/.test(lower);
     return {
       kind: 'play_music',
       songTitle: parts[0]?.trim() || cleanedSong || 'nhạc việt nhẹ nhàng',
       artist: parts[1]?.trim() || '',
+      openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube),
     };
   }
 

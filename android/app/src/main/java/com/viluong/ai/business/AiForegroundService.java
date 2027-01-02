@@ -1500,6 +1500,17 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
+    // Browser media is controlled natively: the app's web layer may be asleep in the background.
+    private static void dispatchTransport(String action, long positionMs) {
+        if (mediaBrowser) {
+            EmbeddedBrowserManager.getInstance().handleMediaSessionAction(action, positionMs);
+        } else if ("seek".equals(action)) {
+            ViLuongBridgePlugin.emitMediaSessionAction(action, positionMs);
+        } else {
+            ViLuongBridgePlugin.emitMediaSessionAction(action);
+        }
+    }
+
     private synchronized void syncMediaSessionOnMain() {
         if (!mediaActive) {
             clearMediaSessionOnMain();
@@ -1510,12 +1521,12 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 mediaSession = new MediaSession(getApplicationContext(), "ViLuongBusinessMedia");
                 mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
                 mediaSession.setCallback(new MediaSession.Callback() {
-                    @Override public void onPlay() { ViLuongBridgePlugin.emitMediaSessionAction("play"); }
-                    @Override public void onPause() { ViLuongBridgePlugin.emitMediaSessionAction("pause"); }
+                    @Override public void onPlay() { dispatchTransport("play", 0L); }
+                    @Override public void onPause() { dispatchTransport("pause", 0L); }
                     @Override public void onSkipToNext() { ViLuongBridgePlugin.emitMediaSessionAction("next"); }
                     @Override public void onSkipToPrevious() { ViLuongBridgePlugin.emitMediaSessionAction("prev"); }
                     @Override public void onStop() { ViLuongBridgePlugin.emitMediaSessionAction("close"); }
-                    @Override public void onSeekTo(long position) { ViLuongBridgePlugin.emitMediaSessionAction("seek", position); }
+                    @Override public void onSeekTo(long position) { dispatchTransport("seek", position); }
                 }, mainHandler);
             }
             MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
@@ -1784,7 +1795,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             } else if (ACTION_MEDIA_PREV.equals(action)) {
                 ViLuongBridgePlugin.emitMediaSessionAction("prev");
             } else if (ACTION_MEDIA_PLAY_PAUSE.equals(action)) {
-                ViLuongBridgePlugin.emitMediaSessionAction(mediaPlaying ? "pause" : "play");
+                dispatchTransport(mediaPlaying ? "pause" : "play", 0L);
             } else if (ACTION_MEDIA_NEXT.equals(action)) {
                 ViLuongBridgePlugin.emitMediaSessionAction("next");
             } else if (ACTION_MEDIA_CLOSE.equals(action)) {

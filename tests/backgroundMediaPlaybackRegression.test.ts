@@ -64,6 +64,20 @@ for (const [name, source, channel] of [
     `${name} must persist user volume separately from temporary duck/microphone mute gain.`);
 }
 
+assert.ok(music.includes('CommandButton.ICON_PREVIOUS')
+    && music.includes('CommandButton.ICON_PLAY')
+    && music.includes('CommandButton.ICON_NEXT')
+    && music.includes('.setMediaButtonPreferences(mediaButtons)'),
+  'Native music MediaSession must publish previous, play/pause and next transport buttons to Android System UI.');
+assert.ok(music.includes('Player.COMMAND_PLAY_PAUSE')
+    && music.includes('Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM')
+    && music.includes('Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM'),
+  'Native music MediaSession must expose all three transport commands to connected lock-screen/OEM controllers.');
+assert.ok(instrumentedPlayback.includes('musicMediaSessionExposesPlayPauseAndQueueSkipControls')
+    && instrumentedPlayback.includes('controller.seekToNextMediaItem()')
+    && instrumentedPlayback.includes('controller.seekToPreviousMediaItem()'),
+  'Android instrumentation must verify Play/Pause and queue navigation through the real native music MediaSession.');
+
 assert.ok(instrumentedPlayback.includes('musicKeepsPlayingAfterHomeAndScreenOff')
     && instrumentedPlayback.includes('directVideoKeepsPlayingAfterHomeAndScreenOff')
     && instrumentedPlayback.includes('input keyevent 223'),

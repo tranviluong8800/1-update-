@@ -875,6 +875,17 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                         || musicPauseRequestedByCommandRef.current
                         || musicPauseRequestedByInterruptRef.current) return;
                     void nativeSetWebViewMediaPlaybackActive(true).then((ready) => {
+                      console.info('[VL-MUSIC-TRACE] youtube_background_resume_lease', {
+                        trackId: track.id,
+                        videoId,
+                        ready,
+                        cancelled,
+                        playerStillCurrent: ytPlayerRef.current === e.target,
+                        pauseGenerationCurrent: musicLifecycleResumeGenerationRef.current === pauseGeneration,
+                        userPaused: musicPauseRequestedByUserRef.current,
+                        commandPaused: musicPauseRequestedByCommandRef.current,
+                        interrupted: musicPauseRequestedByInterruptRef.current,
+                      });
                       if (!ready || cancelled || ytPlayerRef.current !== e.target
                           || musicLifecycleResumeGenerationRef.current !== pauseGeneration
                           || musicPauseRequestedByUserRef.current
@@ -901,6 +912,17 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                         || musicPauseRequestedByCommandRef.current
                         || musicPauseRequestedByInterruptRef.current) return;
                     const backgroundLifecyclePause = document.hidden || nativeAppInForeground === false;
+                    console.info('[VL-MUSIC-TRACE] youtube_pause_classification', {
+                      trackId: track.id,
+                      videoId,
+                      documentHidden: document.hidden,
+                      nativeAppInForeground,
+                      backgroundLifecyclePause,
+                      userPaused,
+                      commandPaused,
+                      interrupted,
+                      keepAliveLeaseHeld: nativeMusicYoutubeLeaseRef.current,
+                    });
                     if (backgroundLifecyclePause) {
                       resumeAfterLifecyclePause();
                       return;

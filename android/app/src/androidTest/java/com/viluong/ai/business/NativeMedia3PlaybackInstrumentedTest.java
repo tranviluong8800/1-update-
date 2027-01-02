@@ -242,6 +242,90 @@ public final class NativeMedia3PlaybackInstrumentedTest {
     }
 
     @Test
+    public void musicMediaSessionExposesPlayPauseAndQueueSkipControls() throws Exception {
+        JSONArray queue = new JSONArray();
+        for (int i = 0; i < 2; i++) {
+            JSONObject track = new JSONObject();
+            track.put("id", "emulator-media-controls-" + i);
+            track.put("title", "Media Controls Track " + i);
+            track.put("artist", "Vĩ Lương Test");
+            track.put("fullTrackAudioUrl", audioServer.url());
+            track.put("mediaMimeType", "audio/wav");
+            track.put("durationSec", 12);
+            queue.put(track);
+        }
+
+        Intent music = new Intent(context, NativeMusicPlaybackService.class)
+            .setAction("vl.music.START")
+            .putExtra("tracksJson", queue.toString())
+            .putExtra("startIndex", 0)
+            .putExtra("volume", 80f);
+        context.startForegroundService(music);
+        awaitPlaying("emulator-media-controls-0", 20_000L);
+
+        assertTrue("MediaSession must expose Play/Pause to system media controls",
+            controller.isCommandAvailable(Player.COMMAND_PLAY_PAUSE));
+        assertTrue("MediaSession must expose Next while another queue item exists",
+            controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM));
+
+        controller.pause();
+        awaitPaused(5_000L);
+        assertTrue("Paused MediaSession must retain Play/Pause control",
+            controller.isCommandAvailable(Player.COMMAND_PLAY_PAUSE));
+        controller.play();
+        awaitPlaying("emulator-media-controls-0", 5_000L);
+
+        controller.seekToNextMediaItem();
+        awaitPlaying("emulator-media-controls-1", 5_000L);
+        assertTrue("MediaSession must expose Previous after advancing in the queue",
+            controller.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM));
+
+        controller.seekToPreviousMediaItem();
+        awaitPlaying("emulator-media-controls-0", 5_000L);
+    }
+
+    @Test
+    public void sharedWebViewKeepAliveOwnersReleaseIndependently() throws Exception {
+        String mainOwner = "test-main-webview";
+        String browserOwner = "test-embedded-browser";
+        try (ActivityScenario<MainActivity> scenario =
+                 ActivityScenario.launch(MainActivity.class)) {
+            context.startForegroundService(
+                WebViewMediaKeepAliveService.startIntent(context, mainOwner));
+            context.startForegroundService(
+                WebViewMediaKeepAliveService.startIntent(context, browserOwner));
+
+            long startDeadline = SystemClock.elapsedRealtime() + 8_000L;
+            while (SystemClock.elapsedRealtime() < startDeadline
+                    && (!WebViewMediaKeepAliveService.isOwnerActive(mainOwner)
+                        || !WebViewMediaKeepAliveService.isOwnerActive(browserOwner))) {
+                Thread.sleep(50L);
+            }
+            assertTrue("Main WebView owner must acquire its keep-alive lease",
+                WebViewMediaKeepAliveService.isOwnerActive(mainOwner));
+            assertTrue("Embedded browser owner must acquire its keep-alive lease",
+                WebViewMediaKeepAliveService.isOwnerActive(browserOwner));
+
+            WebViewMediaKeepAliveService.requestStopAfterGrace(mainOwner);
+            long releaseDeadline = SystemClock.elapsedRealtime() + 15_000L;
+            while (SystemClock.elapsedRealtime() < releaseDeadline
+                    && WebViewMediaKeepAliveService.isOwnerActive(mainOwner)) {
+                Thread.sleep(100L);
+            }
+            assertTrue("The paused main WebView owner must release its own lease",
+                !WebViewMediaKeepAliveService.isOwnerActive(mainOwner));
+            assertTrue("Releasing the main WebView lease must not stop the embedded browser",
+                WebViewMediaKeepAliveService.isOwnerActive(browserOwner));
+            assertTrue("The shared foreground service and WakeLock must remain active for the browser",
+                WebViewMediaKeepAliveService.isActive());
+        } finally {
+            // This test owns the whole isolated service instance in the emulator.
+            // Stop it explicitly so no test-only lease leaks into later test cases.
+            context.stopService(new Intent(context, WebViewMediaKeepAliveService.class));
+        }
+    }
+
+    @Test
     public void musicKeepsPlayingAfterHomeAndScreenOff() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             JSONObject track = new JSONObject();

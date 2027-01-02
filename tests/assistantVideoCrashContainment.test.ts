@@ -17,12 +17,16 @@ assert.ok(!localFlow.includes('openMovieInApp('), 'Direct media commands must no
 const musicStart = assistant.indexOf("if (localIntent?.kind === 'play_music') {");
 const musicEnd = assistant.indexOf('// Multi-platform product / website search', musicStart);
 assert.ok(musicStart >= 0 && musicEnd > musicStart, 'Standalone play_music intent must exist.');
-assert.ok(assistant.slice(musicStart, musicEnd).includes("runAssistantMediaRequest('music'"), 'Standalone music command must use the shared handler.');
+const standaloneMusicFlow = assistant.slice(musicStart, musicEnd);
+assert.ok(standaloneMusicFlow.includes('await runAssistantMediaRequest(')
+  && standaloneMusicFlow.includes('localIntent.songTitle')
+  && standaloneMusicFlow.includes('localIntent.openInYouTubeApp'),
+  'Standalone music commands must use the shared handler and forward explicit YouTube-app intent.');
 
 const aiStart = assistant.indexOf("if (action.type === 'play_music' || action.type === 'play_movie' ||");
 const aiEnd = assistant.indexOf("} else if (action.type === 'shopping') {", aiStart);
 assert.ok(aiStart >= 0 && aiEnd > aiStart, 'AI media action branch must exist.');
-assert.ok(assistant.slice(aiStart, aiEnd).includes('runAssistantMediaRequest(mediaKind, title, artist, \'ai-action\')'), 'AI media action must use the shared handler.');
+assert.ok(assistant.slice(aiStart, aiEnd).includes("runAssistantMediaRequest(mediaKind, title, artist, 'ai-action', explicitYouTubeAppRequest)"), 'AI media actions must use the shared handler and forward explicit YouTube-app intent.');
 
 const handlerStart = assistant.indexOf('const runAssistantMediaRequest = async');
 const handlerEnd = assistant.indexOf('const speakAndGlow =', handlerStart);
