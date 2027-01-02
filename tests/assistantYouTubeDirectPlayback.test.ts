@@ -8,16 +8,18 @@ const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
 const nativeBridge = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 
 assert.ok(
-  intentEngine.includes("const directSongCommand = /^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lower);"),
-  'The command “mở bài <tên bài>” must be recognized as a direct song-title request.'
+  intentEngine.includes("const directYouTubeMusicMatch = text.match(") &&
+    intentEngine.includes("(?:app|ứng\\s+dụng)\\s+)youtube"),
+  'Only an explicit request to open the YouTube app may launch an external Activity.'
 );
 assert.ok(
-  intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube)"),
-  'Direct song-title commands must select official YouTube, while YouTube Music remains a separate destination.'
+  intentEngine.includes("const explicitlyRequestsYouTubeApp =") &&
+    intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && explicitlyRequestsYouTubeApp"),
+  'Normal song commands and requests for songs on YouTube must stay in the in-app Music Player.'
 );
 assert.ok(
-  !intentEngine.includes("directSongCommand = /^(?:hay\\\\s+)"),
-  'Song intent regular expressions must not contain double-escaped whitespace tokens.'
+  !intentEngine.includes("directSongCommand || explicitlyTargetsYouTube"),
+  'A generic direct song command must never be mistaken for an external YouTube-app launch.'
 );
 assert.ok(
   assistant.includes('Boolean(localIntent.openInYouTubeApp)'),
