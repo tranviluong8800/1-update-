@@ -1523,30 +1523,26 @@ public class MainActivity extends BridgeActivity {
                 try {
                     if (browser.exitFullscreenIfActive()) return;
                     if (browser.isBrowserSurfaceVisible()) {
-                        new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Đóng trình duyệt?")
-                            .setMessage("Bạn có muốn đóng trình duyệt và quay lại tab Web không?")
-                            .setNegativeButton("Ở lại", (dialog, which) -> dialog.dismiss())
-                            .setPositiveButton("Đóng trình duyệt", (dialog, which) -> {
-                                browser.hideForSystemBack(MainActivity.this);
-                                try {
-                                    android.webkit.WebView appWebView = getBridge() != null ? getBridge().getWebView() : null;
-                                    if (appWebView != null) {
-                                        appWebView.evaluateJavascript(
-                                            "window.dispatchEvent(new CustomEvent('vl-native-web-close-request'));",
-                                            null
-                                        );
-                                    }
-                                } catch (Throwable dispatchError) {
-                                    android.util.Log.w("ViLuongMainActivity", "Could not notify Web tab after browser close", dispatchError);
-                                }
-                            })
-                            .setCancelable(true)
-                            .show();
+                        // First let the shared native WebView go back. If its native
+                        // history is empty, ask the React Web tab to use its own stack.
+                        if (browser.goBackSyncState()) return;
+                        try {
+                            android.webkit.WebView appWebView = getBridge() != null ? getBridge().getWebView() : null;
+                            if (appWebView != null) {
+                                appWebView.evaluateJavascript(
+                                    "window.dispatchEvent(new Event('vl-native-browser-system-back'));",
+                                    null
+                                );
+                            }
+                        } catch (Throwable dispatchError) {
+                            android.util.Log.w("ViLuongMainActivity", "Could not dispatch browser Back fallback", dispatchError);
+                        }
+                        // Never fall through to Activity finish while the Web browser is visible.
                         return;
                     }
                 } catch (Throwable error) {
                     android.util.Log.w("ViLuongMainActivity", "Could not handle browser Back", error);
+                    if (browser.isBrowserSurfaceVisible()) return;
                 }
                 setEnabled(false);
                 try {
