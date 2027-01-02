@@ -1218,7 +1218,7 @@ export function detectLocalIntent(
       .trim();
     const parts = cleanedSong.split(/\s+(?:của|-\s*|ca sĩ)\s+/i);
     const asksYouTubeMusic = lower.includes('youtube music');
-    const directSongCommand = /^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lower);
+    const directSongCommand = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/.test(lower);
     const explicitlyTargetsYouTube =
       /(?:tren youtube|mo (?:app|ung dung) youtube|youtube app|bang youtube)/.test(lower);
     return {
