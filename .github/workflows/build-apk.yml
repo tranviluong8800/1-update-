@@ -217,6 +217,9 @@ jobs:
       - name: Test GeckoView YouTube playlist transport
         run: bun test tests/geckoYoutubeMediaControls.test.ts
 
+      - name: Test background playback and direct YouTube song routing
+        run: bun test tests/backgroundMediaPlaybackRegression.test.ts tests/assistantYouTubeDirectPlayback.test.ts
+
       - name: Test browser viewport, song autoplay and voice-search mic hand-off
         run: bun test tests/browserFullscreenViewportTouchParity.test.ts
 
