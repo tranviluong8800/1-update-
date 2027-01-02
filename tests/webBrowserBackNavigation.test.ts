@@ -38,4 +38,24 @@ assert.doesNotMatch(webBackBlock, /NativeShellOverlayHost\.hide|activity\?\.fini
   'No previous Web page must never close the Native Shell overlay or finish the app.');
 assert.ok(shell.includes('Triple("←", "back", true)'),
   'The Native Shell browser Back control must stay tappable even while its canGoBack snapshot is updating.');
+
+const homeStart = browser.indexOf('const handleGoHome = useCallback(() => {');
+const homeEnd = browser.indexOf('\n  const openSpeedDialForm', homeStart);
+assert.ok(homeStart >= 0 && homeEnd > homeStart,
+  'The Web Home handler must remain a distinct navigation action.');
+const homeHandler = browser.slice(homeStart, homeEnd);
+assert.ok(homeHandler.includes("window.dispatchEvent(new Event('vl:pause-external-media'))")
+  && homeHandler.includes('nativeCloseEmbeddedBrowser()')
+  && homeHandler.includes("lastOpenedUrlKeyRef.current = ''"),
+  'Returning Home must pause React-hosted media, close the native YouTube document and invalidate its stale open key.');
+const nativeCloseStart = native.indexOf('public void close() {');
+const nativeCloseEnd = native.indexOf('\n    public void onActivityPause()', nativeCloseStart);
+assert.ok(nativeCloseStart >= 0 && nativeCloseEnd > nativeCloseStart,
+  'Native browser close must have an explicit teardown implementation.');
+const nativeClose = native.slice(nativeCloseStart, nativeCloseEnd);
+assert.ok(nativeClose.includes('clearBrowserMediaSession()')
+  && nativeClose.includes('pauseMediaInWebViewInternal()')
+  && nativeClose.includes('webView.loadUrl("about:blank")'),
+  'Native browser close must clear the keep-alive media session, pause the page and replace the YouTube document.');
+
 console.log('Web browser Back button, Android edge gesture, Activity Back and Native Shell Back: passed.');
