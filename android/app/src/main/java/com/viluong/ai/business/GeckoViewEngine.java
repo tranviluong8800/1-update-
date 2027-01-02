@@ -136,6 +136,9 @@ public final class GeckoViewEngine {
             public void onPlay(GeckoSession source, MediaSession mediaSession) {
                 if (activeMediaSession != mediaSession) return;
                 mediaPlaying = true;
+                // Match GeckoTest's playback hint while retaining the app's single
+                // AiForegroundService MediaSession owner.
+                source.setPriorityHint(GeckoSession.PRIORITY_HIGH);
                 publishBrowserMediaState(true);
             }
 

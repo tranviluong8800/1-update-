@@ -191,6 +191,12 @@ const nonYouTube = runDetector('example.com', {});
 assert.equal(nonYouTube.nativeMessages.length, 0,
   'Non-YouTube pages must not open the YouTube transport bridge.');
 
+assert.ok(geckoEngine.includes('source.setPriorityHint(GeckoSession.PRIORITY_HIGH)'),
+  'A playing Gecko session must request high priority so its media pipeline remains eligible in background.');
+assert.ok(geckoEngine.includes('AiForegroundService.updateBrowserMediaSessionState(')
+  && !geckoEngine.includes('new android.media.session.MediaSession('),
+  'GeckoView must publish through the existing app media owner, not create a second Android MediaSession.');
+
 assert.ok(extensionManifest.includes('"nativeMessagingFromContent"'),
   'The bundled Gecko extension must permit its content script to connect to the native host.');
 assert.ok(geckoEngine.includes('sender.isTopLevel()')
