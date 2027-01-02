@@ -5,7 +5,7 @@
 
   const sent = new Set();
   const isTopLevel = window.top === window;
-  const isYouTubePage = () => /(^|\\.)youtube\\.com$/i.test(location.hostname);
+  const isYouTubePage = () => { const host = location.hostname.toLowerCase(); return host === "youtube.com" || host.endsWith(".youtube.com"); };
   const YT_NEXT_SELECTORS = [
     "#movie_player .ytp-next-button",
     ".html5-video-player .ytp-next-button",
