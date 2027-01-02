@@ -1136,7 +1136,7 @@ export function detectLocalIntent(
   }
   // Explicit "open YouTube app and play ..." requests must bypass the in-app Music Player.
   const directYouTubeMusicMatch = text.match(
-    /^(?:hãy\\s+)?(?:mở|bật)\\s+(?:(?:app|ứng\\s+dụng)\\s+)?youtube\\s+(?:và\\s+)?(?:phát|mở|nghe|bật)\\s+(?:(?:bài\\s+hát|ca\\s+khúc|bài|nhạc)\\s+)?(.+)$/i
+    /^(?:hãy\s+)?(?:mở|bật)\s+(?:(?:app|ứng\s+dụng)\s+)?youtube\s+(?:và\s+)?(?:phát|mở|nghe|bật)\s+(?:(?:bài\s+hát|ca\s+khúc|bài|nhạc)\s+)?(.+)$/i
   );
   if (directYouTubeMusicMatch?.[1]?.trim()) {
     return {
