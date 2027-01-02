@@ -19,8 +19,8 @@ assert.ok(tabWeb.includes('collapsed={videoPopupCollapsed}'),
 const sizingStart = tabWeb.indexOf('const measureRemainingHeight = () =>');
 const sizingEnd = tabWeb.indexOf('const scheduleMeasure = () =>', sizingStart);
 const sizing = tabWeb.slice(sizingStart, sizingEnd);
-assert.ok(sizingStart >= 0 && sizingEnd > sizingStart
-  && sizing.includes('relatedVideosScrollRef.current')
+assert.ok(tabWeb.includes('const panel = relatedVideosScrollRef.current;')
+  && sizingStart >= 0 && sizingEnd > sizingStart
   && sizing.includes('panelRect.top - mainRect.top + main.scrollTop')
   && sizing.includes('main.clientHeight - relatedPanelContentTop - 8'),
   'Related videos must resize from their own top edge to the full app viewport bottom.');

@@ -70,7 +70,8 @@ assert.ok(
   'The React-owned player node must never be imperatively reparented out of its React event root.',
 );
 assert.ok(
-  surface.includes('placeholder.style.height = `${sectionHeight}px`'),
+  surface.includes("placeholder.style.height = collapsed")
+    && surface.includes(": sectionHeight > 0 ? `${sectionHeight}px` : '1px';"),
   'The original layout position must reserve the measured player height outside fullscreen.',
 );
 assert.ok(
