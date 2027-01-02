@@ -30,6 +30,7 @@ public final class GeckoViewEngine {
     private static final String MEDIA_NATIVE_APP = "viluong.media";
 
     private static volatile GeckoRuntime sharedRuntime;
+    private static volatile GeckoViewEngine activeEngine;
 
     public static final class MediaCandidate {
         public final String mediaType;
@@ -47,6 +48,12 @@ public final class GeckoViewEngine {
         }
     }
 
+    private final Context appContext;
+    private volatile String mediaTitle = "Media từ trình duyệt";
+    private volatile String mediaArtist = "Vĩ Lương BUSINESS";
+    private volatile boolean mediaPlaying;
+    private volatile long mediaPositionMs;
+    private volatile long mediaDurationMs;
     private final GeckoSession session;
     private final GeckoView view;
     private volatile Consumer<MediaCandidate> mediaCandidateListener;
@@ -55,7 +62,8 @@ public final class GeckoViewEngine {
     private boolean opened;
 
     public GeckoViewEngine(Context context) {
-        Context appContext = context.getApplicationContext();
+        appContext = context.getApplicationContext();
+        activeEngine = this;
         synchronized (GeckoViewEngine.class) {
             if (sharedRuntime == null) {
                 sharedRuntime = GeckoRuntime.create(appContext);
@@ -66,6 +74,7 @@ public final class GeckoViewEngine {
             @Override
             public void onActivated(GeckoSession source, MediaSession mediaSession) {
                 activeMediaSession = mediaSession;
+                publishBrowserMediaState(true);
                 Log.i(TAG, "Web MediaSession activated");
             }
 
@@ -74,6 +83,8 @@ public final class GeckoViewEngine {
                 if (activeMediaSession == mediaSession) {
                     activeMediaSession = null;
                     supportedMediaFeatures = MediaSession.Feature.NONE;
+                    mediaPlaying = false;
+                    AiForegroundService.clearMediaSessionState(appContext);
                 }
                 Log.i(TAG, "Web MediaSession deactivated");
             }
@@ -82,12 +93,50 @@ public final class GeckoViewEngine {
             public void onFeatures(GeckoSession source, MediaSession mediaSession, long features) {
                 if (activeMediaSession == mediaSession) {
                     supportedMediaFeatures = features;
+                    publishBrowserMediaState(true);
                 }
                 Log.i(TAG, "Web MediaSession features: next="
                     + hasFeature(features, MediaSession.Feature.NEXT_TRACK)
                     + " previous=" + hasFeature(features, MediaSession.Feature.PREVIOUS_TRACK)
                     + " play=" + hasFeature(features, MediaSession.Feature.PLAY)
                     + " pause=" + hasFeature(features, MediaSession.Feature.PAUSE));
+            }
+
+            @Override
+            public void onMetadata(GeckoSession source, MediaSession mediaSession, MediaSession.Metadata meta) {
+                if (activeMediaSession != mediaSession || meta == null) return;
+                if (meta.title != null && !meta.title.trim().isEmpty()) mediaTitle = meta.title.trim();
+                if (meta.artist != null && !meta.artist.trim().isEmpty()) mediaArtist = meta.artist.trim();
+                publishBrowserMediaState(true);
+            }
+
+            @Override
+            public void onPlay(GeckoSession source, MediaSession mediaSession) {
+                if (activeMediaSession != mediaSession) return;
+                mediaPlaying = true;
+                publishBrowserMediaState(true);
+            }
+
+            @Override
+            public void onPause(GeckoSession source, MediaSession mediaSession) {
+                if (activeMediaSession != mediaSession) return;
+                mediaPlaying = false;
+                publishBrowserMediaState(true);
+            }
+
+            @Override
+            public void onStop(GeckoSession source, MediaSession mediaSession) {
+                if (activeMediaSession != mediaSession) return;
+                mediaPlaying = false;
+                publishBrowserMediaState(false);
+            }
+
+            @Override
+            public void onPositionState(GeckoSession source, MediaSession mediaSession, MediaSession.PositionState state) {
+                if (activeMediaSession != mediaSession || state == null) return;
+                mediaPositionMs = Math.max(0L, Math.round(state.position * 1000.0));
+                mediaDurationMs = Math.max(0L, Math.round(state.duration * 1000.0));
+                publishBrowserMediaState(true);
             }
         });
         view = new GeckoView(context);
@@ -177,6 +226,34 @@ public final class GeckoViewEngine {
         if (opened) session.goBack();
     }
 
+    private void publishBrowserMediaState(boolean active) {
+        AiForegroundService.updateBrowserMediaSessionState(
+            appContext, active, mediaPlaying, false, false,
+            mediaTitle, mediaArtist, mediaPositionMs, mediaDurationMs,
+            supportsNextTrack(), supportsPreviousTrack()
+        );
+    }
+
+    /** Route the existing Android/HONOR media-session controls to GeckoView when it owns playback. */
+    public static boolean handleMediaSessionAction(String action, long positionMs) {
+        GeckoViewEngine engine = activeEngine;
+        if (engine == null || engine.activeMediaSession == null || !engine.activeMediaSession.isActive()) return false;
+        String command = action == null ? "" : action.trim().toLowerCase(java.util.Locale.ROOT);
+        switch (command) {
+            case "next": return engine.nextTrack();
+            case "prev":
+            case "previous": return engine.previousTrack();
+            case "play": engine.activeMediaSession.play(); return true;
+            case "pause": engine.activeMediaSession.pause(); return true;
+            case "seek":
+                if (!hasFeature(engine.supportedMediaFeatures, MediaSession.Feature.SEEK_TO)) return false;
+                engine.activeMediaSession.seekTo(Math.max(0L, positionMs) / 1000.0, false);
+                return true;
+            case "close": engine.activeMediaSession.stop(); return true;
+            default: return false;
+        }
+    }
+
     /** Close only this Gecko session; the shared runtime is retained for reuse. */
     public void close() {
         if (view.getParent() instanceof ViewGroup) {
@@ -185,6 +262,10 @@ public final class GeckoViewEngine {
         if (opened) {
             session.close();
             opened = false;
+        }
+        if (activeEngine == this) {
+            activeEngine = null;
+            AiForegroundService.clearMediaSessionState(appContext);
         }
     }
 
