@@ -1522,29 +1522,15 @@ public class MainActivity extends BridgeActivity {
                 EmbeddedBrowserManager browser = EmbeddedBrowserManager.getInstance();
                 try {
                     if (browser.exitFullscreenIfActive()) return;
-                    if (browser.isBrowserSurfaceVisible()) {
-                        new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Đóng trình duyệt?")
-                            .setMessage("Bạn có muốn đóng trình duyệt và quay lại tab Web không?")
-                            .setNegativeButton("Ở lại", (dialog, which) -> dialog.dismiss())
-                            .setPositiveButton("Đóng trình duyệt", (dialog, which) -> {
-                                browser.hideForSystemBack(MainActivity.this);
-                                try {
-                                    android.webkit.WebView appWebView = getBridge() != null ? getBridge().getWebView() : null;
-                                    if (appWebView != null) {
-                                        appWebView.evaluateJavascript(
-                                            "window.dispatchEvent(new CustomEvent('vl-native-web-close-request'));",
-                                            null
-                                        );
-                                    }
-                                } catch (Throwable dispatchError) {
-                                    android.util.Log.w("ViLuongMainActivity", "Could not notify Web tab after browser close", dispatchError);
-                                }
-                            })
-                            .setCancelable(true)
-                            .show();
+                    if (browser.isBrowserSurfaceVisible() && browser.goBackSyncState()) {
+                        // A visible embedded page must consume Android system Back by
+                        // navigating WebView history first, not by closing the browser
+                        // overlay or allowing the gesture to close MainActivity.
                         return;
                     }
+                    // If the native WebView has no earlier page, fall through to the
+                    // Capacitor Back dispatcher. Its registered Web-tab handler keeps
+                    // the action inside the browser instead of exiting the app.
                 } catch (Throwable error) {
                     android.util.Log.w("ViLuongMainActivity", "Could not handle browser Back", error);
                 }
