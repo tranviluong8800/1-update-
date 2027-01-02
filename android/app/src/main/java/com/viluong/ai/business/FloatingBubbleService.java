@@ -2079,8 +2079,11 @@ public class FloatingBubbleService extends Service {
 
             View logoContainer = rootLayout.getChildAt(0);
             if (logoContainer != null) {
-                logoContainer.setClipChildren(false);
-                logoContainer.setClipToPadding(false);
+                if (logoContainer instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup logoGroup = (android.view.ViewGroup) logoContainer;
+                    logoGroup.setClipChildren(false);
+                    logoGroup.setClipToPadding(false);
+                }
                 LinearLayout.LayoutParams logoParams =
                     new LinearLayout.LayoutParams(heroSize, heroSize);
                 logoParams.gravity = Gravity.CENTER_HORIZONTAL;
