@@ -17,6 +17,28 @@ assert.ok(
     intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube)"),
   'Direct song commands and requests for songs on YouTube must open the exact YouTube target.'
 );
+const directSongMatcherLine = intentEngine.split('\\n').find((line) => line.includes('const directSongCommand ='));
+const directSongRegexLiteral = directSongMatcherLine?.match(/=\\s*(\\/.*\\/)\\.test\\(lower\\);/)?.[1];
+assert.ok(directSongRegexLiteral, 'A direct song command matcher must be present.');
+const directSongRegexEnd = directSongRegexLiteral.lastIndexOf('/');
+const directSongMatcher = new RegExp(directSongRegexLiteral.slice(1, directSongRegexEnd));
+assert.ok(
+  directSongMatcher.test('mo bai tham thoat') && directSongMatcher.test('mo bai hat tham thoat'),
+  'Natural commands such as "mở bài Thấm Thoát" must match without saying YouTube.'
+);
+
+const aiFallbackSongLine = assistant.split('\\n').find(
+  (line) => line.includes('/^(?:hay') && line.includes('lowerClean')
+);
+const aiFallbackRegexLiteral = aiFallbackSongLine?.match(/(\\/\\^.*\\/)\\.test\\(lowerClean\\)/)?.[1];
+assert.ok(aiFallbackRegexLiteral, 'The AI fallback must also recognize direct song commands.');
+const aiFallbackRegexEnd = aiFallbackRegexLiteral.lastIndexOf('/');
+const aiFallbackSongMatcher = new RegExp(aiFallbackRegexLiteral.slice(1, aiFallbackRegexEnd));
+assert.ok(
+  aiFallbackSongMatcher.test('mo bai tham thoat'),
+  'The AI fallback must route the same natural song command to YouTube.'
+);
+
 assert.ok(
   assistant.includes('Boolean(localIntent.openInYouTubeApp)'),
   'The local voice-intent route must forward the official YouTube destination flag.'
@@ -67,6 +89,11 @@ assert.ok(
     voiceSession.includes('args.getBoolean("vl_launch_youtube_media", false)') &&
     voiceSession.includes('startVoiceActivity(youtubeIntent)'),
   'The system-owned voice session must launch the exact YouTube watch target while the phone remains locked.'
+);
+
+assert.ok(
+  /youtubeIntent\\.setComponent\\(youtubeTarget\\);\\s*startVoiceActivity\\(youtubeIntent\\)/.test(voiceSession),
+  'The YouTube activity must be made explicit before startVoiceActivity adds CATEGORY_VOICE.'
 );
 
 console.log('Assistant direct YouTube song playback regression: all assertions passed.');
