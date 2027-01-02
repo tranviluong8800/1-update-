@@ -912,9 +912,11 @@ public class ViLuongBridgePlugin extends Plugin {
     public static void emitMediaSessionAction(String action, long positionMs) {
         if (action == null || action.trim().isEmpty()) return;
         if ("browser".equals(AiForegroundService.getMediaSessionChannel())) {
-            // Browser-owned MediaSession commands must control the active HTML5 media
-            // element directly; routing them to the music/video React stores is wrong.
-            EmbeddedBrowserManager.getInstance().handleMediaSessionAction(action, positionMs);
+            // Prefer the active GeckoView web MediaSession when GeckoView owns browser playback.
+            // Otherwise preserve the existing production WebView transport path.
+            if (!GeckoViewEngine.handleMediaSessionAction(action, positionMs)) {
+                EmbeddedBrowserManager.getInstance().handleMediaSessionAction(action, positionMs);
+            }
             return;
         }
         JSObject data = buildMediaSessionAction(action, positionMs);
