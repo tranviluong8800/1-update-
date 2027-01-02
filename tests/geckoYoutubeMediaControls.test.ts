@@ -41,11 +41,17 @@ function button(disabled = false): MockButton {
   };
 }
 
-function runDetector(hostname: string, selectorButtons: Record<string, MockButton[]>) {
+function runDetector(
+  hostname: string,
+  selectorButtons: Record<string, MockButton[]>,
+  connectFailures = 0
+) {
   const nativeMessages: Array<{ app: string; payload: Record<string, unknown> }> = [];
   const handlers: { message?: (message: Record<string, unknown>) => void } = {};
   const observedEvents: Record<string, Function> = {};
   let timerId = 0;
+  let remainingConnectFailures = connectFailures;
+  const intervalCallbacks: Function[] = [];
 
   const port = {
     onMessage: {
@@ -65,7 +71,8 @@ function runDetector(hostname: string, selectorButtons: Record<string, MockButto
       return timerId;
     },
     clearTimeout(_id: number) {},
-    setInterval(_callback: Function, _delay: number) {
+    setInterval(callback: Function, _delay: number) {
+      intervalCallbacks.push(callback);
       timerId += 1;
       return timerId;
     },
@@ -99,6 +106,10 @@ function runDetector(hostname: string, selectorButtons: Record<string, MockButto
       },
       connectNative(app: string) {
         assert.equal(app, 'viluong.media');
+        if (remainingConnectFailures > 0) {
+          remainingConnectFailures -= 1;
+          throw new Error('temporary native host startup failure');
+        }
         return port;
       },
     },
@@ -119,6 +130,9 @@ function runDetector(hostname: string, selectorButtons: Record<string, MockButto
     sendAction(action: 'next' | 'previous') {
       assert.ok(handlers.message, 'YouTube port must register a message handler.');
       handlers.message?.({ type: 'vlYoutubeTrackAction', action });
+    },
+    tick() {
+      intervalCallbacks.forEach((callback) => callback());
     },
   };
 }
@@ -161,6 +175,17 @@ const musicCapabilities = youtubeMusic.nativeMessages.find(
 );
 assert.equal(musicCapabilities?.payload.hasNext, true,
   'YouTube Music playlist next control must be detected.');
+
+const retryNext = button();
+const retryPage = runDetector('www.youtube.com', {
+  '#movie_player .ytp-next-button': [retryNext],
+}, 1);
+assert.ok(retryPage.nativeMessages.some((message) => message.payload.type === 'vlYoutubeCapabilities'),
+  'Capabilities must be discoverable even while the native command port is starting.');
+retryPage.tick();
+retryPage.sendAction('next');
+assert.equal(retryNext.clicks, 1,
+  'A transient native-port startup failure must recover without reloading the YouTube page.');
 
 const nonYouTube = runDetector('example.com', {});
 assert.equal(nonYouTube.nativeMessages.length, 0,
