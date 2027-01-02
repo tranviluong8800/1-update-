@@ -59,10 +59,6 @@ public final class GeckoViewEngine {
         }
     }
 
-    public boolean canGoBack() {
-        return opened && session.getHistoryDelegate() != null;
-    }
-
     public void goBack() {
         if (opened) {
             session.goBack();
