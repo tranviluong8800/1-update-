@@ -109,8 +109,10 @@ assert.ok(activity.includes('vl-native-browser-system-back'),
   'When native history is empty, Android Back must reach the React browser stack and stay in Web.');
 assert.ok(!activity.includes('new AlertDialog.Builder'),
   'System Back must not turn into a close-browser confirmation.');
-assert.ok(miniBrowser.includes('A Back gesture on the Web tab never closes the app or browser surface.'),
-  'The React browser must consume Back when there is no previous page.');
+assert.ok(miniBrowser.includes("onStatusToast?.('Không còn trang trước trong trình duyệt.')")
+  && miniBrowser.includes('return true;')
+  && !miniBrowser.includes("onStatusToast?.('Đã thoát trình duyệt Web.')"),
+  'The React browser must consume Back when there is no previous page and must not close the browser surface.');
 assert.ok(miniBrowser.includes('vl-native-browser-system-back'),
   'The React browser must receive the native system Back fallback event.');
 assert.ok(miniBrowser.includes('disabled={!useNativeWv && !activeTab.pageUrl && activeTab.navIndex <= 0}'),
