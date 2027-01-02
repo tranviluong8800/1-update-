@@ -1224,7 +1224,7 @@ export function detectLocalIntent(
       kind: 'play_music',
       songTitle: parts[0]?.trim() || cleanedSong || 'nhạc việt nhẹ nhàng',
       artist: parts[1]?.trim() || '',
-      openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube),
+      openInYouTubeApp: !asksYouTubeMusic && explicitlyTargetsYouTube,
     };
   }
 
