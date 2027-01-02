@@ -5572,7 +5572,7 @@ export default function App() {
       const depositAmount = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : undefined;
       const deliveryDateRaw = String(extracted.deliveryDate || '').trim();
       // Date inputs only accept YYYY-MM-DD. Do not feed natural-language dates such as "thứ 2".
-      const deliveryDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(deliveryDateRaw)
+      const deliveryDate = /^\d{4}-\d{2}-\d{2}$/.test(deliveryDateRaw)
         ? deliveryDateRaw
         : undefined;
 
