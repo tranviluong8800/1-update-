@@ -19,7 +19,6 @@ import org.mozilla.geckoview.MediaSession;
 public final class MainActivity extends Activity {
     private static GeckoRuntime runtime;
     private GeckoSession session;
-    private PlayService.MediaObserver mediaObserver;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -112,11 +111,8 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (session != null && session.getNavigationDelegate() != null) {
-            session.goBack();
-        } else {
-            super.onBackPressed();
-        }
+        if (session != null) session.goBack();
+        else super.onBackPressed();
     }
 
     @Override
