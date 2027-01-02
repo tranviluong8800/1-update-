@@ -1094,6 +1094,23 @@ public class FloatingBubbleService extends Service {
                         String stripped =
                             AiForegroundService.extractAfterWakeWord(raw);
 
+                        // A wake-only transcript (for example "OK trợ lý" or
+                        // Vosk's "Ô kê trợ lý") is not a user command. The wake
+                        // listener has already greeted the user; forwarding the
+                        // raw wake phrase to JS makes the offline knowledge
+                        // fallback answer it as though it were a question.
+                        if (
+                            stripped.isEmpty()
+                                && AiForegroundService.isExactWakeWord(raw)
+                        ) {
+                            Log.i(
+                                TAG,
+                                "Wake phrase acknowledged without command; skip transcript dispatch."
+                            );
+                            finishAndHideSessionOnMain(sessionId, true);
+                            return;
+                        }
+
                         String command = !stripped.isEmpty()
                             ? stripped
                             : raw;
