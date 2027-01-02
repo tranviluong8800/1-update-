@@ -311,6 +311,7 @@ private fun NativeWebScreen() {
     var progress by remember { mutableStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
+    var geckoCanaryActive by remember { mutableStateOf(false) }
     val browserTabsPrefs = remember(activity) {
         activity?.getSharedPreferences("vl_native_web_tabs", Activity.MODE_PRIVATE)
     }
@@ -559,6 +560,11 @@ private fun NativeWebScreen() {
 
     DisposableEffect(activity, browser) {
         val listener = object : EmbeddedBrowserManager.NativeShellBrowserListener {
+            override fun onBrowserEngineChanged(geckoActive: Boolean, message: String) {
+                geckoCanaryActive = geckoActive
+                if (message.isNotBlank()) browserNotice = message
+            }
+
             override fun onBrowserStateChanged(
                 url: String, title: String, nextProgress: Int, back: Boolean, forward: Boolean
             ) {
@@ -1363,6 +1369,18 @@ private fun NativeWebScreen() {
                             browserNotice = "Đã đạt giới hạn 6 tab."
                         }
                     }.padding(horizontal = 11.dp, vertical = 4.dp)
+            )
+            Text(
+                if (geckoCanaryActive) "WebView" else "Gecko thử",
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                    .background(if (geckoCanaryActive) Color(0xFF397A62) else Color(0xFF526A9F))
+                    .clickable {
+                        browser.setNativeShellGeckoCanaryEnabled(!geckoCanaryActive)
+                    }
+                    .padding(horizontal = 9.dp, vertical = 6.dp)
             )
         }
 

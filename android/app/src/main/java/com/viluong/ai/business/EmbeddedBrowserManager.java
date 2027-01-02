@@ -2596,9 +2596,13 @@ public final class EmbeddedBrowserManager {
             return false;
         }
         final String initialUrl = targetUrl;
-        final GeckoViewEngine candidate;
+        if (!nativeShellActiveTabId.isEmpty()) {
+            saveNativeShellTabStateInternal(nativeShellActiveTabId);
+        }
+        final GeckoViewEngine[] candidateHolder = new GeckoViewEngine[1];
         try {
-            candidate = new GeckoViewEngine(activity);
+            final GeckoViewEngine candidate = new GeckoViewEngine(activity);
+            candidateHolder[0] = candidate;
             geckoViewEngine = candidate;
             candidate.setNavigationListener(new GeckoViewEngine.NavigationListener() {
                 @Override
@@ -2670,18 +2674,16 @@ public final class EmbeddedBrowserManager {
         } catch (Throwable error) {
             geckoViewEngine = null;
             try { source.setVisibility(View.VISIBLE); source.bringToFront(); } catch (Throwable ignored) { }
-            if (candidateOrNull(active) != null) {
-                try { active.close(); } catch (Throwable ignored) { }
+            GeckoViewEngine failedCandidate = candidateHolder[0];
+            if (failedCandidate != null) {
+                try { failedCandidate.setNavigationListener(null); failedCandidate.close(); }
+                catch (Throwable ignored) { }
             }
             publishNativeShellBrowserEngineChanged(false,
                 "Không khởi tạo được GeckoView; WebView vẫn hoạt động.");
             android.util.Log.e("ViLuongWebView", "Could not start GeckoView canary", error);
             return false;
         }
-    }
-
-    private static boolean candidateOrNull(GeckoViewEngine engine) {
-        return engine != null;
     }
 
     /** Backward-compatible entry point for callers without a persisted active tab URL. */
@@ -2733,17 +2735,18 @@ public final class EmbeddedBrowserManager {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 ));
                 GeckoViewEngine retainedGecko = geckoViewEngine;
-                if (retainedGecko != null && retainedGecko.isOpened()) {
+                nativeShellBrowserContainerRef = new WeakReference<>(container);
+                isVisible = true;
+                view.setVisibility(View.VISIBLE);
+                boolean restored = retainedGecko != null && retainedGecko.isOpened();
+                if (restored) {
+                    currentUrl = retainedGecko.getCurrentUrl();
+                    currentTitle = retainedGecko.getCurrentTitle();
                     view.setVisibility(View.GONE);
                     retainedGecko.attachTo(container);
                     publishNativeShellBrowserEngineChanged(true,
                         "GeckoView đang tiếp tục phiên thử nghiệm.");
-                }
-                nativeShellBrowserContainerRef = new WeakReference<>(container);
-                isVisible = true;
-                view.setVisibility(View.VISIBLE);
-                boolean restored = false;
-                if (needsStateRestore && !safeTabId.isEmpty()) {
+                } else if (needsStateRestore && !safeTabId.isEmpty()) {
                     Bundle savedState = nativeShellTabStates.get(safeTabId);
                     if (savedState != null) {
                         try {
@@ -2898,7 +2901,8 @@ public final class EmbeddedBrowserManager {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
                 GeckoViewEngine gecko = geckoViewEngine;
-                if (gecko != null && gecko.isOpened()) {
+                boolean wasGeckoActive = gecko != null && gecko.isOpened();
+                if (wasGeckoActive) {
                     if (!setNativeShellGeckoCanaryEnabledInternal(
                             false, false, "Đã chuyển lại WebView để đổi tab.")) return;
                 }
@@ -2907,7 +2911,8 @@ public final class EmbeddedBrowserManager {
                 clearBrowserMediaSession();
                 pauseMediaInWebViewInternal();
                 if (currentTabId != null && !currentTabId.trim().isEmpty()) {
-                    saveNativeShellTabStateInternal(currentTabId);
+                    if (wasGeckoActive) nativeShellTabStates.remove(currentTabId.trim());
+                    else saveNativeShellTabStateInternal(currentTabId);
                 }
                 nativeShellActiveTabId = targetTabId.trim();
                 String safeTargetTabId = targetTabId.trim();
