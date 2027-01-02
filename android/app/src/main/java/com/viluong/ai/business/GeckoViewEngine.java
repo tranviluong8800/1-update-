@@ -1,26 +1,54 @@
 package com.viluong.ai.business;
 
 import android.content.Context;
+import android.util.Log;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import org.json.JSONObject;
+import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoSession;
 import org.mozilla.geckoview.GeckoView;
+import org.mozilla.geckoview.WebExtension;
+
+import java.util.function.Consumer;
 
 /**
  * Isolated GeckoView adapter for staged browser-engine evaluation.
  *
- * This class is intentionally not wired into EmbeddedBrowserManager yet:
- * the existing hardened WebView remains the production browser until parity
- * checks for tabs, downloads, file chooser, permissions, fullscreen and media
- * lifecycle have passed. It does not own or create any audio playback service.
+ * Existing WebView remains the production browser until full parity checks pass.
+ * This adapter only reports validated HTTP(S) media candidates; it never starts,
+ * pauses, or owns an audio/video player or MediaSession.
  */
 public final class GeckoViewEngine {
+    private static final String TAG = "VLGeckoView";
+    private static final String MEDIA_EXTENSION_URI =
+        "resource://android/assets/viluong_media_bridge/";
+    private static final String MEDIA_EXTENSION_ID = "media-bridge@viluong.business";
+    private static final String MEDIA_NATIVE_APP = "viluong.media";
+
     private static volatile GeckoRuntime sharedRuntime;
+
+    public static final class MediaCandidate {
+        public final String mediaType;
+        public final String url;
+        public final String mimeType;
+        public final String title;
+        public final String pageUrl;
+
+        MediaCandidate(String mediaType, String url, String mimeType, String title, String pageUrl) {
+            this.mediaType = mediaType;
+            this.url = url;
+            this.mimeType = mimeType;
+            this.title = title;
+            this.pageUrl = pageUrl;
+        }
+    }
 
     private final GeckoSession session;
     private final GeckoView view;
+    private volatile Consumer<MediaCandidate> mediaCandidateListener;
     private boolean opened;
 
     public GeckoViewEngine(Context context) {
@@ -33,6 +61,10 @@ public final class GeckoViewEngine {
         session = new GeckoSession();
         view = new GeckoView(context);
         view.setSession(session);
+    }
+
+    public void setMediaCandidateListener(Consumer<MediaCandidate> listener) {
+        mediaCandidateListener = listener;
     }
 
     /** Attach this isolated browser surface to a caller-owned container. */
@@ -49,20 +81,69 @@ public final class GeckoViewEngine {
         if (!opened) {
             session.open(sharedRuntime);
             opened = true;
+            installMediaDetector();
         }
+    }
+
+    /**
+     * Install a bundled, privileged WebExtension and connect its messages to this
+     * session. The extension reports candidates only; playback remains user/app owned.
+     */
+    private void installMediaDetector() {
+        sharedRuntime.getWebExtensionController()
+            .ensureBuiltIn(MEDIA_EXTENSION_URI, MEDIA_EXTENSION_ID)
+            .accept(extension -> {
+                session.getWebExtensionController().setMessageDelegate(
+                    extension,
+                    new WebExtension.MessageDelegate() {
+                        @Override
+                        public GeckoResult<Object> onMessage(
+                            String nativeApp,
+                            Object message,
+                            WebExtension.MessageSender sender
+                        ) {
+                            if (!MEDIA_NATIVE_APP.equals(nativeApp)
+                                    || !(message instanceof JSONObject)) return null;
+                            JSONObject json = (JSONObject) message;
+                            if (!"vlMediaCandidate".equals(json.optString("type", ""))) return null;
+
+                            String mediaType = json.optString("mediaType", "").trim();
+                            String url = json.optString("url", "").trim();
+                            if (!("audio".equals(mediaType) || "video".equals(mediaType))
+                                    || !isHttpUrl(url)) return null;
+
+                            Consumer<MediaCandidate> listener = mediaCandidateListener;
+                            if (listener != null) {
+                                MediaCandidate candidate = new MediaCandidate(
+                                    mediaType,
+                                    url,
+                                    json.optString("mimeType", ""),
+                                    json.optString("title", ""),
+                                    json.optString("pageUrl", "")
+                                );
+                                listener.accept(candidate);
+                            }
+                            return null;
+                        }
+                    },
+                    MEDIA_NATIVE_APP
+                );
+                Log.i(TAG, "Built-in media detector connected to GeckoSession");
+            }, error -> Log.e(TAG, "Could not install Gecko media detector", error));
+    }
+
+    private static boolean isHttpUrl(String value) {
+        return value != null
+            && (value.startsWith("https://") || value.startsWith("http://"));
     }
 
     /** Load only a caller-validated HTTP(S) URL. */
     public void loadUri(String url) {
-        if (opened && url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
-            session.loadUri(url);
-        }
+        if (opened && isHttpUrl(url)) session.loadUri(url);
     }
 
     public void goBack() {
-        if (opened) {
-            session.goBack();
-        }
+        if (opened) session.goBack();
     }
 
     /** Close only this Gecko session; the shared runtime is retained for reuse. */
