@@ -1499,9 +1499,9 @@ export const AssistantMiniBrowser = forwardRef<
   const handleGoBack = useCallback(async () => {
     setShowHistory(false);
     setNativeAlert(null);
-    if (useNativeWv && activeTabRef.current?.pageUrl) {
-      // Ask the native WebView directly: React's canGoBack event can lag behind
-      // the actual WebView history during fast redirects and page transitions.
+    if (useNativeWv) {
+      // Native WebView owns real page history. Query it even when the React
+      // pageUrl snapshot is temporarily empty or stale during redirects.
       const moved = await nativeGoBackEmbeddedBrowser();
       if (moved) return;
     }
@@ -1526,7 +1526,7 @@ export const AssistantMiniBrowser = forwardRef<
       return;
     }
     const tab = activeTabRef.current;
-    if (useNativeWv && tab?.pageUrl) {
+    if (useNativeWv) {
       const moved = await nativeGoBackEmbeddedBrowser();
       if (moved) {
         exhaustedEdgeSwipeRef.current = false;
@@ -1538,15 +1538,10 @@ export const AssistantMiniBrowser = forwardRef<
       void handleGoBack();
       return;
     }
-    if (exhaustedEdgeSwipeRef.current) {
-      exhaustedEdgeSwipeRef.current = false;
-      onStatusToast?.('Đã thoát trình duyệt Web.');
-      onClose();
-    } else {
-      exhaustedEdgeSwipeRef.current = true;
-      onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
-    }
-  }, [browserFullScreen, handleGoBack, onClose, onStatusToast, useNativeWv]);
+    // Back in the browser must never close the browser surface or the app.
+    exhaustedEdgeSwipeRef.current = false;
+    onStatusToast?.('Không còn trang trước trong trình duyệt.');
+  }, [browserFullScreen, handleGoBack, onStatusToast, useNativeWv]);
   useEffect(() => {
     const handleNativeBrowserEdgeBack = () => { void handleBrowserEdgeBack(); };
     window.addEventListener('vl-native-browser-edge-back', handleNativeBrowserEdgeBack);
@@ -2314,39 +2309,41 @@ export const AssistantMiniBrowser = forwardRef<
   }, [open, onClose]);
 
   // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
+  const handleWebSystemBack = useCallback(() => {
+    if (browserFullScreen) {
+      setBrowserFullScreen(false);
+      return true;
+    }
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+      return true;
+    }
+    if (showHistory) {
+      setShowHistory(false);
+      return true;
+    }
+    const currentTab = activeTabRef.current;
+    if (currentTab && (useNativeWv || currentTab.navIndex > 0)) {
+      exhaustedEdgeSwipeRef.current = false;
+      void handleGoBack();
+      return true;
+    }
+    exhaustedEdgeSwipeRef.current = false;
+    onStatusToast?.('Không còn trang trước trong trình duyệt.');
+    return true;
+  }, [browserFullScreen, showHistory, useNativeWv, handleGoBack, onStatusToast]);
+
   useEffect(() => {
     if (!open || !isTabActive || disableBackHandler) return;
-    return registerBackModalHandler('assistant-mini-browser-inner', () => {
-      if (browserFullScreen) {
-        setBrowserFullScreen(false);
-        return true;
-      }
-      if (typeof document !== 'undefined' && document.fullscreenElement) {
-        void document.exitFullscreen().catch(() => {});
-        return true;
-      }
-      if (showHistory) {
-        setShowHistory(false);
-        return true;
-      }
-      const currentTab = activeTabRef.current;
-      const canGoBackNow = Boolean(currentTab && (currentTab.navIndex > 0 || (useNativeWv && currentTab.pageUrl && nativeCanGoBack)));
-      if (canGoBackNow) {
-        exhaustedEdgeSwipeRef.current = false;
-        void handleGoBack();
-        return true;
-      }
-      if (exhaustedEdgeSwipeRef.current) {
-        exhaustedEdgeSwipeRef.current = false;
-        onStatusToast?.('Đã thoát trình duyệt Web.');
-        onClose();
-      } else {
-        exhaustedEdgeSwipeRef.current = true;
-        onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
-      }
-      return true;
-    });
-  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, useNativeWv, nativeCanGoBack, handleGoBack, onClose, onStatusToast]);
+    return registerBackModalHandler('assistant-mini-browser-inner', handleWebSystemBack);
+  }, [open, isTabActive, disableBackHandler, handleWebSystemBack]);
+
+  useEffect(() => {
+    if (!open || !isTabActive) return;
+    const handleNativeSystemBack = () => { handleWebSystemBack(); };
+    window.addEventListener('vl-native-browser-system-back', handleNativeSystemBack);
+    return () => window.removeEventListener('vl-native-browser-system-back', handleNativeSystemBack);
+  }, [open, isTabActive, handleWebSystemBack]);
 
   // Imperative AI Action Dispatcher API for TabAssistant
   useImperativeHandle(
@@ -4090,7 +4087,7 @@ export const AssistantMiniBrowser = forwardRef<
         aria-hidden={hideBottomActions || undefined}
         className={`vl-web-bottom-actions shrink-0 grid grid-cols-5 gap-1 border-t border-white/40 bg-white/90 dark:bg-slate-950/90 px-2 py-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] ${hideBottomActions ? 'invisible pointer-events-none' : ''}`}
       >
-        <button type="button" onClick={() => void handleGoBack()} disabled={!activeTab.pageUrl && activeTab.navIndex <= 0} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ArrowLeft className="w-4 h-4" /><span>Quay lại</span></button>
+        <button type="button" onClick={() => void handleGoBack()} disabled={!useNativeWv && !activeTab.pageUrl && activeTab.navIndex <= 0} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ArrowLeft className="w-4 h-4" /><span>Quay lại</span></button>
         {readerMode ? <>
           <button type="button" onClick={() => void handleReadPage()} onContextMenu={(e) => { e.preventDefault(); setReaderOptionsOpen((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Pause className="w-4 h-4" /><span>{readerPlaying ? 'Tạm dừng' : 'Tiếp tục'}</span></button>
           <button type="button" onClick={handleReaderSpeed} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Gauge className="w-4 h-4" /><span>{readerSpeed.toFixed(1)}x</span></button>
