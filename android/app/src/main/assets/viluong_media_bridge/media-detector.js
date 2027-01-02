@@ -154,6 +154,5 @@
     childList: true, subtree: true, attributes: true,
     attributeFilter: ["src", "disabled", "aria-disabled"]
   });
-  observer.takeRecords();
 
 })();
