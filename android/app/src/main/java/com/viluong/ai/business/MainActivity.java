@@ -1521,15 +1521,26 @@ public class MainActivity extends BridgeActivity {
                 EmbeddedBrowserManager browser = EmbeddedBrowserManager.getInstance();
                 try {
                     if (browser.exitFullscreenIfActive()) return;
-                    if (browser.isBrowserSurfaceVisible() && browser.goBackSyncState()) {
-                        // A visible embedded page must consume Android system Back by
-                        // navigating WebView history first, not by closing the browser
-                        // overlay or allowing the gesture to close MainActivity.
+                    if (browser.isBrowserSurfaceVisible()) {
+                        // The Web tab owns Back while its browser surface is visible.
+                        // First navigate native WebView history; if no native history
+                        // exists, send a direct event to React for its in-memory navStack.
+                        if (browser.goBackSyncState()) return;
+                        try {
+                            android.webkit.WebView appWebView = getBridge() != null ? getBridge().getWebView() : null;
+                            if (appWebView != null) {
+                                appWebView.evaluateJavascript(
+                                    "window.dispatchEvent(new Event('vl-native-browser-system-back'));",
+                                    null
+                                );
+                            }
+                        } catch (Throwable dispatchError) {
+                            android.util.Log.w("ViLuongMainActivity", "Could not dispatch browser Back fallback", dispatchError);
+                        }
+                        // Consume Back even if the React layer is temporarily unavailable.
+                        // A visible Web tab must never fall through and finish the Activity.
                         return;
                     }
-                    // If the native WebView has no earlier page, fall through to the
-                    // Capacitor Back dispatcher. Its registered Web-tab handler keeps
-                    // the action inside the browser instead of exiting the app.
                 } catch (Throwable error) {
                     android.util.Log.w("ViLuongMainActivity", "Could not handle browser Back", error);
                 }
