@@ -669,6 +669,42 @@ export async function playOrSearchMedia(
   }
 
   if (result.playableItems.length > 0) {
+    // A voice request to play a YouTube video on Android means open the official
+    // YouTube app directly at the resolved video. Do not route it into the
+    // in-app OnePlay/WebView player or leave the user on a search-results page.
+    if (isNativeAndroid() && kind === 'movie') {
+      const youtubeTrack = result.playableItems.find(
+        (item) => item.sourceId === 'youtube' && Boolean(item.youtubeVideoId)
+      );
+      const youtubeOption = youtubeTrack?.externalOptions.find((option) => option.id === 'youtube');
+      if (youtubeTrack && youtubeOption) {
+        audioTaskManager.markExternalAppOpened();
+        const externalResult = await openMediaExternalOptionWithStatus(youtubeOption);
+        if (externalResult.pendingUnlock) {
+          const lockedMessage = 'Em chưa thể mở YouTube khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé.';
+          return { status: 'opened_external_search', spokenReply: lockedMessage, chatReply: lockedMessage, searchResult: result, pendingUnlock: true };
+        }
+        if (!isCurrentMediaRequest(requestId)) {
+          return { status: 'empty', spokenReply: 'Đã có lệnh media mới hơn.', chatReply: 'Đã có lệnh media mới hơn.', searchResult: result };
+        }
+        const message = externalResult.opened
+          ? `Đang mở YouTube và phát video ${youtubeTrack.title}${youtubeTrack.artist ? ` của ${youtubeTrack.artist}` : ''}.`
+          : 'Không mở được ứng dụng YouTube. Anh kiểm tra ứng dụng YouTube đã được cài đặt chưa nhé.';
+        showFloatingToast({
+          severity: externalResult.opened ? 'success' : 'error',
+          title: 'YouTube',
+          message,
+        });
+        return {
+          status: externalResult.opened ? 'opened_external_search' : 'empty',
+          spokenReply: message,
+          chatReply: message,
+          track: youtubeTrack,
+          searchResult: result,
+        };
+      }
+    }
+
     const first =
       kind === 'movie'
         ? playVideoTrackList(result.playableItems, 0)
