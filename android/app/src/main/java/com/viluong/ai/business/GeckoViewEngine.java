@@ -9,6 +9,7 @@ import org.json.JSONObject;
 import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoSession;
+import org.mozilla.geckoview.MediaSession;
 import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebExtension;
 
@@ -49,6 +50,8 @@ public final class GeckoViewEngine {
     private final GeckoSession session;
     private final GeckoView view;
     private volatile Consumer<MediaCandidate> mediaCandidateListener;
+    private volatile MediaSession activeMediaSession;
+    private volatile long supportedMediaFeatures = MediaSession.Feature.NONE;
     private boolean opened;
 
     public GeckoViewEngine(Context context) {
@@ -59,6 +62,34 @@ public final class GeckoViewEngine {
             }
         }
         session = new GeckoSession();
+        session.setMediaSessionDelegate(new MediaSession.Delegate() {
+            @Override
+            public void onActivated(GeckoSession source, MediaSession mediaSession) {
+                activeMediaSession = mediaSession;
+                Log.i(TAG, "Web MediaSession activated");
+            }
+
+            @Override
+            public void onDeactivated(GeckoSession source, MediaSession mediaSession) {
+                if (activeMediaSession == mediaSession) {
+                    activeMediaSession = null;
+                    supportedMediaFeatures = MediaSession.Feature.NONE;
+                }
+                Log.i(TAG, "Web MediaSession deactivated");
+            }
+
+            @Override
+            public void onFeatures(GeckoSession source, MediaSession mediaSession, long features) {
+                if (activeMediaSession == mediaSession) {
+                    supportedMediaFeatures = features;
+                }
+                Log.i(TAG, "Web MediaSession features: next="
+                    + hasFeature(features, MediaSession.Feature.NEXT_TRACK)
+                    + " previous=" + hasFeature(features, MediaSession.Feature.PREVIOUS_TRACK)
+                    + " play=" + hasFeature(features, MediaSession.Feature.PLAY)
+                    + " pause=" + hasFeature(features, MediaSession.Feature.PAUSE));
+            }
+        });
         view = new GeckoView(context);
         view.setSession(session);
     }
@@ -155,6 +186,38 @@ public final class GeckoViewEngine {
             session.close();
             opened = false;
         }
+    }
+
+    /** True only when the active website explicitly advertises next-track support. */
+    public boolean supportsNextTrack() {
+        return activeMediaSession != null
+            && hasFeature(supportedMediaFeatures, MediaSession.Feature.NEXT_TRACK);
+    }
+
+    /** True only when the active website explicitly advertises previous-track support. */
+    public boolean supportsPreviousTrack() {
+        return activeMediaSession != null
+            && hasFeature(supportedMediaFeatures, MediaSession.Feature.PREVIOUS_TRACK);
+    }
+
+    /** Route a next-track request to the active web MediaSession when supported. */
+    public boolean nextTrack() {
+        MediaSession current = activeMediaSession;
+        if (current == null || !supportsNextTrack() || !current.isActive()) return false;
+        current.nextTrack();
+        return true;
+    }
+
+    /** Route a previous-track request to the active web MediaSession when supported. */
+    public boolean previousTrack() {
+        MediaSession current = activeMediaSession;
+        if (current == null || !supportsPreviousTrack() || !current.isActive()) return false;
+        current.previousTrack();
+        return true;
+    }
+
+    private static boolean hasFeature(long features, long feature) {
+        return (features & feature) == feature;
     }
 
     public GeckoSession getSessionForMediaEvaluation() {
