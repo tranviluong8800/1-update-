@@ -148,8 +148,9 @@ public final class GeckoViewTestActivity extends Activity {
         candidatesText.setOnLongClickListener(v -> {
             ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
-                clipboard.setPrimaryClip(ClipData.newPlainText("Vĩ Lương media URL", candidate.url));
-                Toast.makeText(this, "Đã sao chép URL media", Toast.LENGTH_SHORT).show();
+                String allUrls = String.join("\n", candidates);
+                clipboard.setPrimaryClip(ClipData.newPlainText("Vĩ Lương media URLs", allUrls));
+                Toast.makeText(this, "Đã sao chép danh sách URL media", Toast.LENGTH_SHORT).show();
             }
             return true;
         });
