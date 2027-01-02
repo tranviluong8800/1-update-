@@ -14,8 +14,8 @@ assert.ok(
 );
 assert.ok(
   intentEngine.includes("const directSongCommand =") &&
-    intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube)"),
-  'Direct song commands and requests for songs on YouTube must open the exact YouTube target.'
+    intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && explicitlyTargetsYouTube"),
+  'Ordinary direct song commands must use the in-app player; only explicit YouTube targets may launch the YouTube app.'
 );
 const directSongMatcherSource = 'const directSongCommand = /^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lower);';
 assert.ok(
@@ -25,7 +25,7 @@ assert.ok(
 const directSongMatcher = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/;
 assert.ok(
   directSongMatcher.test('mo bai tham thoat') && directSongMatcher.test('mo bai hat tham thoat'),
-  'Natural commands such as "mở bài Thấm Thoát" must match without saying YouTube.'
+  'Natural commands such as "mở bài Thấm Thoát" must match and route to in-app playback.'
 );
 
 const aiFallbackMatcherSource = '/^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lowerClean)';
@@ -36,16 +36,16 @@ assert.ok(
 const aiFallbackSongMatcher = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/;
 assert.ok(
   aiFallbackSongMatcher.test('mo bai tham thoat'),
-  'The AI fallback must route the same natural song command to YouTube.'
+  'The AI fallback must recognize the same natural song command for in-app playback.'
 );
 
 assert.ok(
   assistant.includes('Boolean(localIntent.openInYouTubeApp)'),
-  'The local voice-intent route must forward the official YouTube destination flag.'
+  'The local voice-intent route must preserve explicit YouTube requests without forcing ordinary song commands external.'
 );
 assert.ok(
   assistant.includes("playOrSearchMedia(query, 'music', { openInYouTubeApp: true })"),
-  'The explicit YouTube route must not mount the in-app LiquidMediaPlayer.'
+  'Only explicit YouTube-app requests may use the external route; ordinary song commands must continue through the in-app music player.'
 );
 assert.ok(
   mediaStore.includes('forceYouTubeVideo: isNativeAndroid() && Boolean(options?.openInYouTubeApp)') &&
