@@ -17,7 +17,7 @@ assert.ok(
     intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube)"),
   'Direct song commands and requests for songs on YouTube must open the exact YouTube target.'
 );
-const directSongMatcherSource = String.raw\`const directSongCommand = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/.test(lower);\`;
+const directSongMatcherSource = 'const directSongCommand = /^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lower);';
 assert.ok(
   intentEngine.includes(directSongMatcherSource),
   'The normal song-command matcher must use real whitespace regex tokens.'
@@ -28,7 +28,7 @@ assert.ok(
   'Natural commands such as "mở bài Thấm Thoát" must match without saying YouTube.'
 );
 
-const aiFallbackMatcherSource = String.raw\`/^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/.test(lowerClean)\`;
+const aiFallbackMatcherSource = '/^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lowerClean)';
 assert.ok(
   assistant.includes(aiFallbackMatcherSource),
   'The AI fallback must use the same natural song-command matcher.'
