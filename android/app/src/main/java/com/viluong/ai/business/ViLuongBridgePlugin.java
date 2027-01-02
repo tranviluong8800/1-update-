@@ -8189,10 +8189,8 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean youtubeTarget = targetAppHint.isEmpty()
             || "com.google.android.youtube".equals(targetAppHint)
             || "com.google.android.apps.youtube.music".equals(targetAppHint);
-        if (youtubeTarget && isKeyguardLocked(ctx)) {
-            return queueYouTubeUntilUnlock(ctx, "", cleanedQuery, "");
-        }
-
+        // Resolve the requested YouTube video even while keyguard is active.
+        // launchYouTubeMediaInternal hands the exact video to the system voice session.
         if (!targetAppHint.isEmpty()) {
             if (tryLaunchMediaPlayFromSearch(ctx, pm, targetAppHint, cleanedQuery)) {
                 return new MusicLaunchResult(true, cleanedQuery, "media_play_search:" + targetAppHint);
