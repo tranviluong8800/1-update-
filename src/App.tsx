@@ -5561,9 +5561,10 @@ export default function App() {
     }
 
     try {
-      const extracted = sug.extracted && typeof sug.extracted === 'object'
-        ? sug.extracted
-        : { notes: '' };
+      const extracted: ProactiveNotifSuggestion['extracted'] =
+        sug.extracted && typeof sug.extracted === 'object'
+          ? sug.extracted
+          : { notes: '' };
       const customerName = normalizeVietnamesePersonName(String(extracted.customerName || sug.sender || '').trim());
       const phone = String(extracted.phone || '').trim();
       const productName = String(extracted.productName || '').trim();
