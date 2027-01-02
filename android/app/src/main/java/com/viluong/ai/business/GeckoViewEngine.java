@@ -59,6 +59,11 @@ public final class GeckoViewEngine {
     private volatile Consumer<MediaCandidate> mediaCandidateListener;
     private volatile MediaSession activeMediaSession;
     private volatile long supportedMediaFeatures = MediaSession.Feature.NONE;
+    // Gecko may report supported actions just before onActivated. Keep the
+    // feature snapshot associated with its MediaSession so Capsule buttons
+    // are not lost because of delegate callback ordering.
+    private volatile MediaSession featuresForSession;
+    private volatile long latestMediaFeatures = MediaSession.Feature.NONE;
     private boolean opened;
 
     public GeckoViewEngine(Context context) {
@@ -74,8 +79,12 @@ public final class GeckoViewEngine {
             @Override
             public void onActivated(GeckoSession source, MediaSession mediaSession) {
                 activeMediaSession = mediaSession;
+                // Apply an early feature callback if Gecko delivered it before activation.
+                supportedMediaFeatures = featuresForSession == mediaSession
+                    ? latestMediaFeatures : MediaSession.Feature.NONE;
                 publishBrowserMediaState(true);
-                Log.i(TAG, "Web MediaSession activated");
+                Log.i(TAG, "Web MediaSession activated; cachedFeatures="
+                    + (featuresForSession == mediaSession));
             }
 
             @Override
@@ -86,11 +95,19 @@ public final class GeckoViewEngine {
                     mediaPlaying = false;
                     AiForegroundService.clearMediaSessionState(appContext);
                 }
+                if (featuresForSession == mediaSession) {
+                    featuresForSession = null;
+                    latestMediaFeatures = MediaSession.Feature.NONE;
+                }
                 Log.i(TAG, "Web MediaSession deactivated");
             }
 
             @Override
             public void onFeatures(GeckoSession source, MediaSession mediaSession, long features) {
+                // Save every session's snapshot first. Do not discard a valid
+                // callback merely because onActivated has not arrived yet.
+                featuresForSession = mediaSession;
+                latestMediaFeatures = features;
                 if (activeMediaSession == mediaSession) {
                     supportedMediaFeatures = features;
                     publishBrowserMediaState(true);
