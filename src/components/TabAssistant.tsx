@@ -3409,10 +3409,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             action.type === 'play_movie' || action.mediaKind === 'movie' ? 'movie' : 'music';
           const title = action.songTitle || action.query || text;
           const artist = action.artist || '';
-          // Only explicit "open the YouTube app" wording may hand off outside Vĩ LƯƠNG BUSINESS.
-          // "On YouTube" selects content, not the external YouTube application.
           const explicitYouTubeAppRequest =
-            /(?:mo (?:app|ung dung) youtube|youtube app)/.test(lowerClean) &&
+            /(?:tren youtube|mo (?:app|ung dung) youtube|youtube app|bang youtube)/.test(lowerClean) &&
             !lowerClean.includes('youtube music');
           await runAssistantMediaRequest(mediaKind, title, artist, 'ai-action', explicitYouTubeAppRequest);
           return;
