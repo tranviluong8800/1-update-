@@ -13,13 +13,9 @@ assert.ok(
   'Only an explicit request to open the YouTube app may launch an external Activity.'
 );
 assert.ok(
-  intentEngine.includes("const explicitlyRequestsYouTubeApp =") &&
-    intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && explicitlyRequestsYouTubeApp"),
-  'Normal song commands and requests for songs on YouTube must stay in the in-app Music Player.'
-);
-assert.ok(
-  !intentEngine.includes("directSongCommand || explicitlyTargetsYouTube"),
-  'A generic direct song command must never be mistaken for an external YouTube-app launch.'
+  intentEngine.includes("const directSongCommand =") &&
+    intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube)"),
+  'Direct song commands and requests for songs on YouTube must open the exact YouTube target.'
 );
 assert.ok(
   assistant.includes('Boolean(localIntent.openInYouTubeApp)'),
@@ -56,6 +52,21 @@ assert.ok(
 assert.ok(
   !exactVideoBlock.includes('new Intent(Intent.ACTION_SEARCH)'),
   'A verified video ID must not fall through to ACTION_SEARCH.'
+);
+assert.ok(
+  nativeBridge.includes('ViLuongVoiceInteractionService.showLockScreenYouTubeMedia(safeVid, safeQuery)') &&
+    nativeBridge.includes('"lock_screen_voice_interaction_youtube"') &&
+    !nativeBridge.includes('return queueYouTubeUntilUnlock(ctx, safeVid, safeQuery, safeFallback);'),
+  'When keyguard is active, YouTube playback must be handed to the system VoiceInteractionSession instead of waiting for unlock.'
+);
+const voiceService = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongVoiceInteractionService.java', 'utf8');
+const voiceSession = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongVoiceInteractionSession.java', 'utf8');
+assert.ok(
+  voiceService.includes('showLockScreenYouTubeMedia(String videoId, String query)') &&
+    voiceService.includes('args.putBoolean("vl_launch_youtube_media", true)') &&
+    voiceSession.includes('args.getBoolean("vl_launch_youtube_media", false)') &&
+    voiceSession.includes('startVoiceActivity(youtubeIntent)'),
+  'The system-owned voice session must launch the exact YouTube watch target while the phone remains locked.'
 );
 
 console.log('Assistant direct YouTube song playback regression: all assertions passed.');
