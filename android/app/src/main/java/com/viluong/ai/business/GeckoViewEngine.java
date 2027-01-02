@@ -2,6 +2,8 @@ package com.viluong.ai.business;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -15,6 +17,8 @@ import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebExtension;
 
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
@@ -67,12 +71,16 @@ public final class GeckoViewEngine {
     // are not lost because of delegate callback ordering.
     private volatile MediaSession featuresForSession;
     private volatile long latestMediaFeatures = MediaSession.Feature.NONE;
-    private volatile WebExtension.Port youtubeMediaPort;
+    private volatile WebExtension.Port pagePort;
     private volatile boolean youtubeHasNext;
     private volatile boolean youtubeHasPrevious;
     private volatile boolean opened;
     private volatile NavigationListener navigationListener;
     private volatile String currentUrl = "";
+    private volatile String currentPageTitle = "";
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final AtomicInteger nextEvaluationId = new AtomicInteger(1);
+    private final ConcurrentHashMap<Integer, Consumer<String>> pendingEvaluations = new ConcurrentHashMap<>();
     private volatile int loadProgress;
     private volatile boolean canGoBack;
     private volatile boolean canGoForward;
@@ -154,7 +162,10 @@ public final class GeckoViewEngine {
             @Override
             public void onTitleChange(GeckoSession source, String title) {
                 if (source != session) return;
-                if (title != null && !title.trim().isEmpty()) mediaTitle = title.trim();
+                if (title != null && !title.trim().isEmpty()) {
+                    currentPageTitle = title.trim();
+                    mediaTitle = currentPageTitle;
+                }
                 publishNavigationState(null, null);
             }
         });
@@ -254,7 +265,7 @@ public final class GeckoViewEngine {
         navigationListener = listener;
         if (listener != null) {
             listener.onNavigationStateChanged(
-                currentUrl, mediaTitle, loadProgress, canGoBack, canGoForward
+                currentUrl, currentPageTitle, loadProgress, canGoBack, canGoForward
             );
         }
     }
@@ -263,7 +274,7 @@ public final class GeckoViewEngine {
         NavigationListener listener = navigationListener;
         if (listener == null) return;
         listener.onNavigationStateChanged(
-            currentUrl, mediaTitle, loadProgress, canGoBack, canGoForward
+            currentUrl, currentPageTitle, loadProgress, canGoBack, canGoForward
         );
         if (eventType != null) {
             listener.onNavigationEvent(
@@ -354,27 +365,50 @@ public final class GeckoViewEngine {
                         public void onConnect(WebExtension.Port port) {
                             if (port == null || !MEDIA_NATIVE_APP.equals(port.name)
                                     || port.sender == null || !port.sender.isTopLevel()
-                                    || port.sender.session != session || !isYouTubeUrl(port.sender.url)) {
+                                    || port.sender.session != session || !isHttpUrl(port.sender.url)) {
                                 if (port != null) port.disconnect();
                                 return;
                             }
-                            WebExtension.Port previous = youtubeMediaPort;
+                            WebExtension.Port previous = pagePort;
                             if (previous != null && previous != port) previous.disconnect();
-                            youtubeMediaPort = port;
+                            pagePort = port;
+                            youtubeHasNext = false;
+                            youtubeHasPrevious = false;
                             port.setDelegate(new WebExtension.PortDelegate() {
                                 @Override
+                                public void onPortMessage(Object message, WebExtension.Port sourcePort) {
+                                    if (pagePort != sourcePort || !(message instanceof JSONObject)) return;
+                                    JSONObject response = (JSONObject) message;
+                                    if (!"vlEvaluateResult".equals(response.optString("type", ""))) return;
+                                    int requestId = response.optInt("requestId", -1);
+                                    Consumer<String> callback = pendingEvaluations.remove(requestId);
+                                    if (callback == null) return;
+                                    try {
+                                        callback.accept(response.optString("value", ""));
+                                    } catch (Throwable callbackError) {
+                                        Log.w(TAG, "JavaScript result callback failed", callbackError);
+                                    }
+                                }
+
+                                @Override
                                 public void onDisconnect(WebExtension.Port disconnectedPort) {
-                                    if (youtubeMediaPort == disconnectedPort) {
-                                        youtubeMediaPort = null;
+                                    if (pagePort == disconnectedPort) {
+                                        pagePort = null;
                                         youtubeHasNext = false;
                                         youtubeHasPrevious = false;
+                                        for (Integer requestId : pendingEvaluations.keySet()) {
+                                            Consumer<String> callback = pendingEvaluations.remove(requestId);
+                                            if (callback != null) {
+                                                try { callback.accept(""); } catch (Throwable ignored) { }
+                                            }
+                                        }
                                         if (activeMediaSession != null && activeMediaSession.isActive()) {
                                             publishBrowserMediaState(true);
                                         }
                                     }
                                 }
                             });
-                            Log.i(TAG, "YouTube media control channel connected");
+                            Log.i(TAG, "Gecko page native bridge connected: " + port.sender.url);
                         }
                     },
                     MEDIA_NATIVE_APP
@@ -400,7 +434,7 @@ public final class GeckoViewEngine {
     }
 
     private boolean sendYouTubeTrackAction(String action) {
-        WebExtension.Port port = youtubeMediaPort;
+        WebExtension.Port port = pagePort;
         if (port == null || !("next".equals(action) ? youtubeHasNext : youtubeHasPrevious)) {
             return false;
         }
@@ -423,6 +457,47 @@ public final class GeckoViewEngine {
         loadProgress = 0;
         publishNavigationState("started", null);
         session.loadUri(url);
+    }
+
+    /** Execute trusted app-owned script in the top-level Gecko content-script context. */
+    public void evaluateJavaScript(String script, Consumer<String> callback) {
+        if (!opened || script == null || script.trim().isEmpty() || script.length() > 120000) {
+            if (callback != null) callback.accept("");
+            return;
+        }
+        WebExtension.Port port = pagePort;
+        if (port == null) {
+            if (callback != null) callback.accept("");
+            return;
+        }
+        int requestId = nextEvaluationId.getAndIncrement();
+        if (requestId <= 0) {
+            nextEvaluationId.set(1);
+            requestId = nextEvaluationId.getAndIncrement();
+        }
+        if (callback != null) pendingEvaluations.put(requestId, callback);
+        try {
+            JSONObject request = new JSONObject();
+            request.put("type", "vlEvaluateJavaScript");
+            request.put("requestId", requestId);
+            request.put("script", script);
+            port.postMessage(request);
+            if (callback != null) {
+                final int pendingId = requestId;
+                mainHandler.postDelayed(() -> {
+                    Consumer<String> timedOut = pendingEvaluations.remove(pendingId);
+                    if (timedOut != null) {
+                        try { timedOut.accept(""); } catch (Throwable ignored) { }
+                    }
+                }, 6500L);
+            }
+        } catch (Throwable error) {
+            Consumer<String> failed = pendingEvaluations.remove(requestId);
+            if (failed != null) {
+                try { failed.accept(""); } catch (Throwable ignored) { }
+            }
+            Log.w(TAG, "Could not send JavaScript evaluation to Gecko page", error);
+        }
     }
 
     public void goBack() {
@@ -451,6 +526,14 @@ public final class GeckoViewEngine {
 
     public String getCurrentUrl() {
         return currentUrl;
+    }
+
+    public String getCurrentTitle() {
+        return currentPageTitle;
+    }
+
+    public boolean isMediaPlaying() {
+        return mediaPlaying;
     }
 
     public int getLoadProgress() {
@@ -527,8 +610,12 @@ public final class GeckoViewEngine {
         canGoBack = false;
         canGoForward = false;
         navigationListener = null;
-        WebExtension.Port port = youtubeMediaPort;
-        youtubeMediaPort = null;
+        for (Integer requestId : pendingEvaluations.keySet()) {
+            Consumer<String> callback = pendingEvaluations.remove(requestId);
+            if (callback != null) { try { callback.accept(""); } catch (Throwable ignored) { } }
+        }
+        WebExtension.Port port = pagePort;
+        pagePort = null;
         youtubeHasNext = false;
         youtubeHasPrevious = false;
         if (port != null) {

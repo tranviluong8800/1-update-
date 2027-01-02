@@ -18,7 +18,7 @@
     "ytmusic-player-bar #previous-button",
     "ytmusic-player-bar .previous-button"
   ];
-  let youtubePort = null;
+  let nativePort = null;
   let lastYoutubeCapabilityKey = "";
   let youtubeCapabilityTimer = 0;
 
@@ -74,29 +74,56 @@
     return true;
   };
 
-  const connectYouTubePort = () => {
-    if (!isTopLevel || !isYouTubePage() || youtubePort) return;
+  const connectNativePort = () => {
+    if (!isTopLevel || nativePort) return;
     try {
       const port = browser.runtime.connectNative("viluong.media");
-      youtubePort = port;
+      nativePort = port;
       lastYoutubeCapabilityKey = "";
       port.onMessage.addListener((message) => {
-        if (!message || message.type !== "vlYoutubeTrackAction") return;
-        clickYouTubeTrack(message.action);
+        if (!message) return;
+        if (message.type === "vlYoutubeTrackAction") {
+          clickYouTubeTrack(message.action);
+          return;
+        }
+        if (message.type !== "vlEvaluateJavaScript") return;
+        const requestId = Number(message.requestId);
+        const source = typeof message.script === "string" ? message.script : "";
+        if (!Number.isSafeInteger(requestId) || requestId <= 0 || !source || source.length > 120000) {
+          try { port.postMessage({ type: "vlEvaluateResult", requestId, value: "" }); } catch (_) {}
+          return;
+        }
+        let result;
+        try {
+          result = eval(source);
+        } catch (_) {
+          try { port.postMessage({ type: "vlEvaluateResult", requestId, value: "" }); } catch (_) {}
+          return;
+        }
+        Promise.resolve(result).then((value) => {
+          let serialized = "";
+          if (typeof value === "string") serialized = value;
+          else if (value !== undefined && value !== null) {
+            try { serialized = JSON.stringify(value); } catch (_) { serialized = String(value); }
+          }
+          try { port.postMessage({ type: "vlEvaluateResult", requestId, value: serialized }); } catch (_) {}
+        }, () => {
+          try { port.postMessage({ type: "vlEvaluateResult", requestId, value: "" }); } catch (_) {}
+        });
       });
       port.onDisconnect.addListener(() => {
-        if (youtubePort === port) {
-          youtubePort = null;
+        if (nativePort === port) {
+          nativePort = null;
           lastYoutubeCapabilityKey = "";
         }
       });
     } catch (_) {
-      youtubePort = null;
+      nativePort = null;
     }
   };
 
   if (isTopLevel && isYouTubePage()) {
-    connectYouTubePort();
+    connectNativePort();
     sendYouTubeCapabilities();
     document.addEventListener("yt-navigate-finish", scheduleYouTubeCapabilities, true);
     document.addEventListener("yt-page-data-updated", scheduleYouTubeCapabilities, true);
