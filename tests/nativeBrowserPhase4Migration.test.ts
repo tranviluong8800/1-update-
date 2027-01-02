@@ -147,6 +147,14 @@ assert.ok(manager.includes('fallback.reload()'),
   'The preserved WebView must refresh stale page content when Gecko is disabled.');
 assert.ok(manager.includes('setNativeShellGeckoCanaryEnabledInternal(false, true'),
   'Explicit canary teardown and failure recovery must release Gecko resources.');
+assert.ok(manager.includes('boolean preserveGeckoPlayback = retainedGecko != null')
+  && manager.includes('retainedGecko.isOpened() && retainedGecko.isMediaPlaying()'),
+  'Confirmed browser Back must preserve an actively playing Gecko background session.');
+assert.ok(manager.includes('Could not retain Gecko background playback after browser Back'),
+  'The retained Gecko surface must remain attached while background audio continues.');
+assert.ok(manager.includes('if (preserveGeckoPlayback && retainedGecko != null)')
+  && manager.includes('else {\n                    clearBrowserMediaSession();'),
+  'Only a live Gecko playback session may bypass the normal browser media teardown.');
 
 assert.ok(geckoEngine.includes('session.setNavigationDelegate(')
   && geckoEngine.includes('session.setProgressDelegate(')

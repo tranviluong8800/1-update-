@@ -3441,9 +3441,13 @@ public final class EmbeddedBrowserManager {
     public void hideForSystemBack(Activity activity) {
         Runnable hideTask = () -> {
             try {
-                if (geckoViewEngine != null) {
+                GeckoViewEngine retainedGecko = geckoViewEngine;
+                boolean preserveGeckoPlayback = retainedGecko != null
+                    && retainedGecko.isOpened() && retainedGecko.isMediaPlaying();
+                if (retainedGecko != null && !preserveGeckoPlayback) {
                     setNativeShellGeckoCanaryEnabledInternal(false, true,
                         "Đã đóng phiên GeckoView thử nghiệm.");
+                    retainedGecko = null;
                 }
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
                 nativeShellPageGeneration++;
@@ -3475,10 +3479,32 @@ public final class EmbeddedBrowserManager {
                     }
                     nativeShellLegacyBoundsSaved = false;
                 }
-                // Closing the browser is an explicit user action: stop page media rather
-                // than leaving an invisible YouTube/WebView decoder holding the screen.
-                clearBrowserMediaSession();
-                pauseMediaInWebViewInternal();
+                // A live Gecko media session is allowed to continue as background audio.
+                // Retain its view under the Activity root, hidden from the user, so Gecko
+                // keeps the active document alive. All stopped Gecko sessions are closed above.
+                if (preserveGeckoPlayback && retainedGecko != null) {
+                    try {
+                        View geckoSurface = retainedGecko.getView();
+                        ViewGroup oldParent = geckoSurface.getParent() instanceof ViewGroup
+                            ? (ViewGroup) geckoSurface.getParent() : null;
+                        if (oldParent != null) oldParent.removeView(geckoSurface);
+                        ViewGroup root = activity != null && activityRef.get() == activity
+                            ? activity.findViewById(android.R.id.content) : null;
+                        if (root != null) {
+                            root.addView(geckoSurface, new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            ));
+                            geckoSurface.setVisibility(View.INVISIBLE);
+                        }
+                    } catch (Throwable retainError) {
+                        android.util.Log.w("ViLuongWebView",
+                            "Could not retain Gecko background playback after browser Back", retainError);
+                    }
+                } else {
+                    clearBrowserMediaSession();
+                    pauseMediaInWebViewInternal();
+                }
                 isVisible = false;
                 if (webView != null) webView.setVisibility(View.GONE);
                 android.util.Log.i("ViLuongWebView", "Browser hidden after confirmed system Back");
