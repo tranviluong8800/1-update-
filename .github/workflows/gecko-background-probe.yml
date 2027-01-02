@@ -1,6 +1,12 @@
 name: GeckoView Background Probe
 
 on:
+  push:
+    branches:
+      - experiment/geckoview-background
+    paths:
+      - 'gecko-test/**'
+      - '.github/workflows/gecko-background-probe.yml'
   workflow_dispatch:
 
 permissions:
