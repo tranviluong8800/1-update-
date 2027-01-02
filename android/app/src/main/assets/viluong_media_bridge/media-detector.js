@@ -122,8 +122,10 @@
     }
   };
 
-  if (isTopLevel && isYouTubePage()) {
+  if (isTopLevel) {
     connectNativePort();
+  }
+  if (isTopLevel && isYouTubePage()) {
     sendYouTubeCapabilities();
     document.addEventListener("yt-navigate-finish", scheduleYouTubeCapabilities, true);
     document.addEventListener("yt-page-data-updated", scheduleYouTubeCapabilities, true);
@@ -131,7 +133,7 @@
     // Retry a transient native-port startup failure and refresh capabilities
     // after playlist navigation without creating duplicate ports.
     window.setInterval(() => {
-      connectYouTubePort();
+      connectNativePort();
       sendYouTubeCapabilities();
     }, 1500);
   }
