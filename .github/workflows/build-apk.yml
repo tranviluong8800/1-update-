@@ -130,6 +130,7 @@ jobs:
               --channel=3 \
               "platform-tools" \
               "platforms;android-37.0" \
+              "platforms;android-37-ext2" \
               "build-tools;37.0.0"; then
               INSTALLED=true
               break
