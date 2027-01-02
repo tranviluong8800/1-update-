@@ -239,15 +239,22 @@ public final class GeckoViewEngine {
         GeckoViewEngine engine = activeEngine;
         if (engine == null || engine.activeMediaSession == null || !engine.activeMediaSession.isActive()) return false;
         String command = action == null ? "" : action.trim().toLowerCase(java.util.Locale.ROOT);
+        // Once GeckoView owns the active browser MediaSession, consume its transport
+        // commands here. Never leak an unsupported Gecko action to a stale WebView session.
         switch (command) {
-            case "next": return engine.nextTrack();
+            case "next":
+                if (engine.supportsNextTrack()) engine.activeMediaSession.nextTrack();
+                return true;
             case "prev":
-            case "previous": return engine.previousTrack();
+            case "previous":
+                if (engine.supportsPreviousTrack()) engine.activeMediaSession.previousTrack();
+                return true;
             case "play": engine.activeMediaSession.play(); return true;
             case "pause": engine.activeMediaSession.pause(); return true;
             case "seek":
-                if (!hasFeature(engine.supportedMediaFeatures, MediaSession.Feature.SEEK_TO)) return false;
-                engine.activeMediaSession.seekTo(Math.max(0L, positionMs) / 1000.0, false);
+                if (hasFeature(engine.supportedMediaFeatures, MediaSession.Feature.SEEK_TO)) {
+                    engine.activeMediaSession.seekTo(Math.max(0L, positionMs) / 1000.0, false);
+                }
                 return true;
             case "close": engine.activeMediaSession.stop(); return true;
             default: return false;
