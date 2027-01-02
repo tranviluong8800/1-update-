@@ -546,7 +546,7 @@ export function isExactWakeWord(transcript: string): boolean {
     'hey vi luong', 'hay vi luong', 'ay vi luong',
   ];
   return wakeAliases.some(
-    (phrase) => normNoAccent === phrase || normNoAccent.startsWith(\`${phrase} \`)
+    (phrase) => normNoAccent === phrase || normNoAccent.startsWith(phrase + ' ')
   ) || norm === 'ok trợ lý' || norm.startsWith('ok trợ lý ')
     || norm === 'hey vĩ lương' || norm.startsWith('hey vĩ lương ')
     || norm === 'hây vĩ lương' || norm.startsWith('hây vĩ lương ');
