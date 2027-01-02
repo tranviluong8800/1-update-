@@ -1134,8 +1134,8 @@ export function detectLocalIntent(
   ) {
     return { kind: 'media_control', action: 'pause' };
   }
-  // Only an explicit request to open the YouTube APP may leave Vĩ LƯƠNG BUSINESS.
-  // "Mở bài hát ..." or "mở bài hát ... trên YouTube" must use the in-app Music Player.
+  // A direct song command ("mở bài ...") defaults to the official YouTube app.
+  // The user does not need to say "YouTube"; YouTube Music remains a separate target.
   const directYouTubeMusicMatch = text.match(
     /^(?:hãy\s+)?(?:mở|bật)\s+(?:(?:app|ứng\s+dụng)\s+)youtube\s+(?:và\s+)?(?:phát|mở|nghe|bật)\s+(?:(?:bài\s+hát|ca\s+khúc|bài|nhạc)\s+)?(.+)$/i
   );
