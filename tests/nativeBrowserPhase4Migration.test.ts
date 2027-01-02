@@ -131,7 +131,7 @@ assert.ok(manager.includes('candidate.attachTo(host)'));
 assert.ok(manager.includes('source.setVisibility(View.GONE)'));
 assert.ok(manager.includes('WebView vẫn được giữ để dự phòng'));
 assert.ok(nativeShell.includes('browser.setNativeShellGeckoCanaryEnabled(!geckoCanaryActive)'));
-assert.ok(nativeShell.includes('if (!geckoCanaryActive)'));
+assert.ok(nativeShell.includes('if (geckoCanaryActive) "WebView" else "Gecko thử"'));
 assert.ok(manager.includes('if (!nativeShellBrowserActive)') === false
   || manager.includes('nativeShellBrowserActive && gecko != null && gecko.isOpened()'),
   'Gecko routing must be scoped to the Native Shell canary, not the main WebView.');
