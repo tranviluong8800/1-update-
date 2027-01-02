@@ -40,12 +40,12 @@ assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media request
 assert.ok(mini.includes("window.addEventListener('vl-native-web-close-request', closeFromSystemBack)")
   && mini.includes('onClose();') && !mini.includes("updateTab(tab.id, (prev) => ({ ...prev, pageUrl: null, videoId: null }))"),
   'Confirmed system Back must close the React browser surface without discarding its current URL/history.');
-assert.ok(mainActivity.includes('browser.hideForSystemBack(MainActivity.this);'),
-  'The native confirmation action must synchronously hide the actual embedded browser surface.');
-assert.ok(nativeBrowser.includes('public void hideForSystemBack(Activity activity)')
-  && nativeBrowser.includes('nativeShellBrowserActive = false;')
-  && nativeBrowser.includes('clearBrowserMediaSession();'),
-  'Confirmed close must release both legacy and Native Shell browser visibility/media ownership.');
+assert.ok(mainActivity.includes('browser.isBrowserSurfaceVisible() && browser.goBackSyncState()')
+  && !mainActivity.includes('browser.hideForSystemBack(MainActivity.this);'),
+  'Android Back must navigate the visible native WebView history instead of closing its browser surface.');
+assert.ok(nativeBrowser.includes('public boolean goBackSyncState()')
+  && nativeBrowser.includes('webView.goBack();'),
+  'The shared native WebView owner must perform actual previous-page navigation.');
 
 assert.ok(app.includes("(visitedTabs.includes('web') || dedicatedPlayerRoute === 'oneplay') && ("),
   'The OnePlay engine host must mount independently of Web-tab visitation.');
