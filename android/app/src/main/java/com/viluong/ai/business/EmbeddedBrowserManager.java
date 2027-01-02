@@ -89,6 +89,8 @@ public final class EmbeddedBrowserManager {
 
         default void onBrowserEvent(String eventType, String url, String title, int progress,
                                     int errorCode, String description, String packageHint) { }
+
+        default void onBrowserEngineChanged(boolean geckoActive, String message) { }
     }
 
     private static final EmbeddedBrowserManager INSTANCE = new EmbeddedBrowserManager();
@@ -188,6 +190,7 @@ public final class EmbeddedBrowserManager {
     private boolean nativeShellOverlaySuppressed = false;
     private boolean nativeShellWasBrowserVisible = false;
     private boolean nativeShellBrowserActive = false;
+    private volatile GeckoViewEngine geckoViewEngine;
     private String nativeShellActiveTabId = "";
     private WeakReference<FrameLayout> nativeShellBrowserContainerRef = new WeakReference<>(null);
     private boolean nativeShellLegacyBoundsSaved = false;
@@ -417,6 +420,11 @@ public final class EmbeddedBrowserManager {
 
     private boolean isCurrentNativeShellDocument(String callbackUrl) {
         if (callbackUrl == null || callbackUrl.isEmpty()) return true;
+        GeckoViewEngine gecko = geckoViewEngine;
+        if (gecko != null && gecko.isOpened()) {
+            String liveGeckoUrl = gecko.getCurrentUrl();
+            return liveGeckoUrl == null || liveGeckoUrl.isEmpty() || callbackUrl.equals(liveGeckoUrl);
+        }
         WebView activeView = webView;
         if (activeView == null) return false;
         String liveUrl;
@@ -580,8 +588,11 @@ public final class EmbeddedBrowserManager {
                 || !isCurrentNativeShellDocument(url)) return;
             NativeShellBrowserListener listener = nativeShellBrowserListener;
             if (listener == null || !nativeShellBrowserActive) return;
-            boolean canBack = webView != null && webView.canGoBack();
-            boolean canForward = webView != null && webView.canGoForward();
+            GeckoViewEngine gecko = geckoViewEngine;
+            boolean canBack = gecko != null && gecko.isOpened()
+                ? gecko.canGoBack() : webView != null && webView.canGoBack();
+            boolean canForward = gecko != null && gecko.isOpened()
+                ? gecko.canGoForward() : webView != null && webView.canGoForward();
             try { listener.onBrowserStateChanged(url == null ? "" : url, title == null ? "" : title,
                 Math.max(0, Math.min(100, progress)), canBack, canForward); }
             catch (Throwable error) { android.util.Log.w("ViLuongWebView", "Native browser state listener failed", error); }
@@ -592,7 +603,14 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             nativeShellBrowserListener = listener;
             if (listener != null && nativeShellBrowserActive) {
-                dispatchNativeShellBrowserState(currentUrl, currentTitle, webView != null ? webView.getProgress() : 0);
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null && gecko.isOpened()) {
+                    publishNativeShellBrowserEngineChanged(true, "GeckoView thử nghiệm đang chạy.");
+                    listener.onBrowserStateChanged(currentUrl, currentTitle, gecko.getLoadProgress(),
+                        gecko.canGoBack(), gecko.canGoForward());
+                } else {
+                    dispatchNativeShellBrowserState(currentUrl, currentTitle, webView != null ? webView.getProgress() : 0);
+                }
             }
         });
     }
@@ -911,8 +929,19 @@ public final class EmbeddedBrowserManager {
     /** Execute trusted app-provided JavaScript against the active embedded WebView. */
     public void evaluatePageJavaScript(String script, Consumer<String> callback) {
         mainHandler.post(() -> {
+            if (script == null || script.trim().isEmpty()) {
+                if (callback != null) callback.accept("");
+                return;
+            }
+            GeckoViewEngine gecko = geckoViewEngine;
+            if (gecko != null && gecko.isOpened()) {
+                gecko.evaluateJavaScript(script, value -> mainHandler.post(() -> {
+                    if (geckoViewEngine == gecko && callback != null) callback.accept(value == null ? "" : value);
+                }));
+                return;
+            }
             WebView view = webView;
-            if (view == null || script == null || script.trim().isEmpty()) {
+            if (view == null) {
                 if (callback != null) callback.accept("");
                 return;
             }
@@ -2465,6 +2494,196 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /** Enable/disable the isolated GeckoView canary only inside the parallel Native Shell browser. */
+    public void setNativeShellGeckoCanaryEnabled(boolean enabled) {
+        mainHandler.post(() -> setNativeShellGeckoCanaryEnabledInternal(enabled, false, ""));
+    }
+
+    public boolean isNativeShellGeckoCanaryActive() {
+        GeckoViewEngine engine = geckoViewEngine;
+        return engine != null && engine.isOpened();
+    }
+
+    private void publishNativeShellBrowserEngineChanged(boolean enabled, String message) {
+        NativeShellBrowserListener listener = nativeShellBrowserListener;
+        if (listener != null) {
+            try { listener.onBrowserEngineChanged(enabled, message == null ? "" : message); }
+            catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Browser engine status listener failed", error);
+            }
+        }
+    }
+
+    private boolean setNativeShellGeckoCanaryEnabledInternal(
+        boolean enabled, boolean force, String reason
+    ) {
+        GeckoViewEngine active = geckoViewEngine;
+        if (!enabled) {
+            if (active == null) {
+                publishNativeShellBrowserEngineChanged(false,
+                    reason == null || reason.isEmpty() ? "Đang dùng WebView." : reason);
+                return true;
+            }
+            if (!force && active.isMediaPlaying()) {
+                publishNativeShellBrowserEngineChanged(true,
+                    "GeckoView đang phát media. Hãy dừng phát trước khi chuyển về WebView.");
+                return false;
+            }
+            String targetUrl = normalizeSafeWebUrl(active.getCurrentUrl());
+            String targetTitle = active.getCurrentTitle();
+            active.setNavigationListener(null);
+            active.close();
+            geckoViewEngine = null;
+
+            WebView fallback = webView;
+            FrameLayout host = nativeShellBrowserContainerRef.get();
+            if (fallback != null) {
+                if (host != null && fallback.getParent() != host) {
+                    ViewGroup parent = fallback.getParent() instanceof ViewGroup
+                        ? (ViewGroup) fallback.getParent() : null;
+                    if (parent != null) parent.removeView(fallback);
+                    host.addView(fallback, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    ));
+                }
+                fallback.setVisibility(View.VISIBLE);
+                fallback.bringToFront();
+                if (targetUrl != null && !targetUrl.equals(normalizeSafeWebUrl(fallback.getUrl()))) {
+                    currentUrl = targetUrl;
+                    currentTitle = targetTitle == null ? "" : targetTitle;
+                    applySiteWebSettings(fallback, targetUrl);
+                    fallback.loadUrl(targetUrl);
+                } else {
+                    currentUrl = normalizeSafeWebUrl(fallback.getUrl());
+                    currentTitle = fallback.getTitle() == null ? "" : fallback.getTitle();
+                    dispatchNativeShellBrowserState(currentUrl, currentTitle, fallback.getProgress());
+                }
+            }
+            String message = reason == null || reason.isEmpty() ? "Đã chuyển về WebView." : reason;
+            publishNativeShellBrowserEngineChanged(false, message);
+            return true;
+        }
+
+        if (active != null && active.isOpened()) {
+            publishNativeShellBrowserEngineChanged(true, "GeckoView đang được bật thử nghiệm.");
+            return true;
+        }
+        Activity activity = activityRef.get();
+        FrameLayout host = nativeShellBrowserContainerRef.get();
+        WebView source = webView;
+        if (!nativeShellBrowserActive || activity == null || activity.isFinishing()
+                || activity.isDestroyed() || host == null || source == null) {
+            publishNativeShellBrowserEngineChanged(false,
+                "Chỉ có thể bật GeckoView khi Native Shell đang hiển thị trình duyệt.");
+            return false;
+        }
+        if (customView != null || fullscreenContainer != null) {
+            publishNativeShellBrowserEngineChanged(false,
+                "Thoát video toàn màn hình trước khi thử GeckoView.");
+            return false;
+        }
+        if (browserMediaActive || browserMediaPlaying || browserMediaPlaybackPending
+                || shouldKeepBrowserMediaInBackground()) {
+            publishNativeShellBrowserEngineChanged(false,
+                "Đang có media hoạt động. Dừng phát trước khi đổi engine để tránh mất nhạc nền.");
+            return false;
+        }
+        String targetUrl = normalizeSafeWebUrl(source.getUrl());
+        if (targetUrl == null) targetUrl = normalizeSafeWebUrl(currentUrl);
+        if (targetUrl == null) {
+            publishNativeShellBrowserEngineChanged(false, "Địa chỉ hiện tại không phải HTTP/HTTPS.");
+            return false;
+        }
+        final String initialUrl = targetUrl;
+        final GeckoViewEngine candidate;
+        try {
+            candidate = new GeckoViewEngine(activity);
+            geckoViewEngine = candidate;
+            candidate.setNavigationListener(new GeckoViewEngine.NavigationListener() {
+                @Override
+                public void onNavigationStateChanged(
+                    String url, String title, int progress,
+                    boolean canGoBack, boolean canGoForward
+                ) {
+                    mainHandler.post(() -> {
+                        if (geckoViewEngine != candidate) return;
+                        if (url != null && !url.isEmpty()) currentUrl = url;
+                        if (title != null && !title.isEmpty()) currentTitle = title;
+                        NativeShellBrowserListener listener = nativeShellBrowserListener;
+                        if (listener != null && nativeShellBrowserActive) {
+                            try {
+                                listener.onBrowserStateChanged(
+                                    currentUrl, currentTitle, Math.max(0, Math.min(100, progress)),
+                                    canGoBack, canGoForward
+                                );
+                            } catch (Throwable error) {
+                                android.util.Log.w("ViLuongWebView", "Gecko browser state listener failed", error);
+                            }
+                        }
+                    });
+                }
+
+                @Override
+                public void onNavigationEvent(
+                    String eventType, String url, String title, int progress, String description
+                ) {
+                    mainHandler.post(() -> {
+                        if (geckoViewEngine != candidate || !nativeShellBrowserActive) return;
+                        String safeEventUrl = url == null ? "" : url;
+                        String safeEventTitle = title == null ? "" : title;
+                        if ("finished".equals(eventType) && safeEventUrl.startsWith("http")) {
+                            Activity owner = activityRef.get();
+                            persistBrowserVisit(owner, safeEventUrl, safeEventTitle);
+                        }
+                        NativeShellBrowserListener listener = nativeShellBrowserListener;
+                        if (listener != null) {
+                            try {
+                                listener.onBrowserEvent(
+                                    eventType == null ? "" : eventType,
+                                    safeEventUrl, safeEventTitle,
+                                    Math.max(0, Math.min(100, progress)),
+                                    "error".equals(eventType) ? -1 : 0,
+                                    description == null ? "" : description,
+                                    inferPackageHint(safeEventUrl)
+                                );
+                            } catch (Throwable error) {
+                                android.util.Log.w("ViLuongWebView", "Gecko browser event listener failed", error);
+                            }
+                        }
+                        if ("error".equals(eventType)) {
+                            setNativeShellGeckoCanaryEnabledInternal(
+                                false, true, "GeckoView tải trang lỗi; đã tự quay về WebView."
+                            );
+                        }
+                    });
+                }
+            });
+            source.setVisibility(View.GONE);
+            candidate.attachTo(host);
+            candidate.loadUri(initialUrl);
+            currentUrl = initialUrl;
+            currentTitle = "";
+            publishNativeShellBrowserEngineChanged(true,
+                "GeckoView thử nghiệm đang chạy. WebView vẫn được giữ làm phương án dự phòng.");
+            return true;
+        } catch (Throwable error) {
+            geckoViewEngine = null;
+            try { source.setVisibility(View.VISIBLE); source.bringToFront(); } catch (Throwable ignored) { }
+            if (candidateOrNull(active) != null) {
+                try { active.close(); } catch (Throwable ignored) { }
+            }
+            publishNativeShellBrowserEngineChanged(false,
+                "Không khởi tạo được GeckoView; WebView vẫn hoạt động.");
+            android.util.Log.e("ViLuongWebView", "Could not start GeckoView canary", error);
+            return false;
+        }
+    }
+
+    private static boolean candidateOrNull(GeckoViewEngine engine) {
+        return engine != null;
+    }
+
     /** Backward-compatible entry point for callers without a persisted active tab URL. */
     public void attachToNativeShellBrowser(Activity activity, FrameLayout container) {
         attachToNativeShellBrowser(activity, container, null, null);
@@ -2513,6 +2732,13 @@ public final class EmbeddedBrowserManager {
                 container.addView(view, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 ));
+                GeckoViewEngine retainedGecko = geckoViewEngine;
+                if (retainedGecko != null && retainedGecko.isOpened()) {
+                    view.setVisibility(View.GONE);
+                    retainedGecko.attachTo(container);
+                    publishNativeShellBrowserEngineChanged(true,
+                        "GeckoView đang tiếp tục phiên thử nghiệm.");
+                }
                 nativeShellBrowserContainerRef = new WeakReference<>(container);
                 isVisible = true;
                 view.setVisibility(View.VISIBLE);
@@ -2601,6 +2827,11 @@ public final class EmbeddedBrowserManager {
                 if (requireHostMatch && nativeShellBrowserContainerRef.get() != expectedHost) return;
                 // Invalidate callbacks from the outgoing host before another host can attach.
                 nativeShellPageGeneration++;
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null && !gecko.isMediaPlaying()) {
+                    setNativeShellGeckoCanaryEnabledInternal(false, true,
+                        "Đã trả trình duyệt về WebView khi rời Native Shell.");
+                }
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
                 if (!shouldKeepBrowserMediaInBackground()) pauseMediaInWebViewInternal();
                 if (!nativeShellActiveTabId.isEmpty()) {
@@ -2639,6 +2870,13 @@ public final class EmbeddedBrowserManager {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
                 nativeShellPageGeneration++;
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null && gecko.isOpened()) {
+                    currentUrl = safeUrl;
+                    currentTitle = "";
+                    gecko.loadUri(safeUrl);
+                    return;
+                }
                 currentUrl = safeUrl;
                 applySiteWebSettings(webView, safeUrl);
                 webView.loadUrl(safeUrl);
@@ -2659,6 +2897,11 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null && gecko.isOpened()) {
+                    if (!setNativeShellGeckoCanaryEnabledInternal(
+                            false, false, "Đã chuyển lại WebView để đổi tab.")) return;
+                }
                 nativeShellPageGeneration++;
                 // A single WebView cannot keep the outgoing document alive after a tab switch.
                 clearBrowserMediaSession();
@@ -2804,6 +3047,11 @@ public final class EmbeddedBrowserManager {
 
     private void saveNativeShellTabStateInternal(String tabId) {
         if (tabId == null || tabId.trim().isEmpty() || webView == null) return;
+        if (geckoViewEngine != null && geckoViewEngine.isOpened()) {
+            // The hidden WebView is intentionally stale while the Gecko canary owns the page.
+            nativeShellTabStates.remove(tabId.trim());
+            return;
+        }
         String safeTabId = tabId.trim();
         try {
             Bundle saved = new Bundle();
@@ -2856,12 +3104,15 @@ public final class EmbeddedBrowserManager {
         "(function(expectedUrl){try{if(location.href!==expectedUrl)return 'stale';var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})";
 
     private boolean isCurrentTranslationRequest(long generation, String expectedUrl) {
-        return webView != null
+        GeckoViewEngine gecko = geckoViewEngine;
+        String liveUrl = gecko != null && gecko.isOpened()
+            ? gecko.getCurrentUrl() : (webView != null ? webView.getUrl() : null);
+        return (webView != null || (gecko != null && gecko.isOpened()))
             && (nativeShellBrowserActive || isVisible)
             && nativeShellPageGeneration == generation
             && expectedUrl != null
             && !expectedUrl.isEmpty()
-            && expectedUrl.equals(webView.getUrl());
+            && expectedUrl.equals(liveUrl);
     }
 
     /** Translate the current page, optionally requiring a URL captured by the caller. */
@@ -2873,14 +3124,17 @@ public final class EmbeddedBrowserManager {
     public void translateNativeShellPage(String requestedUrl, Consumer<String> callback) {
         mainHandler.post(() -> {
             final WebView activeView = webView;
+            final GeckoViewEngine activeGecko = geckoViewEngine;
             final long requestGeneration = nativeShellPageGeneration;
-            final String actualUrl = activeView != null ? activeView.getUrl() : null;
+            final String actualUrl = activeGecko != null && activeGecko.isOpened()
+                ? activeGecko.getCurrentUrl() : (activeView != null ? activeView.getUrl() : null);
             if (requestedUrl != null && !requestedUrl.equals(actualUrl)) {
                 if (callback != null) callback.accept("Trang đã điều hướng; đã hủy bản dịch của trang cũ.");
                 return;
             }
             final String expectedUrl = requestedUrl != null ? requestedUrl : actualUrl;
-            if (activeView == null || !(nativeShellBrowserActive || isVisible) || expectedUrl == null
+            if ((activeView == null && (activeGecko == null || !activeGecko.isOpened()))
+                || !(nativeShellBrowserActive || isVisible) || expectedUrl == null
                 || expectedUrl.trim().isEmpty() || "about:blank".equals(expectedUrl)) {
                 if (callback != null) callback.accept("Hãy mở trang web trước khi dịch.");
                 return;
@@ -3051,7 +3305,9 @@ public final class EmbeddedBrowserManager {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
                 nativeShellPageGeneration++;
-                webView.reload();
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null && gecko.isOpened()) gecko.reload();
+                else webView.reload();
             } catch (Throwable ignored) { }
         });
     }
@@ -3060,7 +3316,13 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             if (nativeShellBrowserActive && webView != null) {
                 try {
-                    if (webView.canGoForward()) {
+                    GeckoViewEngine gecko = geckoViewEngine;
+                    if (gecko != null && gecko.isOpened()) {
+                        if (gecko.canGoForward()) {
+                            nativeShellPageGeneration++;
+                            gecko.goForward();
+                        }
+                    } else if (webView.canGoForward()) {
                         nativeShellPageGeneration++;
                         webView.goForward();
                     }
@@ -3128,6 +3390,10 @@ public final class EmbeddedBrowserManager {
     public void hideForSystemBack(Activity activity) {
         Runnable hideTask = () -> {
             try {
+                if (geckoViewEngine != null) {
+                    setNativeShellGeckoCanaryEnabledInternal(false, true,
+                        "Đã đóng phiên GeckoView thử nghiệm.");
+                }
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
                 nativeShellPageGeneration++;
                 if (nativeShellBrowserActive) {
@@ -3182,6 +3448,18 @@ public final class EmbeddedBrowserManager {
             mainHandler.post(this::exitCustomViewInternal);
             return true;
         }
+        GeckoViewEngine gecko = geckoViewEngine;
+        if (gecko != null && gecko.isOpened()) {
+            boolean can = nativeShellBrowserActive && gecko.canGoBack();
+            if (can) mainHandler.post(() -> {
+                GeckoViewEngine current = geckoViewEngine;
+                if (current == gecko && current.canGoBack()) {
+                    nativeShellPageGeneration++;
+                    current.goBack();
+                }
+            });
+            return can;
+        }
         WebView wv = this.webView;
         // The parallel Native Shell browser is attached to the same manager but
         // does not use the legacy docked-browser visibility flag.
@@ -3206,6 +3484,14 @@ public final class EmbeddedBrowserManager {
     public void goForward() {
         mainHandler.post(() -> {
             try {
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null && gecko.isOpened()) {
+                    if (gecko.canGoForward()) {
+                        nativeShellPageGeneration++;
+                        gecko.goForward();
+                    }
+                    return;
+                }
                 if (webView != null && webView.canGoForward()) {
                     nativeShellPageGeneration++;
                     webView.goForward();
@@ -3218,6 +3504,16 @@ public final class EmbeddedBrowserManager {
     public void stopLoading() {
         mainHandler.post(() -> {
             try {
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null && gecko.isOpened()) {
+                    gecko.stopLoading();
+                    NativeShellBrowserListener listener = nativeShellBrowserListener;
+                    if (listener != null && nativeShellBrowserActive) {
+                        listener.onBrowserStateChanged(currentUrl, currentTitle, 100,
+                            gecko.canGoBack(), gecko.canGoForward());
+                    }
+                    return;
+                }
                 if (webView != null) {
                     webView.stopLoading();
                     // Publish a settled state so the address-bar control returns
@@ -3244,6 +3540,11 @@ public final class EmbeddedBrowserManager {
     public void reload() {
         mainHandler.post(() -> {
             try {
+                GeckoViewEngine gecko = geckoViewEngine;
+                if (gecko != null && gecko.isOpened()) {
+                    gecko.reload();
+                    return;
+                }
                 if (webView != null) {
                     setVisibilityInternal(true);
                     if (currentUrl != null && !currentUrl.isEmpty() && "about:blank".equals(webView.getUrl())) {
@@ -3400,6 +3701,12 @@ public final class EmbeddedBrowserManager {
 
     private void destroyInternal() {
         try {
+            GeckoViewEngine gecko = geckoViewEngine;
+            if (gecko != null) {
+                gecko.setNavigationListener(null);
+                gecko.close();
+                geckoViewEngine = null;
+            }
             // No callback from the destroyed WebView may update a newly attached host.
             nativeShellPageGeneration++;
             isVisible = false;
