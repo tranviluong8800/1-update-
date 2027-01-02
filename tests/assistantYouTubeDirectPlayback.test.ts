@@ -17,23 +17,23 @@ assert.ok(
     intentEngine.includes("openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube)"),
   'Direct song commands and requests for songs on YouTube must open the exact YouTube target.'
 );
-const directSongMatcherLine = intentEngine.split('\\n').find((line) => line.includes('const directSongCommand ='));
-const directSongRegexLiteral = directSongMatcherLine?.match(/=\\s*(\\/.*\\/)\\.test\\(lower\\);/)?.[1];
-assert.ok(directSongRegexLiteral, 'A direct song command matcher must be present.');
-const directSongRegexEnd = directSongRegexLiteral.lastIndexOf('/');
-const directSongMatcher = new RegExp(directSongRegexLiteral.slice(1, directSongRegexEnd));
+const directSongMatcherSource = String.raw\`const directSongCommand = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/.test(lower);\`;
+assert.ok(
+  intentEngine.includes(directSongMatcherSource),
+  'The normal song-command matcher must use real whitespace regex tokens.'
+);
+const directSongMatcher = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/;
 assert.ok(
   directSongMatcher.test('mo bai tham thoat') && directSongMatcher.test('mo bai hat tham thoat'),
   'Natural commands such as "mở bài Thấm Thoát" must match without saying YouTube.'
 );
 
-const aiFallbackSongLine = assistant.split('\\n').find(
-  (line) => line.includes('/^(?:hay') && line.includes('lowerClean')
+const aiFallbackMatcherSource = String.raw\`/^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/.test(lowerClean)\`;
+assert.ok(
+  assistant.includes(aiFallbackMatcherSource),
+  'The AI fallback must use the same natural song-command matcher.'
 );
-const aiFallbackRegexLiteral = aiFallbackSongLine?.match(/(\\/\\^.*\\/)\\.test\\(lowerClean\\)/)?.[1];
-assert.ok(aiFallbackRegexLiteral, 'The AI fallback must also recognize direct song commands.');
-const aiFallbackRegexEnd = aiFallbackRegexLiteral.lastIndexOf('/');
-const aiFallbackSongMatcher = new RegExp(aiFallbackRegexLiteral.slice(1, aiFallbackRegexEnd));
+const aiFallbackSongMatcher = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/;
 assert.ok(
   aiFallbackSongMatcher.test('mo bai tham thoat'),
   'The AI fallback must route the same natural song command to YouTube.'
@@ -91,8 +91,10 @@ assert.ok(
   'The system-owned voice session must launch the exact YouTube watch target while the phone remains locked.'
 );
 
+const explicitYouTubeTargetAt = voiceSession.indexOf('youtubeIntent.setComponent(youtubeTarget);');
+const startVoiceActivityAt = voiceSession.indexOf('startVoiceActivity(youtubeIntent);', explicitYouTubeTargetAt);
 assert.ok(
-  /youtubeIntent\\.setComponent\\(youtubeTarget\\);\\s*startVoiceActivity\\(youtubeIntent\\)/.test(voiceSession),
+  explicitYouTubeTargetAt >= 0 && startVoiceActivityAt > explicitYouTubeTargetAt,
   'The YouTube activity must be made explicit before startVoiceActivity adds CATEGORY_VOICE.'
 );
 
