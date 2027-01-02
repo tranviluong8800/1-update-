@@ -1832,6 +1832,19 @@ export const AssistantMiniBrowser = forwardRef<
   const handleGoHome = useCallback(() => {
     const tab = activeTabRef.current;
     if (!tab) return;
+
+    // Home is an explicit navigation away from the current document. In
+    // particular, never leave a hidden YouTube document holding the native
+    // WebView media lease after the React address bar has returned to Home.
+    voiceSuppressResultRef.current = true;
+    try { window.dispatchEvent(new Event('vl:pause-external-media')); } catch { /* Ignore. */ }
+    if (useNativeWv) {
+      lastOpenedUrlKeyRef.current = '';
+      lastSyncedBoundsRef.current = '';
+      nativeCloseEmbeddedBrowser();
+      nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+    }
+
     setShowHistory(false);
     setNativeAlert(null);
     setCompactChrome(false);
@@ -1851,7 +1864,7 @@ export const AssistantMiniBrowser = forwardRef<
       label: 'Tab mới',
       ...nav,
     }));
-  }, [pushSnapshot, updateTab]);
+  }, [pushSnapshot, updateTab, useNativeWv]);
 
   const openSpeedDialForm = useCallback(() => {
     const current = activeTabRef.current;
