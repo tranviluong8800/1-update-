@@ -30,8 +30,10 @@ assert.ok(native.includes('dispatchBrowserEdgeBack();'),
 assert.ok(native.includes('deliberateHorizontalSwipe && withinSafeGestureArea && !browserFullscreenMode'),
   'App-tab swipes must remain available away from the reserved browser Back edge.');
 assert.ok(activity.includes('installBrowserBackRouting()')
-  && activity.includes('browser.isBrowserSurfaceVisible() && browser.goBackSyncState()'),
-  'Android system Back must navigate visible native WebView history before the Capacitor Back handler.');
+  && activity.includes('if (browser.isBrowserSurfaceVisible())')
+  && activity.includes('if (browser.goBackSyncState()) return;')
+  && activity.includes('vl-native-browser-system-back'),
+  'Android system Back must navigate native history, then dispatch React browser history and remain consumed.');
 assert.ok(!activity.includes('new AlertDialog.Builder')
   && !activity.includes('vl-native-web-close-request'),
   'System Back must no longer ask to close the browser or close it before checking page history.');
