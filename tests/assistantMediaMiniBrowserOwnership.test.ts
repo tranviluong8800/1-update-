@@ -40,9 +40,11 @@ assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media request
 assert.ok(mini.includes("window.addEventListener('vl-native-web-close-request', closeFromSystemBack)")
   && mini.includes('onClose();') && !mini.includes("updateTab(tab.id, (prev) => ({ ...prev, pageUrl: null, videoId: null }))"),
   'Confirmed system Back must close the React browser surface without discarding its current URL/history.');
-assert.ok(mainActivity.includes('browser.isBrowserSurfaceVisible() && browser.goBackSyncState()')
+assert.ok(mainActivity.includes('if (browser.isBrowserSurfaceVisible())')
+  && mainActivity.includes('if (browser.goBackSyncState()) return;')
+  && mainActivity.includes('vl-native-browser-system-back')
   && !mainActivity.includes('browser.hideForSystemBack(MainActivity.this);'),
-  'Android Back must navigate the visible native WebView history instead of closing its browser surface.');
+  'Android Back must navigate native then React Web history and never close the visible browser surface.');
 assert.ok(nativeBrowser.includes('public boolean goBackSyncState()')
   && nativeBrowser.includes('webView.goBack();'),
   'The shared native WebView owner must perform actual previous-page navigation.');
