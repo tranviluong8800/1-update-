@@ -1,6 +1,7 @@
 package com.viluong.ai.business;
 
 import android.content.Context;
+import android.net.Uri;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -64,6 +65,9 @@ public final class GeckoViewEngine {
     // are not lost because of delegate callback ordering.
     private volatile MediaSession featuresForSession;
     private volatile long latestMediaFeatures = MediaSession.Feature.NONE;
+    private volatile WebExtension.Port youtubeMediaPort;
+    private volatile boolean youtubeHasNext;
+    private volatile boolean youtubeHasPrevious;
     private boolean opened;
 
     public GeckoViewEngine(Context context) {
@@ -202,7 +206,21 @@ public final class GeckoViewEngine {
                             if (!MEDIA_NATIVE_APP.equals(nativeApp)
                                     || !(message instanceof JSONObject)) return null;
                             JSONObject json = (JSONObject) message;
-                            if (!"vlMediaCandidate".equals(json.optString("type", ""))) return null;
+                            String messageType = json.optString("type", "");
+                            if ("vlYoutubeCapabilities".equals(messageType)) {
+                                if (sender == null || !sender.isTopLevel()
+                                        || sender.session != session || !isYouTubeUrl(sender.url)) {
+                                    return null;
+                                }
+                                youtubeHasNext = json.optBoolean("hasNext", false);
+                                youtubeHasPrevious = json.optBoolean("hasPrevious", false);
+                                publishBrowserMediaState(activeMediaSession != null
+                                    && activeMediaSession.isActive());
+                                Log.i(TAG, "YouTube playlist controls: next=" + youtubeHasNext
+                                    + " previous=" + youtubeHasPrevious);
+                                return null;
+                            }
+                            if (!"vlMediaCandidate".equals(messageType)) return null;
 
                             String mediaType = json.optString("mediaType", "").trim();
                             String url = json.optString("url", "").trim();
@@ -222,6 +240,33 @@ public final class GeckoViewEngine {
                             }
                             return null;
                         }
+
+                        @Override
+                        public void onConnect(WebExtension.Port port) {
+                            if (port == null || !MEDIA_NATIVE_APP.equals(port.name)
+                                    || port.sender == null || !port.sender.isTopLevel()
+                                    || port.sender.session != session || !isYouTubeUrl(port.sender.url)) {
+                                if (port != null) port.disconnect();
+                                return;
+                            }
+                            WebExtension.Port previous = youtubeMediaPort;
+                            if (previous != null && previous != port) previous.disconnect();
+                            youtubeMediaPort = port;
+                            port.setDelegate(new WebExtension.PortDelegate() {
+                                @Override
+                                public void onDisconnect(WebExtension.Port disconnectedPort) {
+                                    if (youtubeMediaPort == disconnectedPort) {
+                                        youtubeMediaPort = null;
+                                        youtubeHasNext = false;
+                                        youtubeHasPrevious = false;
+                                        if (activeMediaSession != null && activeMediaSession.isActive()) {
+                                            publishBrowserMediaState(true);
+                                        }
+                                    }
+                                }
+                            });
+                            Log.i(TAG, "YouTube media control channel connected");
+                        }
                     },
                     MEDIA_NATIVE_APP
                 );
@@ -232,6 +277,34 @@ public final class GeckoViewEngine {
     private static boolean isHttpUrl(String value) {
         return value != null
             && (value.startsWith("https://") || value.startsWith("http://"));
+    }
+
+    private static boolean isYouTubeUrl(String value) {
+        if (!isHttpUrl(value)) return false;
+        try {
+            String host = Uri.parse(value).getHost();
+            return host != null && (host.equalsIgnoreCase("youtube.com")
+                || host.toLowerCase(java.util.Locale.ROOT).endsWith(".youtube.com"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean sendYouTubeTrackAction(String action) {
+        WebExtension.Port port = youtubeMediaPort;
+        if (port == null || !("next".equals(action) ? youtubeHasNext : youtubeHasPrevious)) {
+            return false;
+        }
+        try {
+            JSONObject command = new JSONObject();
+            command.put("type", "vlYoutubeTrackAction");
+            command.put("action", "next".equals(action) ? "next" : "previous");
+            port.postMessage(command);
+            return true;
+        } catch (Exception error) {
+            Log.w(TAG, "Could not send YouTube track command: " + action, error);
+            return false;
+        }
     }
 
     /** Load only a caller-validated HTTP(S) URL. */
@@ -247,7 +320,8 @@ public final class GeckoViewEngine {
         AiForegroundService.updateBrowserMediaSessionState(
             appContext, active, mediaPlaying, false, false,
             mediaTitle, mediaArtist, mediaPositionMs, mediaDurationMs,
-            supportsNextTrack(), supportsPreviousTrack()
+            supportsNextTrack() || youtubeHasNext,
+            supportsPreviousTrack() || youtubeHasPrevious
         );
     }
 
@@ -260,11 +334,19 @@ public final class GeckoViewEngine {
         // commands here. Never leak an unsupported Gecko action to a stale WebView session.
         switch (command) {
             case "next":
-                if (engine.supportsNextTrack()) engine.activeMediaSession.nextTrack();
+                if (engine.supportsNextTrack()) {
+                    engine.activeMediaSession.nextTrack();
+                } else {
+                    engine.sendYouTubeTrackAction("next");
+                }
                 return true;
             case "prev":
             case "previous":
-                if (engine.supportsPreviousTrack()) engine.activeMediaSession.previousTrack();
+                if (engine.supportsPreviousTrack()) {
+                    engine.activeMediaSession.previousTrack();
+                } else {
+                    engine.sendYouTubeTrackAction("previous");
+                }
                 return true;
             case "play": engine.activeMediaSession.play(); return true;
             case "pause": engine.activeMediaSession.pause(); return true;
@@ -286,6 +368,13 @@ public final class GeckoViewEngine {
         if (opened) {
             session.close();
             opened = false;
+        }
+        WebExtension.Port port = youtubeMediaPort;
+        youtubeMediaPort = null;
+        youtubeHasNext = false;
+        youtubeHasPrevious = false;
+        if (port != null) {
+            try { port.disconnect(); } catch (Throwable ignored) { }
         }
         if (activeEngine == this) {
             activeEngine = null;
