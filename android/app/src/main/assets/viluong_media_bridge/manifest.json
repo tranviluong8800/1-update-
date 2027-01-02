@@ -1,13 +1,13 @@
 {
   "manifest_version": 2,
   "name": "Vĩ Lương Media Source Detector",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "media-bridge@viluong.business"
     }
   },
-  "description": "Detects playable HTTP media candidates and reports them to the Android host.",
+  "description": "Detects media sources and bridges YouTube playlist controls to the Android host.",
   "content_scripts": [
     {
       "matches": [
