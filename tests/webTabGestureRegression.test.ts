@@ -118,7 +118,7 @@ assert.match(miniBrowser, /Never turn an empty browser history into an app-close
 assert.doesNotMatch(miniBrowser, /Không còn trang trước\. Vuốt cạnh trái lần nữa để thoát trình duyệt/,
   'A second edge swipe must not close the browser or app.');
 assert.match(manifest, /enableOnBackInvokedCallback="true"/, 'Android predictive Back callbacks must be enabled for the app Activity.');
-assert.match(browser, /System edge-Back is handled separately by MainActivity|System edge-Back is routed through the shared browser history path/,
-  'Native toolbar and system Back now share the browser history route.');
+assert.match(browser, /This method serves both the visible toolbar arrow and Android system Back/,
+  'Native toolbar and Android system Back share the same WebView history route.');
 
 console.log('Web tab Back routing and left-edge gesture regression contract passed.');
