@@ -60,6 +60,18 @@ assert.ok(recovery.includes('scheduleAudioRecoveryAfterWorkerExit(audioRecoveryD
 assert.ok(recovery.includes('AUDIO_RECOVERY_MAX_DELAY_MS'),
   'Repeated recoverable errors must use bounded backoff instead of a tight restart loop.');
 
+const zeroReadStart = service.indexOf('} else if (read == 0) {');
+const negativeReadStart = service.indexOf('} else if (read < 0) {', zeroReadStart);
+assert.ok(zeroReadStart >= 0 && negativeReadStart > zeroReadStart,
+  'AudioRecord read result handling must preserve distinct zero and negative error paths.');
+const zeroReadBranch = service.slice(zeroReadStart, negativeReadStart);
+assert.ok(zeroReadBranch.includes('audioRecordZeroReadCount++'),
+  'Transient zero-length reads must remain observable in diagnostics.');
+assert.ok(!zeroReadBranch.includes('recoverAudioRecordEngine('),
+  'A zero-length read must not close/reopen the microphone; keep the same recorder alive.');
+assert.ok(zeroReadBranch.includes('Thread.sleep(100)'),
+  'The zero-read path must yield briefly without cycling the recorder.');
+
 const schedulerStart = service.indexOf('private void scheduleAudioRecoveryAfterWorkerExit');
 const schedulerEnd = service.indexOf('private static void releaseAudioRecordSafely', schedulerStart);
 const scheduler = service.slice(schedulerStart, schedulerEnd);
