@@ -1186,8 +1186,26 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean video, String title, String artist, long positionMs, long durationMs,
         String artworkUrl
     ) {
-        updateMediaSessionState(context, active, playing, buffering, video, title, artist,
+        updateBrowserMediaSessionState(context, active, playing, buffering, video, title, artist,
             positionMs, durationMs, false, false, artworkUrl);
+    }
+
+    public static void updateBrowserMediaSessionState(
+        Context context, boolean active, boolean playing, boolean buffering,
+        boolean video, String title, String artist, long positionMs, long durationMs,
+        boolean hasNext, boolean hasPrevious
+    ) {
+        updateBrowserMediaSessionState(context, active, playing, buffering, video, title, artist,
+            positionMs, durationMs, hasNext, hasPrevious, "");
+    }
+
+    public static void updateBrowserMediaSessionState(
+        Context context, boolean active, boolean playing, boolean buffering,
+        boolean video, String title, String artist, long positionMs, long durationMs,
+        boolean hasNext, boolean hasPrevious, String artworkUrl
+    ) {
+        updateMediaSessionState(context, active, playing, buffering, video, title, artist,
+            positionMs, durationMs, hasNext, hasPrevious, artworkUrl);
         mediaBrowser = active;
     }
 
@@ -1503,7 +1521,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
     // Browser media is controlled natively: the app's web layer may be asleep in the background.
     private static void dispatchTransport(String action, long positionMs) {
         if (mediaBrowser) {
-            EmbeddedBrowserManager.getInstance().handleMediaSessionAction(action, positionMs);
+            if (!GeckoViewEngine.handleMediaSessionAction(action, positionMs)) {
+                EmbeddedBrowserManager.getInstance().handleMediaSessionAction(action, positionMs);
+            }
         } else if ("seek".equals(action)) {
             ViLuongBridgePlugin.emitMediaSessionAction(action, positionMs);
         } else {
