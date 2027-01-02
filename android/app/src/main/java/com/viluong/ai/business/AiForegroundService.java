@@ -2097,6 +2097,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     short[] buf = new short[1600];
                     int hotFrames = 0;
                     int zeroReadStreak = 0;
+                    boolean musicGated = false;
 
                     while (monitoringAudio && !Thread.currentThread().isInterrupted()) {
                         boolean currentLocked = isDeviceLocked();
@@ -2112,6 +2113,20 @@ public class AiForegroundService extends Service implements SensorEventListener 
                         if (read > 0) {
                             zeroReadStreak = 0;
                             audioRecordReadSuccessCount++;
+                            // Ignore speaker music so it cannot trigger the wake-word detector.
+                            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                            if (am != null && am.isMusicActive()) {
+                                if (!musicGated && kwsReady) kwsEngine.reset();
+                                musicGated = true;
+                                hotFrames = 0;
+                                continue;
+                            }
+                            musicGated = false;
+                            // Boost quiet speech without clipping before the VAD/KWS stages.
+                            int peak = 1;
+                            for (int i = 0; i < read; i++) peak = Math.max(peak, Math.abs((int) buf[i]));
+                            float gain = Math.max(1f, Math.min(3f, 24000f / peak));
+                            for (int i = 0; i < read; i++) buf[i] = (short) (buf[i] * gain);
                             double sumSq = 0;
                             for (int i = 0; i < read; i++) {
                                 sumSq += buf[i] * buf[i];
