@@ -5549,62 +5549,98 @@ export default function App() {
   };
 
   const handleCreateOrderFromProactiveSuggestion = (sug: ProactiveNotifSuggestion) => {
-    // Close the native overlay only when the payment/deposit alert's create action is tapped.
-    // This leaves all normal assistant wake/listening entry points untouched.
-    nativeDismissFloatingBubble();
-    setActiveNativeBubbleSession(null);
-
-    if (sug.group === 'bank_transfer') {
-      const match = matchOpenOrdersForTransfer(ordersRef.current, {
-        customerName: sug.extracted.customerName || sug.sender,
-        phone: sug.extracted.phone,
-        productName: sug.extracted.productName,
+    // Native and in-app suggestion actions can arrive with older persisted payloads.
+    // Validate and normalize them before touching navigation or order-form state.
+    if (!sug || typeof sug !== 'object' || !String(sug.id || '').trim()) {
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Không mở được đơn hàng',
+        message: 'Gợi ý này thiếu mã nhận dạng. Anh mở Lịch sử và thử lại.',
       });
-      if (match.status === 'matched') {
-        showCapsuleNotice({
-          severity: 'warning',
-          title: 'Tìm thấy đơn hàng còn công nợ',
-          message: `Khách ${match.order.customerName} có đơn #${match.order.orderCode} còn nợ ${formatVND(match.order.remainingAmount)}. Chưa tạo đơn mới và chưa ghi nhận khoản chuyển. Hãy mở đúng đơn để đối chiếu giao dịch.`,
-          details: `Khớp theo ${match.matchedBy === 'phone' ? 'số điện thoại' : 'tên khách'}. Mã đơn: ${match.order.orderCode}.`,
-        });
-        handleDeferProactiveSuggestion(sug.id);
-        return;
-      }
-      if (match.status === 'ambiguous') {
-        showCapsuleNotice({
-          severity: 'warning',
-          title: 'Cần chọn đúng đơn hàng',
-          message: `Tìm thấy ${match.candidates.length} đơn còn công nợ của khách ${sug.extracted.customerName || sug.sender}. Chưa tạo đơn mới và chưa ghi nhận khoản chuyển để tránh ghép nhầm.`,
-          details: match.candidates.map((order) => `#${order.orderCode}: còn nợ ${formatVND(order.remainingAmount)} — ${order.productName}`).join('\n'),
-        });
-        handleDeferProactiveSuggestion(sug.id);
-        return;
-      }
+      return;
     }
-    clearProactiveVoiceSession(sug.id);
-    const nextList = proactiveSuggestionsRef.current.map((s) =>
-      s.id === sug.id ? { ...s, status: 'ordered' as const } : s
-    );
-    proactiveSuggestionsRef.current = nextList;
-    setProactiveSuggestions(nextList);
-    setActiveProactiveBanner((cur) => (cur?.id === sug.id ? null : cur));
-    setViewingProactiveOriginal((cur) => (cur?.id === sug.id ? null : cur));
 
-    setOrderPrefill({
-      customerName: sug.extracted.customerName || '',
-      phone: sug.extracted.phone || '',
-      productName: sug.extracted.productName || '',
-      depositAmount:
-        sug.group === 'bank_transfer'
-          ? (sug.extracted.totalReceivedAmount || sug.extracted.amount || undefined)
+    try {
+      const extracted: ProactiveNotifSuggestion['extracted'] =
+        sug.extracted && typeof sug.extracted === 'object'
+          ? sug.extracted
+          : { notes: '' };
+      const customerName = normalizeVietnamesePersonName(String(extracted.customerName || sug.sender || '').trim());
+      const phone = String(extracted.phone || '').trim();
+      const productName = String(extracted.productName || '').trim();
+      const rawAmount = Number(extracted.totalReceivedAmount || extracted.amount || 0);
+      const depositAmount = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : undefined;
+      const deliveryDateRaw = String(extracted.deliveryDate || '').trim();
+      // Date inputs only accept YYYY-MM-DD. Do not feed natural-language dates such as "thứ 2".
+      const deliveryDate = /^\d{4}-\d{2}-\d{2}$/.test(deliveryDateRaw)
+        ? deliveryDateRaw
+        : undefined;
+
+      if (sug.group === 'bank_transfer') {
+        const match = matchOpenOrdersForTransfer(ordersRef.current, {
+          customerName: customerName || sug.sender,
+          phone,
+          productName,
+        });
+        if (match.status === 'matched') {
+          showCapsuleNotice({
+            severity: 'warning',
+            title: 'Tìm thấy đơn hàng còn công nợ',
+            message: `Khách ${match.order.customerName} có đơn #${match.order.orderCode} còn nợ ${formatVND(match.order.remainingAmount)}. Chưa tạo đơn mới và chưa ghi nhận khoản chuyển. Hãy mở đúng đơn để đối chiếu giao dịch.`,
+            details: `Khớp theo ${match.matchedBy === 'phone' ? 'số điện thoại' : 'tên khách'}. Mã đơn: ${match.order.orderCode}.`,
+          });
+          handleDeferProactiveSuggestion(sug.id);
+          return;
+        }
+        if (match.status === 'ambiguous') {
+          showCapsuleNotice({
+            severity: 'warning',
+            title: 'Cần chọn đúng đơn hàng',
+            message: `Tìm thấy ${match.candidates.length} đơn còn công nợ của khách ${customerName || sug.sender}. Chưa tạo đơn mới và chưa ghi nhận khoản chuyển để tránh ghép nhầm.`,
+            details: match.candidates.map((order) => `#${order.orderCode}: còn nợ ${formatVND(order.remainingAmount)} — ${order.productName}`).join('\\n'),
+          });
+          handleDeferProactiveSuggestion(sug.id);
+          return;
+        }
+      }
+
+      // Always open the actual "Tạo đơn" section. The tab may have been left on
+      // Customers or Inventory when the notification bubble was tapped.
+      setSalesSection('create');
+      setOrderPrefill({
+        customerName,
+        phone,
+        productName,
+        depositAmount: sug.group === 'bank_transfer' || sug.group === 'deposit_debt'
+          ? depositAmount
           : undefined,
-      depositMethod: sug.group === 'bank_transfer' ? 'transfer' : undefined,
-      bankName: sug.extracted.bankName,
-      deliveryDate: sug.extracted.deliveryDate,
-      notes: sug.extracted.notes,
-      autoFillNotice: `Gợi ý từ thông báo ${sug.appName} — anh kiểm tra lại trước khi xác nhận lưu đơn.`,
-    });
-    handleSelectTab('orders');
+        depositMethod: sug.group === 'bank_transfer' ? 'transfer' : undefined,
+        bankName: String(extracted.bankName || '').trim() || undefined,
+        deliveryDate,
+        notes: String(extracted.notes || sug.rawMessage || '').trim(),
+        autoFillNotice: `Gợi ý từ thông báo ${String(sug.appName || 'ứng dụng')} — anh kiểm tra lại thông tin trước khi lưu đơn.`,
+      });
+
+      clearProactiveVoiceSession(sug.id);
+      const nextList = proactiveSuggestionsRef.current.map((item) =>
+        item.id === sug.id ? { ...item, status: 'ordered' as const } : item
+      );
+      proactiveSuggestionsRef.current = nextList;
+      setProactiveSuggestions(nextList);
+      setActiveProactiveBanner((current) => (current?.id === sug.id ? null : current));
+      setViewingProactiveOriginal((current) => (current?.id === sug.id ? null : current));
+
+      nativeDismissFloatingBubble();
+      setActiveNativeBubbleSession(null);
+      handleSelectTab('orders');
+    } catch (error) {
+      console.error('[VĨ LƯƠNG] Không mở được biểu mẫu tạo đơn từ gợi ý:', error);
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Không mở được biểu mẫu tạo đơn',
+        message: error instanceof Error ? error.message : 'Có lỗi khi chuyển thông tin gợi ý sang tab Bán hàng. Dữ liệu gợi ý vẫn được giữ trong Lịch sử.',
+      });
+    }
   };
 
   const handleSaveCustomerReminderFromSuggestion = (sug: ProactiveNotifSuggestion) => {
