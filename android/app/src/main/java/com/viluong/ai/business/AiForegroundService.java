@@ -384,6 +384,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             if (audioRecordDisabled && assistantMasterEnabled && wakeWordMasterEnabled && !micManuallyPaused) {
                 audioRecordDisabled = false;
                 audioRecordHealthy = false;
+                forceNoiseGateFallbackAfterUncleanExit = true;
                 lastAudioRecordError = "Đang tự khôi phục mic nền sau lỗi AudioRecord trước đó.";
                 prefs.edit()
                     .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
