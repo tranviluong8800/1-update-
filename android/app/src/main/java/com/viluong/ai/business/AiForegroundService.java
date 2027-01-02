@@ -2200,7 +2200,6 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
                     short[] buf = new short[1600];
                     int hotFrames = 0;
-                    int zeroReadStreak = 0;
                     boolean musicGated = false;
 
                     while (monitoringAudio && !Thread.currentThread().isInterrupted()) {
@@ -2291,13 +2290,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
                                 }
                             }
                         } else if (read == 0) {
+                            // Some OEM audio drivers (notably during long screen-off idle)
+                            // can temporarily return 0 from a blocking read. This is NOT
+                            // proof that the AudioRecord is dead. Keep the same recorder
+                            // open and yield briefly; only a negative ERROR_* code or an
+                            // exception is allowed to enter the controlled reopen path.
                             audioRecordZeroReadCount++;
-                            zeroReadStreak++;
-                            if (zeroReadStreak >= 50) {
-                                recoverAudioRecordEngine("AudioRecord liên tục trả về 0 trong khoảng 1 giây.");
-                                break;
-                            }
-                            try { Thread.sleep(20); } catch (InterruptedException interrupted) { break; }
+                            try { Thread.sleep(100); } catch (InterruptedException interrupted) { break; }
                         } else if (read < 0) {
                             audioRecordReadErrorCount++;
                             recoverAudioRecordEngine("Lỗi đọc luồng AudioRecord (code=" + read + ").");
