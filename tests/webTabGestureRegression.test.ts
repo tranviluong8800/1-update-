@@ -23,8 +23,12 @@ assert.match(browser, /Math\.abs\(dx\) >= 96f \* density\s*&& Math\.abs\(dx\) > 
 assert.match(browser, /final float edgeZone = 76f \* density/, 'The left safe rail remains reserved for browser Back.');
 assert.match(browser, /final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard\s*&& tabSwipeStartX <= width - edgeGuard/,
   'Native WebView tab swipes must work across the content width outside Android system edges.');
-assert.match(browser, /if \(leftSafeRail && dx > 0f\)/, 'A left-edge rightward swipe must remain browser Back.');
-assert.match(browser, /else if \(tabSwipeStartX >= edgeGuard && !browserFullscreenMode\)/, 'Native WebView must not switch app tabs while browser fullscreen is active.');
+assert.match(browser, /Math\.round\(40f \* getResources\(\)\.getDisplayMetrics\(\)\.density\)/,
+  'Native WebView must reserve enough of the true left edge for Android to deliver browser Back.');
+assert.match(browser, /deliberateHorizontalSwipe && leftSafeRail && dx > 0f && !browserFullscreenMode/,
+  'A rightward swipe from the true left edge must route to browser history before the safe-area check.');
+assert.match(browser, /else if \(deliberateHorizontalSwipe && withinSafeGestureArea && !browserFullscreenMode\)/,
+  'Only horizontal swipes outside the reserved Back rail may switch app tabs.');
 assert.match(browser, /dispatchBrowserEdgeBack\(\)/, 'Native browser must send safe-edge Back gestures to React.');
 assert.match(browser, /dispatchAppTabSwipe\(dx\)/, 'Native WebView must forward horizontal swipes to the existing app-tab router.');
 assert.match(browser, /dispatchBrowserVerticalSwipe\(dy < 0f \? "up" : "down"\)/,
@@ -98,21 +102,23 @@ assert.equal(
 );
 assert.match(miniBrowser, /extractBrowserSearchQueryFromUrl\(payload\.url\)/, 'Native page navigation must refresh the query used for product-control visibility.');
 
-assert.match(activity, /installBrowserBackConfirmation/, 'MainActivity must install AndroidX Back dispatcher handling.');
-assert.match(activity, /new AlertDialog\.Builder\(MainActivity\.this\)/, 'System Back on Web must ask before closing.');
-assert.match(activity, /setPositiveButton\("Đóng trình duyệt"/, 'Confirmation must expose close-browser action.');
-assert.match(activity, /setNegativeButton\("Ở lại"/, 'Confirmation must allow staying on the page.');
-assert.match(browser, /isBrowserSurfaceVisible\(\)/, 'Confirmation must only appear while browser is visible.');
-assert.match(browser, /hideForSystemBack\(Activity activity\)/, 'Confirmed Back must synchronously hide browser without destroying its saved page.');
-assert.match(activity, /vl-native-web-close-request/, 'MainActivity must notify the React Web tab after confirmation.');
-assert.match(miniBrowser, /vl-native-web-close-request/, 'React Web tab must handle native close event.');
-assert.match(miniBrowser, /onClose\(\);/, 'Confirmed close must dismiss the React browser surface and return to Web content.');
-assert.doesNotMatch(miniBrowser, /pageUrl: null, videoId: null/, 'Closing the browser must preserve the current tab URL and history for reopening.');
-assert.doesNotMatch(activity, /goBackSyncState\(\)\) \{\s*return;/, 'System Back must not navigate browser history instead of asking to close.');
-
-
+assert.match(activity, /installBrowserBackRouting/, 'MainActivity must install AndroidX Back routing.');
+assert.match(activity, /browser\.isBrowserSurfaceVisible\(\) && browser\.goBackSyncState\(\)/,
+  'System Back on a visible embedded page must navigate native WebView history first.');
+assert.doesNotMatch(activity, /new AlertDialog\.Builder/,
+  'System Back must not ask to close the browser before checking its history.');
+assert.match(browser, /isBrowserSurfaceVisible\(\)/, 'Native browser visibility must gate native history Back.');
+assert.match(browser, /goBackSyncState\(\)/, 'The native browser manager must provide a shared WebView Back operation.');
+assert.match(miniBrowser, /vl-native-web-close-request/, 'Legacy explicit browser-close requests must remain safely handled.');
+assert.match(miniBrowser, /onClose\(\);/, 'The explicit close event may still dismiss the React browser surface.');
+assert.doesNotMatch(miniBrowser, /pageUrl: null, videoId: null/, 'Browser navigation state must remain preserved.');
+assert.match(browser, /return can;/, 'Native Back must report whether the WebView actually moved so React can fall back safely.');
+assert.match(miniBrowser, /Never turn an empty browser history into an app-close action/,
+  'Empty browser history must not be converted into an app-close action.');
+assert.doesNotMatch(miniBrowser, /Không còn trang trước\. Vuốt cạnh trái lần nữa để thoát trình duyệt/,
+  'A second edge swipe must not close the browser or app.');
 assert.match(manifest, /enableOnBackInvokedCallback="true"/, 'Android predictive Back callbacks must be enabled for the app Activity.');
-assert.match(browser, /System edge-Back is handled separately by MainActivity/, 'Toolbar navigation must be distinct from system edge-Back close confirmation.');
-assert.match(browser, /return can;/, 'Native toolbar Back must report actual page navigation so React history can be used as fallback.');
+assert.match(browser, /System edge-Back is handled separately by MainActivity|System edge-Back is routed through the shared browser history path/,
+  'Native toolbar and system Back now share the browser history route.');
 
-console.log('Web tab browser Back confirmation regression contract: 35 assertions passed.');
+console.log('Web tab Back routing and left-edge gesture regression contract passed.');
