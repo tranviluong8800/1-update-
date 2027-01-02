@@ -47,13 +47,18 @@ function runDetector(
   connectFailures = 0
 ) {
   const nativeMessages: Array<{ app: string; payload: Record<string, unknown> }> = [];
+  const hostMessages: Array<Record<string, unknown>> = [];
   const handlers: { message?: (message: Record<string, unknown>) => void } = {};
+  let nativePortConnections = 0;
   const observedEvents: Record<string, Function> = {};
   let timerId = 0;
   let remainingConnectFailures = connectFailures;
   const intervalCallbacks: Function[] = [];
 
   const port = {
+    postMessage(message: Record<string, unknown>) {
+      hostMessages.push(message);
+    },
     onMessage: {
       addListener(listener: (message: Record<string, unknown>) => void) {
         handlers.message = listener;
@@ -106,6 +111,7 @@ function runDetector(
       },
       connectNative(app: string) {
         assert.equal(app, 'viluong.media');
+        nativePortConnections += 1;
         if (remainingConnectFailures > 0) {
           remainingConnectFailures -= 1;
           throw new Error('temporary native host startup failure');
@@ -127,6 +133,17 @@ function runDetector(
 
   return {
     nativeMessages,
+    get nativePortConnections() {
+      return nativePortConnections;
+    },
+    async sendEvaluation(requestId: number, script: string) {
+      assert.ok(handlers.message, 'Top-level pages must register the native bridge message handler.');
+      handlers.message?.({ type: 'vlEvaluateJavaScript', requestId, script });
+      await Promise.resolve();
+      return hostMessages.find((message) =>
+        message.type === 'vlEvaluateResult' && message.requestId === requestId
+      );
+    },
     sendAction(action: 'next' | 'previous') {
       assert.ok(handlers.message, 'YouTube port must register a message handler.');
       handlers.message?.({ type: 'vlYoutubeTrackAction', action });
@@ -189,7 +206,15 @@ assert.equal(retryNext.clicks, 1,
 
 const nonYouTube = runDetector('example.com', {});
 assert.equal(nonYouTube.nativeMessages.length, 0,
-  'Non-YouTube pages must not open the YouTube transport bridge.');
+  'Non-YouTube pages must not publish YouTube playlist capability messages.');
+assert.equal(nonYouTube.nativePortConnections, 1,
+  'Every top-level Gecko page must connect the generic Native Shell JavaScript bridge.');
+const genericResult = await nonYouTube.sendEvaluation(42, '6 * 7');
+assert.equal(genericResult?.value, '42',
+  'The Gecko content script must return trusted native JavaScript evaluation results.');
+nonYouTube.tick();
+assert.equal(nonYouTube.nativePortConnections, 1,
+  'The generic page retry loop must not create duplicate native ports.');
 
 assert.ok(geckoEngine.includes('source.setPriorityHint(GeckoSession.PRIORITY_HIGH)'),
   'A playing Gecko session must request high priority so its media pipeline remains eligible in background.');
