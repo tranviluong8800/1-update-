@@ -4,8 +4,9 @@ apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 android {
     namespace "com.viluong.ai.business"
-    // GeckoView 162 requires the Android API 37.2 platform (not 37.0-ext2).
-    compileSdk "android-37.2"
+    // GeckoView 162 requires Android API 37.2 (minor API level 2).
+    compileSdk rootProject.ext.compileSdkVersion
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId "com.viluong.ai.business"
