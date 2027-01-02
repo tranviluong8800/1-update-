@@ -2867,7 +2867,10 @@ public final class EmbeddedBrowserManager {
                         if (oldGeckoParent != null) oldGeckoParent.removeView(geckoSurface);
                         ViewGroup activityRoot = activity.findViewById(android.R.id.content);
                         if (activityRoot != null) {
-                            activityRoot.addView(geckoSurface, new FrameLayout.LayoutParams(1, 1));
+                            activityRoot.addView(geckoSurface, new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            ));
                             geckoSurface.setVisibility(View.INVISIBLE);
                         }
                     } catch (Throwable retainError) {
