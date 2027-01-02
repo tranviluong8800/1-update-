@@ -296,11 +296,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
             boolean hadActiveMarker = prefs.getBoolean(KEY_AUDIO_ENGINE_ACTIVE, false);
             boolean hadFailureLatch = prefs.getBoolean(KEY_AUDIO_RECORD_DISABLED, false);
             // An in-place APK replacement kills the old process and invalidates the
-            // AudioRecord/KWS worker. Give the updated native engine exactly one fresh
-            // startup attempt, regardless of whether the previous latch came from an
-            // unclean process exit or a recoverable recorder/driver error. If the
-            // hardware still fails, recoverAudioRecordEngine() will latch it again;
-            // this does not create an automatic retry loop.
+            // AudioRecord/KWS worker. Give the updated native engine one guarded fresh
+            // startup attempt while preserving the saved listening switch. Any runtime
+            // recorder fault then follows the bounded automatic recovery path.
             SharedPreferences.Editor editor = prefs.edit()
                 .remove(KEY_AUDIO_ENGINE_ACTIVE)
                 .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
