@@ -20,7 +20,6 @@ for (const phrase of [
   'okie trợ lý',
   'o ky trợ lý',
   'kê trợ lý',
-  'kê trợ',
   'hey vĩ lương',
   'hây vĩ lương',
 ]) {
@@ -34,6 +33,8 @@ assert.ok(grammar.includes('phrases.add(withoutAccents)'),
   'Accentless variants must be added to the constrained Vosk grammar.');
 assert.ok(grammar.includes('phrases.add("[unk]")'),
   'The grammar must retain its unknown-word fallback token.');
+assert.ok(!grammar.includes('"kê trợ"'),
+  'Bare "kê trợ" must stay out of Vosk grammar because it is too short and is rejected as a noise false-trigger.');
 
 
 const assistant = readFileSync(

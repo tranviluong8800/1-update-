@@ -528,10 +528,6 @@ export function isExactWakeWord(transcript: string): boolean {
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (normNoAccent === 'ok tro ly oi' || normNoAccent.startsWith('ok tro ly oi ')) {
-    return false;
-  }
-
   const customNoAccent = stripAccentsLower(runtimeCustomWakeWord)
     .replace(/[,.!?;:]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -544,22 +540,28 @@ export function isExactWakeWord(transcript: string): boolean {
     return true;
   }
 
-  return (
-    norm === 'ok trợ lý' ||
-    norm.startsWith('ok trợ lý ') ||
-    normNoAccent === 'ok tro ly' ||
-    normNoAccent.startsWith('ok tro ly ') ||
-    norm === 'hey vĩ lương' ||
-    norm.startsWith('hey vĩ lương ') ||
-    norm === 'hây vĩ lương' ||
-    norm.startsWith('hây vĩ lương ') ||
-    normNoAccent === 'hey vi luong' ||
-    normNoAccent.startsWith('hey vi luong ') ||
-    normNoAccent === 'hay vi luong' ||
-    normNoAccent.startsWith('hay vi luong ') ||
-    normNoAccent === 'ay vi luong' ||
-    normNoAccent.startsWith('ay vi luong ')
-  );
+  const wakeAliases = [
+    'ok tro ly', 'o ke tro ly', 'oke tro ly', 'okay tro ly',
+    'okie tro ly', 'o ky tro ly', 'ke tro ly', 'ke tro',
+    'hey vi luong', 'hay vi luong', 'ay vi luong',
+  ];
+  return wakeAliases.some(
+    (phrase) => normNoAccent === phrase || normNoAccent.startsWith(\`${phrase} \`)
+  ) || norm === 'ok trợ lý' || norm.startsWith('ok trợ lý ')
+    || norm === 'hey vĩ lương' || norm.startsWith('hey vĩ lương ')
+    || norm === 'hây vĩ lương' || norm.startsWith('hây vĩ lương ');
+}
+
+function sanitizeWakeRemainder(value: string): string {
+  const clean = String(value || '')
+    .trim()
+    .replace(/^(?:(?:ơi|oi|à|a|ạ|dạ|da|vâng|vang)[,.\s!?;:]+)+/iu, '')
+    .trim();
+  const normalized = stripAccentsLower(clean)
+    .replace(/[,.!?;:]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /^(?:oi|a|ah|da|vang)$/.test(normalized) ? '' : clean;
 }
 
 export function extractAfterWakeWord(transcript: string): string {
@@ -575,20 +577,17 @@ export function extractAfterWakeWord(transcript: string): string {
         .replace(/\s+/g, ' ')
         .trim();
       if (headNoAccent === customTokens.join(' ')) {
-        return rawTokens
-          .slice(customTokens.length)
-          .join(' ')
-          .replace(/^[,.\s!?;:]+/, '')
-          .trim();
+        return sanitizeWakeRemainder(
+          rawTokens.slice(customTokens.length).join(' ').replace(/^[,.\s!?;:]+/, '')
+        );
       }
     }
   }
-  return trimmed
-    .replace(
-      /^\s*(?:ok\s+(?:trợ\s+lý|tro\s+ly)|(?:hey|hây|hay|ây)\s+(?:vĩ\s+lương|vi\s+luong))(?:[,.\s!?;:]+|$)/i,
-      ''
-    )
-    .trim();
+  const withoutWake = trimmed.replace(
+    /^\s*(?:(?:ok|okay|okie|oke|okê|o\s+ke|o\s*kê|ô\s*ke|ô\s*kê|o\s*ky)\s+(?:trợ\s+lý|tro\s+ly)|(?:kê\s+trợ(?:\s+lý)?|ke\s+tro(?:\s+ly)?)|(?:hey|hây|hay|ây)\s+(?:vĩ\s+lương|vi\s+luong))(?:[,.\s!?;:]+|$)/i,
+    ''
+  ).trim();
+  return withoutWake === trimmed ? trimmed : sanitizeWakeRemainder(withoutWake);
 }
 
 export function isEndConversationCommand(transcript: string): boolean {

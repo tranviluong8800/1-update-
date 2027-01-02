@@ -43,6 +43,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private static final String TAG = "AudioCoordinator";
     private static final String DIAG_TAG = "ViLuongMicDiag";
     private static final long POST_TTS_ECHO_COOLDOWN_MS = 400L;
+    // TTS onDone may arrive while its final syllable is still audible near the mic.
+    private static final long COMMAND_POST_TTS_ECHO_COOLDOWN_MS = 650L;
     private static final long JS_TTS_WATCHDOG_MS = 28000L;
     private static final long COMMAND_WATCHDOG_MS = 18000L;
     // AudioRecord may need several read/stop cycles to release the hardware input.
@@ -1904,6 +1906,24 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                     NOTIFICATION_TTS_MIC_RETRY_MS
                 );
                 return;
+            }
+
+            // Do not let command recognition capture the acoustic tail of the greeting.
+            // lastTtsEndedAtMs is set before the TTS completion callback starts this bubble.
+            if (!nativeTtsSpeaking && !jsTtsSpeaking && assistantQueue.isEmpty()
+                    && lastTtsEndedAtMs > 0L) {
+                long elapsedSinceTts = System.currentTimeMillis() - lastTtsEndedAtMs;
+                long remainingEchoMs = COMMAND_POST_TTS_ECHO_COOLDOWN_MS - elapsedSinceTts;
+                if (remainingEchoMs > 0L) {
+                    logMicStep(requestedLogSessionId, 3, "assistant_tts_echo_cooldown",
+                        "remainingMs=" + remainingEchoMs);
+                    mainHandler.postDelayed(
+                        () -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble,
+                            waitRetries, diagnosticSessionId, notificationTtsWaitRetries, backgroundRequestId),
+                        remainingEchoMs
+                    );
+                    return;
+                }
             }
 
             // The system RecognitionService owns the shared microphone while waiting or listening.

@@ -1619,6 +1619,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   ) => {
     const text = (overrideText ?? input).trim();
     if (!text || loading || !settings.assistantEnabled) return;
+    // A wake-only transcript activates the assistant; it is not a user question.
+    if (isExactWakeWord(text) && !extractAfterWakeWord(text)) {
+      console.info('[VL-ASSISTANT-WAKE-ONLY-SKIPPED]', { source: sendOpts?.source || 'text' });
+      return;
+    }
     const dedupeSig = stripAccentsLower(text).replace(/\\s+/g, ' ').trim();
     if (inFlightSendKeyRef.current === dedupeSig) return;
     const now = Date.now();
@@ -3750,9 +3755,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         }
 
         if (finalTranscript.trim()) {
-          const cleaned =
-            extractAfterWakeWord(finalTranscript) ||
-            finalTranscript.trim();
+          const rawTranscript = finalTranscript.trim();
+          const wakeRemainder = extractAfterWakeWord(rawTranscript);
+          if (!wakeRemainder && isExactWakeWord(rawTranscript)) {
+            console.info('[VL-ASSISTANT-WAKE-ONLY-SKIPPED]', { source: 'command_recognizer' });
+            stopListening();
+            setInterimTranscript('');
+            return;
+          }
+          const cleaned = wakeRemainder || rawTranscript;
           stopListening();
           void handleSend(cleaned, { source: 'voice' });
         }
@@ -3842,7 +3853,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   };
 
   const stopListeningNow = (opts?: { manual?: boolean }) => {
-    const pendingCmd = extractAfterWakeWord(interimTranscript) || interimTranscript.trim();
+    const rawPending = interimTranscript.trim();
+    const strippedPending = extractAfterWakeWord(rawPending);
+    const pendingCmd = strippedPending || (isExactWakeWord(rawPending) ? '' : rawPending);
     stopListening(opts);
     if (pendingCmd && !opts?.manual) {
       void handleSend(pendingCmd, { source: 'voice' });

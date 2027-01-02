@@ -374,11 +374,6 @@ public final class OfflineKwsEngine {
             .replaceAll("[,.!?;:]+", " ")
             .replaceAll("\\s+", " ")
             .trim();
-        // Keep the previously rejected politeness suffix rejected even for a custom
-        // wake phrase that is otherwise a prefix match.
-        if (norm.equals("ok tro ly oi") || norm.startsWith("ok tro ly oi ")) {
-            return false;
-        }
         String customNorm = stripAccentsLower(normalizeWakeKey(customWakeWord))
             .replaceAll("[,.!?;:]+", " ")
             .replaceAll("\\s+", " ")

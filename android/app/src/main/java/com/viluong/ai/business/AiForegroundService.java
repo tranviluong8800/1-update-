@@ -1259,10 +1259,6 @@ public class AiForegroundService extends Service implements SensorEventListener 
             .replaceAll("\\s+", " ")
             .trim();
 
-        if (noAccent.equals("ok tro ly oi") || noAccent.startsWith("ok tro ly oi ")) {
-            return false;
-        }
-
         String customNoAccent = stripAccentsLower(customWakeWord != null ? customWakeWord : "")
             .replaceAll("[,.!?;:]+", " ")
             .replaceAll("\\s+", " ")
@@ -1307,6 +1303,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     public static String extractAfterWakeWord(String transcript) {
         if (transcript == null) return "";
         String trimmed = transcript.trim();
+        if (trimmed.isEmpty()) return "";
         String customNoAccent = stripAccentsLower(customWakeWord != null ? customWakeWord : "")
             .replaceAll("[,.!?;:]+", " ")
             .replaceAll("\\s+", " ")
@@ -1330,13 +1327,28 @@ public class AiForegroundService extends Service implements SensorEventListener 
                         if (rest.length() > 0) rest.append(' ');
                         rest.append(rawTokens[i]);
                     }
-                    return rest.toString().replaceFirst("^[,\\.\\s!?;:]+", "").trim();
+                    return sanitizeWakeRemainder(rest.toString());
                 }
             }
         }
-        return trimmed
+        String withoutWake = trimmed
             .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:kê\\s+trợ(?:\\s+lý)?|ke\\s+tro(?:\\s+ly)?)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong))(?:[,\\.\\s!?;:]+|$)", "")
             .trim();
+        return withoutWake.equals(trimmed) ? trimmed : sanitizeWakeRemainder(withoutWake);
+    }
+
+    /** Strip a standalone polite filler after the wake word without touching a real command. */
+    private static String sanitizeWakeRemainder(String remainder) {
+        if (remainder == null || remainder.trim().isEmpty()) return "";
+        String clean = remainder.trim()
+            .replaceFirst("(?iu)^(?:(?:ơi|oi|à|a|ạ|dạ|da|vâng|vang)[,\\.\\s!?;:]+)+", "")
+            .trim();
+        String normalized = stripAccentsLower(clean)
+            .replaceAll("[,.!?;:]+", " ")
+            .replaceAll("\\s+", " ")
+            .trim();
+        if (normalized.matches("^(?:oi|a|ah|da|vang)$")) return "";
+        return clean;
     }
 
     public static boolean isEndConversationCommand(String transcript) {
