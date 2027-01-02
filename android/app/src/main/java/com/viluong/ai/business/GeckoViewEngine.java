@@ -81,6 +81,7 @@ public final class GeckoViewEngine {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicInteger nextEvaluationId = new AtomicInteger(1);
     private final ConcurrentHashMap<Integer, Consumer<String>> pendingEvaluations = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Integer, String> pendingEvaluationScripts = new ConcurrentHashMap<>();
     private volatile int loadProgress;
     private volatile boolean canGoBack;
     private volatile boolean canGoForward;
@@ -139,6 +140,7 @@ public final class GeckoViewEngine {
             public void onPageStart(GeckoSession source, String url) {
                 if (source != session) return;
                 if (isHttpUrl(url)) currentUrl = url;
+                currentPageTitle = "";
                 loadProgress = 0;
                 publishNavigationState("started", null);
             }
@@ -396,6 +398,7 @@ public final class GeckoViewEngine {
                                         pagePort = null;
                                         youtubeHasNext = false;
                                         youtubeHasPrevious = false;
+                                        pendingEvaluationScripts.clear();
                                         for (Integer requestId : pendingEvaluations.keySet()) {
                                             Consumer<String> callback = pendingEvaluations.remove(requestId);
                                             if (callback != null) {
@@ -408,6 +411,9 @@ public final class GeckoViewEngine {
                                     }
                                 }
                             });
+                            for (Integer requestId : pendingEvaluationScripts.keySet()) {
+                                sendPendingEvaluation(port, requestId);
+                            }
                             Log.i(TAG, "Gecko page native bridge connected: " + port.sender.url);
                         }
                     },
@@ -468,32 +474,37 @@ public final class GeckoViewEngine {
             if (callback != null) callback.accept("");
             return;
         }
-        WebExtension.Port port = pagePort;
-        if (port == null) {
-            if (callback != null) callback.accept("");
-            return;
-        }
         int requestId = nextEvaluationId.getAndIncrement();
         if (requestId <= 0) {
             nextEvaluationId.set(1);
             requestId = nextEvaluationId.getAndIncrement();
         }
         if (callback != null) pendingEvaluations.put(requestId, callback);
+        // The page's content script may connect after Gecko finishes installing the
+        // built-in extension. Keep the request briefly instead of losing the first
+        // translation/reader-state query during page startup.
+        pendingEvaluationScripts.put(requestId, script);
+        WebExtension.Port port = pagePort;
+        if (port != null) sendPendingEvaluation(port, requestId);
+        mainHandler.postDelayed(() -> {
+            pendingEvaluationScripts.remove(requestId);
+            Consumer<String> timedOut = pendingEvaluations.remove(requestId);
+            if (timedOut != null) {
+                try { timedOut.accept(""); } catch (Throwable ignored) { }
+            }
+        }, 6500L);
+    }
+
+    private void sendPendingEvaluation(WebExtension.Port port, int requestId) {
+        if (port == null || port != pagePort) return;
+        String script = pendingEvaluationScripts.remove(requestId);
+        if (script == null) return;
         try {
             JSONObject request = new JSONObject();
             request.put("type", "vlEvaluateJavaScript");
             request.put("requestId", requestId);
             request.put("script", script);
             port.postMessage(request);
-            if (callback != null) {
-                final int pendingId = requestId;
-                mainHandler.postDelayed(() -> {
-                    Consumer<String> timedOut = pendingEvaluations.remove(pendingId);
-                    if (timedOut != null) {
-                        try { timedOut.accept(""); } catch (Throwable ignored) { }
-                    }
-                }, 6500L);
-            }
         } catch (Throwable error) {
             Consumer<String> failed = pendingEvaluations.remove(requestId);
             if (failed != null) {
@@ -613,6 +624,7 @@ public final class GeckoViewEngine {
         canGoBack = false;
         canGoForward = false;
         navigationListener = null;
+        pendingEvaluationScripts.clear();
         for (Integer requestId : pendingEvaluations.keySet()) {
             Consumer<String> callback = pendingEvaluations.remove(requestId);
             if (callback != null) { try { callback.accept(""); } catch (Throwable ignored) { } }
