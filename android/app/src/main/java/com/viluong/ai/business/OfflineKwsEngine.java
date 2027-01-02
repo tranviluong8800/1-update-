@@ -251,7 +251,6 @@ public final class OfflineKwsEngine {
         // and occasionally omit the final "lý". Keep these explicit variants
         // in the grammar; matching remains start-of-transcript and final-only.
         addGrammarPhraseVariants(phrases, "kê trợ lý");
-        addGrammarPhraseVariants(phrases, "kê trợ");
         addGrammarPhraseVariants(phrases, "hey vĩ lương");
         addGrammarPhraseVariants(phrases, "hây vĩ lương");
         if (customWakeKey != null && customWakeKey.length() >= 2) {
@@ -359,6 +358,14 @@ public final class OfflineKwsEngine {
         // A substring search such as contains("ok tro ly") can mistake the tail of an
         // ordinary word (for example, "...smoke tro ly") for the configured wake phrase.
         // Reuse the single authoritative matcher so Vosk and Android fallback agree.
+        // "ke tro" without "ly" is too short: noise can be decoded as this fragment.
+        String shortCheck = stripAccentsLower(hypothesis)
+            .replaceAll("[,.!?;:]+", " ")
+            .replaceAll("\\s+", " ")
+            .trim();
+        if ((shortCheck + " ").startsWith("ke tro ") && !(shortCheck + " ").startsWith("ke tro ly ")) {
+            return false;
+        }
         if (AiForegroundService.isExactWakeWord(hypothesis)) {
             return true;
         }

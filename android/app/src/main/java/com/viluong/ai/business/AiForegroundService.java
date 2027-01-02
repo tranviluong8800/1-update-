@@ -2153,10 +2153,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
                             // Feed every captured PCM frame to Vosk. Do not gate KWS behind
                             // an RMS/noise threshold: quiet wake words were being discarded.
                             if (kwsReady) {
-                                // Boost quiet speech (up to 3x) without clipping.
+                                // Boost speech up to 2x; do not amplify near-silence/noise.
                                 int peak = 1;
                                 for (int i = 0; i < read; i++) peak = Math.max(peak, Math.abs((int) buf[i]));
-                                float gain = Math.max(1f, Math.min(3f, 24000f / peak));
+                                float gain = peak < 1500 ? 1f : Math.max(1f, Math.min(2f, 24000f / peak));
                                 for (int i = 0; i < read; i++) buf[i] = (short) (buf[i] * gain);
                                 OfflineKwsEngine.KwsMatchResult kwsRes = kwsEngine.feedAudio(buf, read, customWakeWord);
                                 if (kwsRes.matched) {
