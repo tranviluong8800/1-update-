@@ -2566,11 +2566,17 @@ public final class EmbeddedBrowserManager {
                 }
                 fallback.setVisibility(View.VISIBLE);
                 fallback.bringToFront();
-                if (targetUrl != null && !targetUrl.equals(normalizeSafeWebUrl(fallback.getUrl()))) {
+                if (targetUrl != null) {
                     currentUrl = targetUrl;
                     currentTitle = targetTitle == null ? "" : targetTitle;
                     applySiteWebSettings(fallback, targetUrl);
-                    fallback.loadUrl(targetUrl);
+                    if (targetUrl.equals(normalizeSafeWebUrl(fallback.getUrl()))) {
+                        // Refresh the fallback document because the Gecko page may have changed
+                        // while the preserved WebView surface was hidden.
+                        fallback.reload();
+                    } else {
+                        fallback.loadUrl(targetUrl);
+                    }
                 } else {
                     currentUrl = normalizeSafeWebUrl(fallback.getUrl());
                     currentTitle = fallback.getTitle() == null ? "" : fallback.getTitle();
@@ -2686,7 +2692,7 @@ public final class EmbeddedBrowserManager {
             currentUrl = initialUrl;
             currentTitle = "";
             publishNativeShellBrowserEngineChanged(true,
-                "GeckoView thử nghiệm đang chạy. WebView vẫn được giữ làm phương án dự phòng.");
+                "GeckoView đang thử nghiệm; WebView vẫn được giữ để dự phòng. Một số tính năng web chưa đồng bộ.");
             return true;
         } catch (Throwable error) {
             geckoViewEngine = null;
