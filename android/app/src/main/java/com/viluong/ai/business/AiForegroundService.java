@@ -47,6 +47,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static final String MEDIA_CHANNEL_ID = "viluong_media_playback";
     private static final int MEDIA_NOTIF_ID = 1002;
     private static final long MIC_FGS_RETRY_COOLDOWN_MS = 15000L;
+    private static final long AUDIO_RECOVERY_BASE_DELAY_MS = 2000L;
+    private static final long AUDIO_RECOVERY_MAX_DELAY_MS = 60000L;
+    private static final long AUDIO_RECOVERY_STABLE_RESET_MS = 300000L;
     private static final String PREFS_NAME = "vl_wake_service_prefs";
     private static final String KEY_ASSISTANT_ENABLED = "assistant_master_enabled";
     private static final String KEY_LOCK_ENABLED = "lock_screen_assistant_enabled";
@@ -118,6 +121,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static volatile boolean audioRecordDisabled = false;
     private static volatile boolean audioStartupGuardChecked = false;
     private static volatile String lastAudioRecordError = "";
+    private static volatile boolean forceNoiseGateFallbackAfterUncleanExit = false;
     private static volatile long lastWakeTriggerAtMs = 0L;
     private static volatile String lastWakeTranscript = "";
     private static volatile long audioRecordReadSuccessCount = 0L;
@@ -130,6 +134,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private Handler mainHandler;
     private volatile boolean monitoringAudio = false;
     private volatile boolean wakeCheckInProgress = false;
+    private volatile boolean audioRecoveryRequested = false;
+    private volatile boolean audioRecoveryScheduled = false;
+    private volatile int audioRecoveryAttempts = 0;
+    private volatile long audioRecoveryDelayMs = AUDIO_RECOVERY_BASE_DELAY_MS;
     private Thread audioMonitorThread;
     private final AtomicReference<AudioRecord> activeWakeRecorder = new AtomicReference<>();
     private static final AtomicLong captureSessionSequence = new AtomicLong(0L);
@@ -324,20 +332,24 @@ public class AiForegroundService extends Service implements SensorEventListener 
             if (!audioStartupGuardChecked) {
                 audioStartupGuardChecked = true;
                 if (prefs.getBoolean(KEY_AUDIO_ENGINE_ACTIVE, false)) {
-                    audioRecordDisabled = true;
-                    lastAudioRecordError = "Lần chạy trước kết thúc bất thường khi AudioRecord/KWS đang hoạt động. Đã khóa mic nền để ngăn crash lặp; hãy tắt rồi bật lại Trợ lý nghe nền để thử lại.";
+                    // The prior process ended while capture was active. Do not turn the
+                    // user's listening switch OFF. Recover once through the Java noise
+                    // gate and skip native Vosk initialization for this first restart.
+                    audioRecordDisabled = false;
+                    forceNoiseGateFallbackAfterUncleanExit = true;
+                    lastAudioRecordError = "Phát hiện phiên mic trước bị hệ thống/driver ngắt. Đang tự khôi phục bằng bộ lọc giọng nói an toàn.";
                     try {
                         prefs.edit()
-                            .putBoolean(KEY_AUDIO_RECORD_DISABLED, true)
+                            .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
                             .putString(KEY_AUDIO_RECORD_ERROR, lastAudioRecordError)
                             .remove(KEY_AUDIO_ENGINE_ACTIVE)
                             .commit();
                     } catch (Throwable persistError) {
-                        Log.w(TAG, "Could not persist unclean audio shutdown guard", persistError);
+                        Log.w(TAG, "Could not persist guarded AudioRecord recovery state", persistError);
                     }
-                    Log.e(TAG, "Unclean AudioRecord/KWS shutdown detected; automatic microphone restart is disabled.");
+                    Log.w(TAG, "Unclean AudioRecord/KWS shutdown detected; restarting with the Java noise-gate fallback.");
                     AdaptiveVoiceDiagnosticProbe.recordTransition(
-                        AdaptiveVoiceDiagnosticProbe.MODE_PAUSED,
+                        AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
                         lastAudioRecordError
                     );
                 }
@@ -367,6 +379,19 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 micWasEnabledBeforePocket = false;
             }
             wakeListenerPaused = !assistantMasterEnabled || !wakeWordMasterEnabled || micManuallyPaused || inPocketPaused;
+            // Migrate the old permanent hardware-error latch. A recoverable recorder
+            // fault must never silently rewrite the user's enabled wake-word preference.
+            if (audioRecordDisabled && assistantMasterEnabled && wakeWordMasterEnabled && !micManuallyPaused) {
+                audioRecordDisabled = false;
+                audioRecordHealthy = false;
+                lastAudioRecordError = "Đang tự khôi phục mic nền sau lỗi AudioRecord trước đó.";
+                prefs.edit()
+                    .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
+                    .putString(KEY_AUDIO_RECORD_ERROR, lastAudioRecordError)
+                    .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                    .commit();
+                Log.w(TAG, "Cleared legacy AudioRecord failure latch; saved assistant listening preference remains enabled.");
+            }
         } catch (Exception ignored) {
         }
     }
@@ -619,54 +644,114 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
-    private void disableAudioRecordEngine(String reason) {
-        lastCaptureStopReason = "hardware_or_runtime_failure: " + (reason != null ? reason : "unknown");
-        Log.e(TAG, "AUDIO_CAPTURE_FAILURE reason=" + lastCaptureStopReason
-            + " wallTimeMs=" + System.currentTimeMillis() + " micFgs=" + micFgsActive
-            + " appForeground=" + ViLuongBridgePlugin.isAppInForeground());
+    /**
+     * AudioRecord can lose its driver stream after long screen-off sessions
+     * (for example ERROR_DEAD_OBJECT or a run of zero-length reads). Treat that
+     * as a recoverable capture interruption: close the one recorder, back off,
+     * then reopen the same single microphone engine. Never flip the user's
+     * assistant switch or persist a permanent disabled latch for a transient read error.
+     */
+    private void recoverAudioRecordEngine(String reason) {
+        lastCaptureStopReason = "audio_recovery_requested: " + (reason != null ? reason : "unknown");
+        lastAudioRecordError = "AudioRecord bị gián đoạn; đang tự kết nối lại mic nền. "
+            + (reason == null ? "" : reason);
         audioRecordHealthy = false;
-        audioRecordDisabled = true;
+        audioRecordDisabled = false;
         monitoringAudio = false;
-        // A recorder/driver failure disables both capture and its dependent KWS
-        // native model for this process/session. The worker's finally block will
-        // observe the cleared reference and will not release the recorder twice.
-        // The worker owns the AudioRecord object and releases it in its finally
-        // block. Stop only to unblock read(); never release a recorder from a
-        // different thread while its read() call may still be in progress.
+        audioRecoveryRequested = isWakeWordListeningActive()
+            && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+
+        int attempt = Math.min(8, audioRecoveryAttempts + 1);
+        audioRecoveryAttempts = attempt;
+        long multiplier = 1L << Math.min(5, attempt - 1);
+        audioRecoveryDelayMs = Math.min(AUDIO_RECOVERY_MAX_DELAY_MS,
+            AUDIO_RECOVERY_BASE_DELAY_MS * multiplier);
+
+        Log.w(TAG, "AUDIO_CAPTURE_RECOVERY reason=" + lastCaptureStopReason
+            + " attempt=" + attempt + " retryInMs=" + audioRecoveryDelayMs
+            + " micFgs=" + micFgsActive
+            + " appForeground=" + ViLuongBridgePlugin.isAppInForeground());
+
+        // The capture worker remains the sole owner of AudioRecord.release().
+        // stop() is only an unblock signal for its current read().
         AudioRecord recorder = activeWakeRecorder.get();
         if (recorder != null) {
             try {
                 if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
             } catch (Throwable stopError) {
-                Log.w(TAG, "AudioRecord stop after hardware failure was rejected", stopError);
+                Log.w(TAG, "AudioRecord stop before recovery was rejected", stopError);
             }
         }
         OfflineKwsEngine kws = OfflineKwsEngine.getExistingInstance();
         if (kws != null) {
             try { kws.release(); } catch (Throwable releaseError) {
-                Log.w(TAG, "Could not release offline KWS after AudioRecord failure", releaseError);
+                Log.w(TAG, "Could not release offline KWS before AudioRecord recovery", releaseError);
             }
         }
-        Thread worker = audioMonitorThread;
-        if (worker != null && worker != Thread.currentThread()) worker.interrupt();
-        lastAudioRecordError = reason != null ? reason : "AudioRecord gặp lỗi phần cứng không xác định.";
-        audioRecordActiveSource = "Đã tắt do lỗi phần cứng";
+
         try {
             getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(KEY_AUDIO_RECORD_DISABLED, true)
+                .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
                 .putString(KEY_AUDIO_RECORD_ERROR, lastAudioRecordError)
                 .remove(KEY_AUDIO_ENGINE_ACTIVE)
                 .commit();
         } catch (Throwable persistError) {
-            Log.w(TAG, "Could not persist AudioRecord disabled state", persistError);
+            Log.w(TAG, "Could not persist AudioRecord recovery state", persistError);
         }
+
+        audioRecordActiveSource = "Đang tự khôi phục";
         AdaptiveVoiceDiagnosticProbe.recordTransition(
-            AdaptiveVoiceDiagnosticProbe.MODE_PAUSED,
-            lastAudioRecordError + " — engine đã tắt sạch, không tự thử lại."
+            AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
+            lastAudioRecordError + " Thử lại sau " + (audioRecoveryDelayMs / 1000L) + " giây."
         );
-        Log.e(TAG, "AudioRecord engine disabled until the user explicitly toggles background listening OFF then ON: " + lastAudioRecordError);
-        try { ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "audiorecord_disabled"); }
-        catch (Throwable ignored) { }
+        try {
+            ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "audiorecord_recovering");
+        } catch (Throwable ignored) { }
+
+        Thread worker = audioMonitorThread;
+        if (worker != null && worker != Thread.currentThread()) worker.interrupt();
+        scheduleAudioRecoveryAfterWorkerExit(audioRecoveryDelayMs);
+    }
+
+    /** Wait until the old capture worker has exited before opening the one replacement recorder. */
+    private void scheduleAudioRecoveryAfterWorkerExit(long delayMs) {
+        if (!audioRecoveryRequested || mainHandler == null) return;
+        synchronized (this) {
+            if (audioRecoveryScheduled) return;
+            audioRecoveryScheduled = true;
+        }
+        final Runnable[] recovery = new Runnable[1];
+        recovery[0] = () -> {
+            if (mainHandler == null) return;
+            if (monitoringAudio) {
+                // Activity resume or another valid system trigger already restored the mic.
+                audioRecoveryRequested = false;
+                synchronized (AiForegroundService.this) { audioRecoveryScheduled = false; }
+                return;
+            }
+            Thread worker = audioMonitorThread;
+            if (worker != null && worker.isAlive()) {
+                mainHandler.postDelayed(recovery[0], 500L);
+                return;
+            }
+            synchronized (AiForegroundService.this) { audioRecoveryScheduled = false; }
+            audioMonitorThread = null;
+            if (!audioRecoveryRequested || activeService != AiForegroundService.this
+                    || !isWakeWordListeningActive()) {
+                audioRecoveryRequested = false;
+                return;
+            }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                audioRecoveryRequested = false;
+                lastAudioRecordError = "Thiếu quyền Micro (RECORD_AUDIO); chưa thể tự khôi phục.";
+                return;
+            }
+            // startLowPowerNoiseGateLoop keeps the Android 14+ microphone-FGS gate
+            // and its single-recorder atomic ownership check.
+            audioRecoveryRequested = false;
+            startLowPowerNoiseGateLoop();
+        };
+        mainHandler.postDelayed(recovery[0], Math.max(1000L, delayMs));
     }
 
     private static void releaseAudioRecordSafely(AudioRecord recorder) {
@@ -2027,7 +2112,14 @@ public class AiForegroundService extends Service implements SensorEventListener 
             // loading a large native model during service/activity startup on fragile ROMs.
             OfflineKwsEngine kwsEngine = OfflineKwsEngine.getInstance();
             boolean kwsReady = false;
-            boolean kwsInitAttempted = false;
+            boolean kwsInitAttempted = forceNoiseGateFallbackAfterUncleanExit;
+            if (kwsInitAttempted) {
+                forceNoiseGateFallbackAfterUncleanExit = false;
+                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                    AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
+                    "Phiên AudioRecord trước bị ngắt bất thường; lần khởi động này bỏ qua Vosk/JNI và dùng Pre-VAD Noise Gate."
+                );
+            }
             AudioCoordinator coordinator = AudioCoordinator.getInstance(this);
             double ambientNoiseFloorDb = 28.0;
 
@@ -2068,6 +2160,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
                     audioRecordHealthy = true;
                     lastAudioRecordError = "";
+                    final long captureHealthySinceMs = System.currentTimeMillis();
                     coordinator.setWakeAudioRecordActive(true);
                     ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "wake_loop_recording");
 
@@ -2125,6 +2218,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
                         if (read > 0) {
                             zeroReadStreak = 0;
                             audioRecordReadSuccessCount++;
+                            if (audioRecoveryAttempts > 0
+                                    && System.currentTimeMillis() - captureHealthySinceMs >= AUDIO_RECOVERY_STABLE_RESET_MS) {
+                                audioRecoveryAttempts = 0;
+                                audioRecoveryDelayMs = AUDIO_RECOVERY_BASE_DELAY_MS;
+                                lastAudioRecordError = "";
+                                Log.i(TAG, "AUDIO_CAPTURE_RECOVERY_STABLE: recorder remained healthy; retry backoff reset.");
+                            }
                             // Speaker music is picked up by the mic: ignore audio while any media plays.
                             android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
                             if (am != null && am.isMusicActive()) {
