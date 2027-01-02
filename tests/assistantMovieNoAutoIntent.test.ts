@@ -131,3 +131,25 @@ const loadTrackHandlerEnd = engine.indexOf("if (command.type === 'play' || comma
 const loadTrackHandler = engine.slice(loadTrackHandlerStart, loadTrackHandlerEnd);
 assert.ok(loadTrackHandlerStart >= 0 && loadTrackHandler.includes('embedAutoSkipPendingRef.current = false'),
   'Each in-place loadVideoById switch must release the pending auto-skip latch so consecutive owner-blocked videos can be skipped.');
+
+
+const playRequestStart = store.indexOf('export async function playOrSearchMedia(');
+const playRequestEnd = store.indexOf('// --- Music Player Controls ---', playRequestStart);
+const playRequest = store.slice(playRequestStart, playRequestEnd);
+assert.ok(playRequestStart >= 0 && playRequestEnd > playRequestStart,
+  'The shared play/search router must remain available.');
+const explicitMusicYouTubeStart = playRequest.indexOf(
+  "if (isNativeAndroid() && kind === 'music' && options?.openInYouTubeApp)"
+);
+const moviePlaybackStart = playRequest.indexOf('if (result.playableItems.length > 0)');
+assert.ok(explicitMusicYouTubeStart >= 0 && moviePlaybackStart > explicitMusicYouTubeStart,
+  'The official YouTube app route must remain scoped to explicit music requests.');
+const explicitMusicYouTube = playRequest.slice(explicitMusicYouTubeStart, moviePlaybackStart);
+assert.ok(explicitMusicYouTube.includes('openMediaExternalOptionWithStatus(youtubeOption)'),
+  'Explicit music-to-YouTube commands must continue opening the official YouTube app.');
+assert.ok(!playRequest.includes("isNativeAndroid() && kind === 'movie'"),
+  'Movie requests must never force-launch the external YouTube app on Android.');
+assert.ok(playRequest.includes("? playVideoTrackList(result.playableItems, 0)"),
+  'Resolved movie results must enter the in-app video channel for OnePlay playback.');
+assert.ok(playRequest.includes("options?.openSearchAutomatically !== false"),
+  'A voice movie request that cannot play in-app must not auto-open external search when fallback is disabled.');
