@@ -159,36 +159,16 @@ jobs:
             exit 1
           fi
 
-          PLATFORM_DIR="$SDK_ROOT/platforms/android-37"
+          PLATFORM_DIR="$SDK_ROOT/platforms/android-37.2"
 
           if [ ! -f "$PLATFORM_DIR/android.jar" ]; then
-            SOURCE_PLATFORM=""
-
-            for candidate in "$SDK_ROOT"/platforms/android-37*; do
-              if [ -f "$candidate/android.jar" ]; then
-                SOURCE_PLATFORM="$candidate"
-                break
-              fi
-            done
-
-            if [ -z "$SOURCE_PLATFORM" ]; then
-              echo "::error::Cannot locate Android 37 android.jar."
-              find "$SDK_ROOT/platforms" -maxdepth 3 -name android.jar -print || true
-              exit 1
-            fi
-
-            if [ ! -e "$PLATFORM_DIR" ]; then
-              ln -s "$SOURCE_PLATFORM" "$PLATFORM_DIR"
-            fi
-          fi
-
-          if [ ! -f "$PLATFORM_DIR/android.jar" ]; then
-            echo "::error::Android SDK Platform 37 android.jar is missing."
+            echo "::error::Android SDK Platform 37.2 android.jar is missing."
+            find "$SDK_ROOT/platforms" -maxdepth 3 -name android.jar -print || true
             exit 1
           fi
 
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "Android SDK Platform 37 installed and verified successfully."
+          echo "Android SDK Platform 37.2 installed and verified successfully."
 
       - name: Prepare Firebase Android config
         env:
