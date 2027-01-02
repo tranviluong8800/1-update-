@@ -1218,14 +1218,14 @@ export function detectLocalIntent(
       .trim();
     const parts = cleanedSong.split(/\s+(?:của|-\s*|ca sĩ)\s+/i);
     const asksYouTubeMusic = lower.includes('youtube music');
-    // A YouTube content source is not the same as a request to launch the external app.
-    const explicitlyRequestsYouTubeApp =
-      /(?:mo (?:app|ung dung) youtube|youtube app)/.test(lower);
+    const directSongCommand = /^(?:hay\\s+)?(?:mo|nghe|phat|bat)\\s+(?:bai hat|ca khuc|bai)\\b/.test(lower);
+    const explicitlyTargetsYouTube =
+      /(?:tren youtube|mo (?:app|ung dung) youtube|youtube app|bang youtube)/.test(lower);
     return {
       kind: 'play_music',
       songTitle: parts[0]?.trim() || cleanedSong || 'nhạc việt nhẹ nhàng',
       artist: parts[1]?.trim() || '',
-      openInYouTubeApp: !asksYouTubeMusic && explicitlyRequestsYouTubeApp,
+      openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube),
     };
   }
 
