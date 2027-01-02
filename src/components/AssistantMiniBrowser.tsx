@@ -2310,37 +2310,46 @@ export const AssistantMiniBrowser = forwardRef<
     return () => window.removeEventListener('vl-native-web-close-request', closeFromSystemBack);
   }, [open, onClose]);
 
-  // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
+  const handleWebSystemBack = useCallback(() => {
+    if (browserFullScreen) {
+      setBrowserFullScreen(false);
+      return true;
+    }
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+      return true;
+    }
+    if (showHistory) {
+      setShowHistory(false);
+      return true;
+    }
+    const currentTab = activeTabRef.current;
+    if (currentTab && (useNativeWv || currentTab.navIndex > 0)) {
+      exhaustedEdgeSwipeRef.current = false;
+      // The native WebView owns website history; handleGoBack checks it first
+      // and then falls back to the browser's React navigation stack.
+      void handleGoBack();
+      return true;
+    }
+    // A Back gesture on the Web tab never closes the app or browser surface.
+    exhaustedEdgeSwipeRef.current = false;
+    onStatusToast?.('Không còn trang trước trong trình duyệt.');
+    return true;
+  }, [browserFullScreen, showHistory, useNativeWv, handleGoBack, onStatusToast]);
+
+  // Capacitor's normal Back event and MainActivity's direct native fallback
+  // both use the same browser-history handler while the Web tab is visible.
   useEffect(() => {
     if (!open || !isTabActive || disableBackHandler) return;
-    return registerBackModalHandler('assistant-mini-browser-inner', () => {
-      if (browserFullScreen) {
-        setBrowserFullScreen(false);
-        return true;
-      }
-      if (typeof document !== 'undefined' && document.fullscreenElement) {
-        void document.exitFullscreen().catch(() => {});
-        return true;
-      }
-      if (showHistory) {
-        setShowHistory(false);
-        return true;
-      }
-      const currentTab = activeTabRef.current;
-      if (currentTab && (useNativeWv || currentTab.navIndex > 0)) {
-        exhaustedEdgeSwipeRef.current = false;
-        // Consume Android Back here; handleGoBack checks native WebView history
-        // first, then falls back to the React browser navigation stack.
-        void handleGoBack();
-        return true;
-      }
-      // Keep Back inside the Web tab. Never turn an empty browser history into
-      // an app-close action or a browser-surface close.
-      exhaustedEdgeSwipeRef.current = false;
-      onStatusToast?.('Không còn trang trước trong trình duyệt.');
-      return true;
-    });
-  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, useNativeWv, nativeCanGoBack, handleGoBack, onClose, onStatusToast]);
+    return registerBackModalHandler('assistant-mini-browser-inner', handleWebSystemBack);
+  }, [open, isTabActive, disableBackHandler, handleWebSystemBack]);
+
+  useEffect(() => {
+    if (!open || !isTabActive) return;
+    const handleNativeSystemBack = () => { handleWebSystemBack(); };
+    window.addEventListener('vl-native-browser-system-back', handleNativeSystemBack);
+    return () => window.removeEventListener('vl-native-browser-system-back', handleNativeSystemBack);
+  }, [open, isTabActive, handleWebSystemBack]);
 
   // Imperative AI Action Dispatcher API for TabAssistant
   useImperativeHandle(
