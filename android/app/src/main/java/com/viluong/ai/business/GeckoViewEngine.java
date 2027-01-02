@@ -474,11 +474,12 @@ public final class GeckoViewEngine {
             if (callback != null) callback.accept("");
             return;
         }
-        int requestId = nextEvaluationId.getAndIncrement();
-        if (requestId <= 0) {
+        int allocatedId = nextEvaluationId.getAndIncrement();
+        if (allocatedId <= 0) {
             nextEvaluationId.set(1);
-            requestId = nextEvaluationId.getAndIncrement();
+            allocatedId = nextEvaluationId.getAndIncrement();
         }
+        final int requestId = allocatedId;
         if (callback != null) pendingEvaluations.put(requestId, callback);
         // The page's content script may connect after Gecko finishes installing the
         // built-in extension. Keep the request briefly instead of losing the first
