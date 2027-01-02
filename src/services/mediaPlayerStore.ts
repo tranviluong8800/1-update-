@@ -617,7 +617,7 @@ export interface PlayOrSearchOutcome {
 export async function playOrSearchMedia(
   query: string,
   kind: MediaItemKind = 'music',
-  options?: { openSearchAutomatically?: boolean; searchOnlyMode?: boolean; openFull?: boolean }
+  options?: { openSearchAutomatically?: boolean; searchOnlyMode?: boolean; openFull?: boolean; openInYouTubeApp?: boolean }
 ): Promise<PlayOrSearchOutcome> {
   const trimmed = query.trim();
   const requestId = beginMediaRequest();
@@ -664,6 +664,58 @@ export async function playOrSearchMedia(
       status: 'opened_external_search',
       spokenReply: msg,
       chatReply: msg,
+      searchResult: result,
+    };
+  }
+
+  // An explicit music-to-YouTube request must launch the official YouTube app
+  // with the resolved video ID. Do not mount the embedded YouTube iframe in Music Player.
+  if (isNativeAndroid() && kind === 'music' && options?.openInYouTubeApp) {
+    const youtubeTrack = result.playableItems.find(
+      (item) => item.sourceId === 'youtube' && Boolean(item.youtubeVideoId)
+    );
+    closeAndStopMedia();
+
+    if (!youtubeTrack?.youtubeVideoId) {
+      const message = `Chưa tìm được video YouTube cụ thể để tự mở phát bài "${trimmed}". Em chưa mở trình phát nhạc Vĩ Lương thay thế.`;
+      showFloatingToast({ severity: 'error', title: 'YouTube', message });
+      return { status: 'empty', spokenReply: message, chatReply: message, searchResult: result };
+    }
+
+    const youtubeOption =
+      youtubeTrack.externalOptions.find((option) => option.id === 'youtube') ||
+      buildOfficialExternalOptions(youtubeTrack.title, 'music', youtubeTrack.youtubeVideoId)
+        .find((option) => option.id === 'youtube');
+
+    if (!youtubeOption) {
+      const message = 'Không tạo được liên kết video YouTube chính thức.';
+      showFloatingToast({ severity: 'error', title: 'YouTube', message });
+      return { status: 'empty', spokenReply: message, chatReply: message, searchResult: result };
+    }
+
+    audioTaskManager.markExternalAppOpened();
+    const externalResult = await openMediaExternalOptionWithStatus(youtubeOption);
+    if (externalResult.pendingUnlock) {
+      const message = 'Em chưa thể mở YouTube khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé.';
+      return { status: 'opened_external_search', spokenReply: message, chatReply: message, searchResult: result, pendingUnlock: true };
+    }
+    if (!isCurrentMediaRequest(requestId)) {
+      return { status: 'empty', spokenReply: 'Đã có lệnh media mới hơn.', chatReply: 'Đã có lệnh media mới hơn.', searchResult: result };
+    }
+
+    const message = externalResult.opened
+      ? `Đang mở ứng dụng YouTube và phát "${youtubeTrack.title}" của ${youtubeTrack.artist || 'YouTube'}.`
+      : 'Không mở được ứng dụng YouTube. Anh kiểm tra ứng dụng YouTube đã được cài đặt chưa nhé.';
+    showFloatingToast({
+      severity: externalResult.opened ? 'success' : 'error',
+      title: 'YouTube',
+      message,
+    });
+    return {
+      status: externalResult.opened ? 'opened_external_search' : 'empty',
+      spokenReply: message,
+      chatReply: message,
+      track: youtubeTrack,
       searchResult: result,
     };
   }
