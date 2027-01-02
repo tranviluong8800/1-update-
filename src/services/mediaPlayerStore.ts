@@ -621,7 +621,9 @@ export async function playOrSearchMedia(
 ): Promise<PlayOrSearchOutcome> {
   const trimmed = query.trim();
   const requestId = beginMediaRequest();
-  const result = await searchLegalMedia(trimmed, kind, 6);
+  const result = await searchLegalMedia(trimmed, kind, 6, {
+    forceYouTubeVideo: isNativeAndroid() && Boolean(options?.openInYouTubeApp),
+  });
 
   // Ignore a late result if the user has since stopped playback, switched to Web,
   // or issued another media request.
