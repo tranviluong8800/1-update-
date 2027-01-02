@@ -1,0 +1,307 @@
+package com.viluong.ai.business;
+
+import android.content.Context;
+import android.util.Log;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+import org.json.JSONObject;
+import org.mozilla.geckoview.GeckoResult;
+import org.mozilla.geckoview.GeckoRuntime;
+import org.mozilla.geckoview.GeckoSession;
+import org.mozilla.geckoview.MediaSession;
+import org.mozilla.geckoview.GeckoView;
+import org.mozilla.geckoview.WebExtension;
+
+import java.util.function.Consumer;
+
+/**
+ * Isolated GeckoView adapter for staged browser-engine evaluation.
+ *
+ * Existing WebView remains the production browser until full parity checks pass.
+ * This adapter only reports validated HTTP(S) media candidates; it never starts,
+ * pauses, or owns an audio/video player or MediaSession.
+ */
+public final class GeckoViewEngine {
+    private static final String TAG = "VLGeckoView";
+    private static final String MEDIA_EXTENSION_URI =
+        "resource://android/assets/viluong_media_bridge/";
+    private static final String MEDIA_EXTENSION_ID = "media-bridge@viluong.business";
+    private static final String MEDIA_NATIVE_APP = "viluong.media";
+
+    private static volatile GeckoRuntime sharedRuntime;
+    private static volatile GeckoViewEngine activeEngine;
+
+    public static final class MediaCandidate {
+        public final String mediaType;
+        public final String url;
+        public final String mimeType;
+        public final String title;
+        public final String pageUrl;
+
+        MediaCandidate(String mediaType, String url, String mimeType, String title, String pageUrl) {
+            this.mediaType = mediaType;
+            this.url = url;
+            this.mimeType = mimeType;
+            this.title = title;
+            this.pageUrl = pageUrl;
+        }
+    }
+
+    private final Context appContext;
+    private volatile String mediaTitle = "Media từ trình duyệt";
+    private volatile String mediaArtist = "Vĩ Lương BUSINESS";
+    private volatile boolean mediaPlaying;
+    private volatile long mediaPositionMs;
+    private volatile long mediaDurationMs;
+    private final GeckoSession session;
+    private final GeckoView view;
+    private volatile Consumer<MediaCandidate> mediaCandidateListener;
+    private volatile MediaSession activeMediaSession;
+    private volatile long supportedMediaFeatures = MediaSession.Feature.NONE;
+    private boolean opened;
+
+    public GeckoViewEngine(Context context) {
+        appContext = context.getApplicationContext();
+        activeEngine = this;
+        synchronized (GeckoViewEngine.class) {
+            if (sharedRuntime == null) {
+                sharedRuntime = GeckoRuntime.create(appContext);
+            }
+        }
+        session = new GeckoSession();
+        session.setMediaSessionDelegate(new MediaSession.Delegate() {
+            @Override
+            public void onActivated(GeckoSession source, MediaSession mediaSession) {
+                activeMediaSession = mediaSession;
+                publishBrowserMediaState(true);
+                Log.i(TAG, "Web MediaSession activated");
+            }
+
+            @Override
+            public void onDeactivated(GeckoSession source, MediaSession mediaSession) {
+                if (activeMediaSession == mediaSession) {
+                    activeMediaSession = null;
+                    supportedMediaFeatures = MediaSession.Feature.NONE;
+                    mediaPlaying = false;
+                    AiForegroundService.clearMediaSessionState(appContext);
+                }
+                Log.i(TAG, "Web MediaSession deactivated");
+            }
+
+            @Override
+            public void onFeatures(GeckoSession source, MediaSession mediaSession, long features) {
+                if (activeMediaSession == mediaSession) {
+                    supportedMediaFeatures = features;
+                    publishBrowserMediaState(true);
+                }
+                Log.i(TAG, "Web MediaSession features: next="
+                    + hasFeature(features, MediaSession.Feature.NEXT_TRACK)
+                    + " previous=" + hasFeature(features, MediaSession.Feature.PREVIOUS_TRACK)
+                    + " play=" + hasFeature(features, MediaSession.Feature.PLAY)
+                    + " pause=" + hasFeature(features, MediaSession.Feature.PAUSE));
+            }
+
+            @Override
+            public void onMetadata(GeckoSession source, MediaSession mediaSession, MediaSession.Metadata meta) {
+                if (activeMediaSession != mediaSession || meta == null) return;
+                if (meta.title != null && !meta.title.trim().isEmpty()) mediaTitle = meta.title.trim();
+                if (meta.artist != null && !meta.artist.trim().isEmpty()) mediaArtist = meta.artist.trim();
+                publishBrowserMediaState(true);
+            }
+
+            @Override
+            public void onPlay(GeckoSession source, MediaSession mediaSession) {
+                if (activeMediaSession != mediaSession) return;
+                mediaPlaying = true;
+                publishBrowserMediaState(true);
+            }
+
+            @Override
+            public void onPause(GeckoSession source, MediaSession mediaSession) {
+                if (activeMediaSession != mediaSession) return;
+                mediaPlaying = false;
+                publishBrowserMediaState(true);
+            }
+
+            @Override
+            public void onStop(GeckoSession source, MediaSession mediaSession) {
+                if (activeMediaSession != mediaSession) return;
+                mediaPlaying = false;
+                publishBrowserMediaState(false);
+            }
+
+            @Override
+            public void onPositionState(GeckoSession source, MediaSession mediaSession, MediaSession.PositionState state) {
+                if (activeMediaSession != mediaSession || state == null) return;
+                mediaPositionMs = Math.max(0L, Math.round(state.position * 1000.0));
+                mediaDurationMs = Math.max(0L, Math.round(state.duration * 1000.0));
+                publishBrowserMediaState(true);
+            }
+        });
+        view = new GeckoView(context);
+        view.setSession(session);
+    }
+
+    public void setMediaCandidateListener(Consumer<MediaCandidate> listener) {
+        mediaCandidateListener = listener;
+    }
+
+    /** Attach this isolated browser surface to a caller-owned container. */
+    public void attachTo(FrameLayout container) {
+        if (view.getParent() instanceof ViewGroup) {
+            ((ViewGroup) view.getParent()).removeView(view);
+        }
+        if (view.getParent() == null) {
+            container.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ));
+        }
+        if (!opened) {
+            session.open(sharedRuntime);
+            opened = true;
+            installMediaDetector();
+        }
+    }
+
+    /**
+     * Install a bundled, privileged WebExtension and connect its messages to this
+     * session. The extension reports candidates only; playback remains user/app owned.
+     */
+    private void installMediaDetector() {
+        sharedRuntime.getWebExtensionController()
+            .ensureBuiltIn(MEDIA_EXTENSION_URI, MEDIA_EXTENSION_ID)
+            .accept(extension -> {
+                session.getWebExtensionController().setMessageDelegate(
+                    extension,
+                    new WebExtension.MessageDelegate() {
+                        @Override
+                        public GeckoResult<Object> onMessage(
+                            String nativeApp,
+                            Object message,
+                            WebExtension.MessageSender sender
+                        ) {
+                            if (!MEDIA_NATIVE_APP.equals(nativeApp)
+                                    || !(message instanceof JSONObject)) return null;
+                            JSONObject json = (JSONObject) message;
+                            if (!"vlMediaCandidate".equals(json.optString("type", ""))) return null;
+
+                            String mediaType = json.optString("mediaType", "").trim();
+                            String url = json.optString("url", "").trim();
+                            if (!("audio".equals(mediaType) || "video".equals(mediaType))
+                                    || !isHttpUrl(url)) return null;
+
+                            Consumer<MediaCandidate> listener = mediaCandidateListener;
+                            if (listener != null) {
+                                MediaCandidate candidate = new MediaCandidate(
+                                    mediaType,
+                                    url,
+                                    json.optString("mimeType", ""),
+                                    json.optString("title", ""),
+                                    json.optString("pageUrl", "")
+                                );
+                                listener.accept(candidate);
+                            }
+                            return null;
+                        }
+                    },
+                    MEDIA_NATIVE_APP
+                );
+                Log.i(TAG, "Built-in media detector connected to GeckoSession");
+            }, error -> Log.e(TAG, "Could not install Gecko media detector", error));
+    }
+
+    private static boolean isHttpUrl(String value) {
+        return value != null
+            && (value.startsWith("https://") || value.startsWith("http://"));
+    }
+
+    /** Load only a caller-validated HTTP(S) URL. */
+    public void loadUri(String url) {
+        if (opened && isHttpUrl(url)) session.loadUri(url);
+    }
+
+    public void goBack() {
+        if (opened) session.goBack();
+    }
+
+    private void publishBrowserMediaState(boolean active) {
+        AiForegroundService.updateBrowserMediaSessionState(
+            appContext, active, mediaPlaying, false, false,
+            mediaTitle, mediaArtist, mediaPositionMs, mediaDurationMs,
+            supportsNextTrack(), supportsPreviousTrack()
+        );
+    }
+
+    /** Route the existing Android/HONOR media-session controls to GeckoView when it owns playback. */
+    public static boolean handleMediaSessionAction(String action, long positionMs) {
+        GeckoViewEngine engine = activeEngine;
+        if (engine == null || engine.activeMediaSession == null || !engine.activeMediaSession.isActive()) return false;
+        String command = action == null ? "" : action.trim().toLowerCase(java.util.Locale.ROOT);
+        switch (command) {
+            case "next": return engine.nextTrack();
+            case "prev":
+            case "previous": return engine.previousTrack();
+            case "play": engine.activeMediaSession.play(); return true;
+            case "pause": engine.activeMediaSession.pause(); return true;
+            case "seek":
+                if (!hasFeature(engine.supportedMediaFeatures, MediaSession.Feature.SEEK_TO)) return false;
+                engine.activeMediaSession.seekTo(Math.max(0L, positionMs) / 1000.0, false);
+                return true;
+            case "close": engine.activeMediaSession.stop(); return true;
+            default: return false;
+        }
+    }
+
+    /** Close only this Gecko session; the shared runtime is retained for reuse. */
+    public void close() {
+        if (view.getParent() instanceof ViewGroup) {
+            ((ViewGroup) view.getParent()).removeView(view);
+        }
+        if (opened) {
+            session.close();
+            opened = false;
+        }
+        if (activeEngine == this) {
+            activeEngine = null;
+            AiForegroundService.clearMediaSessionState(appContext);
+        }
+    }
+
+    /** True only when the active website explicitly advertises next-track support. */
+    public boolean supportsNextTrack() {
+        return activeMediaSession != null
+            && hasFeature(supportedMediaFeatures, MediaSession.Feature.NEXT_TRACK);
+    }
+
+    /** True only when the active website explicitly advertises previous-track support. */
+    public boolean supportsPreviousTrack() {
+        return activeMediaSession != null
+            && hasFeature(supportedMediaFeatures, MediaSession.Feature.PREVIOUS_TRACK);
+    }
+
+    /** Route a next-track request to the active web MediaSession when supported. */
+    public boolean nextTrack() {
+        MediaSession current = activeMediaSession;
+        if (current == null || !supportsNextTrack() || !current.isActive()) return false;
+        current.nextTrack();
+        return true;
+    }
+
+    /** Route a previous-track request to the active web MediaSession when supported. */
+    public boolean previousTrack() {
+        MediaSession current = activeMediaSession;
+        if (current == null || !supportsPreviousTrack() || !current.isActive()) return false;
+        current.previousTrack();
+        return true;
+    }
+
+    private static boolean hasFeature(long features, long feature) {
+        return (features & feature) == feature;
+    }
+
+    public GeckoSession getSessionForMediaEvaluation() {
+        return session;
+    }
+}
