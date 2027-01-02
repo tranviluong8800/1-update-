@@ -8047,40 +8047,72 @@ public class ViLuongBridgePlugin extends Plugin {
         String method = "none";
 
         if (!safeVid.isEmpty()) {
+            if (!safeVid.matches("^[A-Za-z0-9_-]{11}$")) {
+                Log.w("ViLuongMedia", "Refusing invalid YouTube video ID.");
+                return new MusicLaunchResult(false, safeVid, "invalid_video_id");
+            }
+
+            final String watchUrl = "https://www.youtube.com/watch?v=" + Uri.encode(safeVid);
+
+            // First open the exact HTTPS watch URL inside the official YouTube package.
+            // This is more reliable than a generic YouTube launch/search intent on Android ROMs.
             try {
-                Intent appIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:" + safeVid));
-                appIntent.setPackage("com.google.android.youtube");
-                appIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (appIntent.resolveActivity(pm) != null) {
-                    ctx.startActivity(appIntent);
+                Intent appWatchIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(watchUrl));
+                appWatchIntent.setPackage("com.google.android.youtube");
+                appWatchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                if (appWatchIntent.resolveActivity(pm) != null) {
+                    ctx.startActivity(appWatchIntent);
                     opened = true;
-                    method = "youtube_app_video";
+                    method = "youtube_app_watch_url";
                 }
             } catch (ActivityNotFoundException error) {
-                Log.w("ViLuongMedia", "ActivityNotFoundException opening YouTube package=com.google.android.youtube, locked=" + isKeyguardLocked(ctx), error);
+                Log.w("ViLuongMedia", "YouTube app watch URL activity not found.", error);
             } catch (SecurityException error) {
-                Log.w("ViLuongMedia", "SecurityException opening YouTube package=com.google.android.youtube, locked=" + isKeyguardLocked(ctx), error);
+                Log.w("ViLuongMedia", "YouTube app watch URL launch denied.", error);
             } catch (Exception error) {
-                Log.w("ViLuongMedia", "YouTube launch failed package=com.google.android.youtube, locked=" + isKeyguardLocked(ctx), error);
+                Log.w("ViLuongMedia", "YouTube app watch URL launch failed.", error);
             }
+
+            // Compatibility fallback for YouTube builds that only register the vnd scheme.
             if (!opened) {
                 try {
-                    Intent webIntent = new Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://www.youtube.com/watch?v=" + safeVid)
-                    );
-                    webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(webIntent);
-                    opened = true;
-                    method = "youtube_web_video";
+                    Intent appSchemeIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:" + safeVid));
+                    appSchemeIntent.setPackage("com.google.android.youtube");
+                    appSchemeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    if (appSchemeIntent.resolveActivity(pm) != null) {
+                        ctx.startActivity(appSchemeIntent);
+                        opened = true;
+                        method = "youtube_app_video_scheme";
+                    }
                 } catch (ActivityNotFoundException error) {
-                    Log.w("ViLuongMedia", "ActivityNotFoundException opening YouTube web video package=browser, locked=" + isKeyguardLocked(ctx), error);
+                    Log.w("ViLuongMedia", "YouTube video scheme activity not found.", error);
                 } catch (SecurityException error) {
-                    Log.w("ViLuongMedia", "SecurityException opening YouTube web video package=browser, locked=" + isKeyguardLocked(ctx), error);
+                    Log.w("ViLuongMedia", "YouTube video scheme launch denied.", error);
                 } catch (Exception error) {
-                    Log.w("ViLuongMedia", "YouTube web video fallback failed package=browser, locked=" + isKeyguardLocked(ctx), error);
+                    Log.w("ViLuongMedia", "YouTube video scheme launch failed.", error);
                 }
             }
+
+            // If the app cannot be launched, open this exact watch URL in a browser.
+            // Never replace a valid video ID with the YouTube home/search screen.
+            if (!opened) {
+                try {
+                    Intent watchWebIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(watchUrl));
+                    watchWebIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(watchWebIntent);
+                    opened = true;
+                    method = "youtube_web_watch_url";
+                } catch (ActivityNotFoundException error) {
+                    Log.w("ViLuongMedia", "No app can open the exact YouTube watch URL.", error);
+                } catch (SecurityException error) {
+                    Log.w("ViLuongMedia", "Exact YouTube watch URL launch denied.", error);
+                } catch (Exception error) {
+                    Log.w("ViLuongMedia", "Exact YouTube watch URL launch failed.", error);
+                }
+            }
+
+            // A supplied video ID is authoritative: do not continue into ACTION_SEARCH.
+            return new MusicLaunchResult(opened, safeVid, method);
         }
 
         if (!opened && !safeQuery.isEmpty()) {
