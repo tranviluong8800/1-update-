@@ -1134,9 +1134,10 @@ export function detectLocalIntent(
   ) {
     return { kind: 'media_control', action: 'pause' };
   }
-  // Explicit "open YouTube app and play ..." requests must bypass the in-app Music Player.
+  // Only an explicit request to open the YouTube APP may leave Vĩ LƯƠNG BUSINESS.
+  // "Mở bài hát ..." or "mở bài hát ... trên YouTube" must use the in-app Music Player.
   const directYouTubeMusicMatch = text.match(
-    /^(?:hãy\s+)?(?:mở|bật)\s+(?:(?:app|ứng\s+dụng)\s+)?youtube\s+(?:và\s+)?(?:phát|mở|nghe|bật)\s+(?:(?:bài\s+hát|ca\s+khúc|bài|nhạc)\s+)?(.+)$/i
+    /^(?:hãy\s+)?(?:mở|bật)\s+(?:(?:app|ứng\s+dụng)\s+)youtube\s+(?:và\s+)?(?:phát|mở|nghe|bật)\s+(?:(?:bài\s+hát|ca\s+khúc|bài|nhạc)\s+)?(.+)$/i
   );
   if (directYouTubeMusicMatch?.[1]?.trim()) {
     return {
@@ -1217,14 +1218,14 @@ export function detectLocalIntent(
       .trim();
     const parts = cleanedSong.split(/\s+(?:của|-\s*|ca sĩ)\s+/i);
     const asksYouTubeMusic = lower.includes('youtube music');
-    const directSongCommand = /^(?:hay\s+)?(?:mo|nghe|phat|bat)\s+(?:bai hat|ca khuc|bai)\b/.test(lower);
-    const explicitlyTargetsYouTube =
-      /(?:tren youtube|mo (?:app|ung dung) youtube|youtube app|bang youtube)/.test(lower);
+    // A YouTube content source is not the same as a request to launch the external app.
+    const explicitlyRequestsYouTubeApp =
+      /(?:mo (?:app|ung dung) youtube|youtube app)/.test(lower);
     return {
       kind: 'play_music',
       songTitle: parts[0]?.trim() || cleanedSong || 'nhạc việt nhẹ nhàng',
       artist: parts[1]?.trim() || '',
-      openInYouTubeApp: !asksYouTubeMusic && (directSongCommand || explicitlyTargetsYouTube),
+      openInYouTubeApp: !asksYouTubeMusic && explicitlyRequestsYouTubeApp,
     };
   }
 
