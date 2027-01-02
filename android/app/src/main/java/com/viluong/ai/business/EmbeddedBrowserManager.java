@@ -3195,8 +3195,9 @@ public final class EmbeddedBrowserManager {
                 }
             });
         }
-        // This method serves the visible toolbar arrow, so report actual page navigation.
-        // System edge-Back is handled separately by MainActivity's confirmation dialog.
+        // This method serves both the visible toolbar arrow and Android system Back.
+        // Return true only when native WebView history actually moved; otherwise let the
+        // Capacitor Web-tab Back handler consume the action without exiting the app.
         return can;
     }
 
