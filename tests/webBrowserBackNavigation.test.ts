@@ -17,8 +17,8 @@ assert.ok(browser.includes('browserFullScreen, handleGoBack, onStatusToast, useN
 assert.ok(!browser.includes("onStatusToast?.('Đã thoát trình duyệt Web.')")
   && !browser.includes("onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.')"),
   'An exhausted browser Back gesture must not close the browser or become an app-exit action.');
-assert.ok(browser.includes('Keep Back inside the Web tab. Never turn an empty browser history into')
-  && browser.includes('an app-close action or a browser-surface close.'),
+assert.ok(browser.includes('A Back gesture on the Web tab never closes the app or browser surface.')
+  && browser.includes('return true;'),
   'Android Back while the Mini Browser is open must be consumed by the browser handler.');
 assert.ok(native.includes('setSystemGestureExclusionRects')
   && native.includes('Math.round(40f * getResources().getDisplayMetrics().density)'),
